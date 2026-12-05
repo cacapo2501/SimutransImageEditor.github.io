@@ -109,12 +109,23 @@ export function renderRoofEquipmentModalUI() {
                 <button type="button" id="btn-re-stamp-center" title="選択中の機器スタンプを中央に配置します">中央配置</button>
               </div>
             </fieldset>
+          </aside>
 
-            <div class="info-text">上=車両前(Front) / 下=後(Rear) | 左ドラッグ: 描画 / 右ドラッグ: 消去</div>
+          <!-- 中央ペイン：20×10*len 平面マップ専用エディタ -->
+          <section class="re-map-pane">
+            <div class="re-map-toolbar">
+              <span>上=前(Front) / 下=後(Rear)</span>
+              <div class="btn-group" style="margin-left:auto;">
+                <button type="button" id="btn-re-cell-out" title="平面マップ表示を縮小">－</button>
+                <span id="lbl-re-cell-size" class="val-badge">9px</span>
+                <button type="button" id="btn-re-cell-in" title="平面マップ表示を拡大">＋</button>
+              </div>
+            </div>
             <div class="re-editor-wrap" id="re-editor-wrap">
               <canvas id="re-grid-canvas"></canvas>
             </div>
-          </aside>
+            <div class="info-text" style="text-align:center;">左ドラッグ: 描画 / 右ドラッグ: 消去</div>
+          </section>
 
           <!-- 右ペイン：パンタグラフテンプレート設定＆8方向3Dプレビュー -->
           <section class="re-right-pane">

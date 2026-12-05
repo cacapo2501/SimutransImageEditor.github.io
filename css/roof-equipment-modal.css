@@ -1,9 +1,10 @@
 /* 3D鉄道車両 屋上機器作成ツール用モーダルスタイル */
 #modal-roof-equipment {
-  width: 95vw;
-  max-width: 1240px;
+  width: 96vw;
+  max-width: 1360px;
   height: 92vh;
-  max-height: 900px;
+  height: 92dvh;
+  max-height: 920px;
   border: 1px solid #555;
   border-radius: 6px;
   background: #202328;
@@ -80,10 +81,10 @@
   overflow: hidden;
 }
 
-/* 左ペイン：20 × 10*length 平面エディタ */
+/* 左ペイン：マップ寸法・機器ツール */
 .re-left-pane {
-  width: 390px;
-  min-width: 320px;
+  width: 315px;
+  min-width: 280px;
   border-right: 1px solid #3c414a;
   background: #1b1e23;
   display: flex;
@@ -91,6 +92,35 @@
   padding: 8px 10px;
   gap: 6px;
   overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.re-left-pane .sub-panel {
+  flex-shrink: 0;
+}
+
+/* 中央ペイン：20 × 10*length 平面マップ専用エディタ（縦フル活用・見切れ防止） */
+.re-map-pane {
+  width: 260px;
+  min-width: 220px;
+  border-right: 1px solid #3c414a;
+  background: #14171c;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  gap: 5px;
+  min-height: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.re-map-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #aeb8c6;
+  flex-shrink: 0;
 }
 
 .re-palette-grid {
@@ -115,19 +145,20 @@
 
 .re-editor-wrap {
   flex: 1;
-  min-height: 240px;
-  background: #121418;
+  min-height: 0;
+  background: #101216;
   border: 1px solid #3c414a;
   border-radius: 4px;
   overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 8px;
   position: relative;
 }
 
 #re-grid-canvas {
+  margin: auto;
+  display: block;
+  flex-shrink: 0;
   image-rendering: pixelated;
   cursor: crosshair;
   border: 1px solid #4c5360;
@@ -194,10 +225,9 @@
 
 .re-preview-viewport {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 12px;
   background-image:
     linear-gradient(45deg, #1d1f24 25%, transparent 25%),
@@ -209,6 +239,9 @@
 }
 
 #re-preview-canvas {
+  margin: auto;
+  display: block;
+  flex-shrink: 0;
   image-rendering: pixelated;
   border: 1px solid #444;
 }
@@ -224,14 +257,21 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .re-body {
     flex-direction: column;
+    overflow-y: auto;
   }
-  .re-left-pane {
+  .re-left-pane,
+  .re-map-pane,
+  .re-right-pane {
     width: 100%;
-    height: 46%;
+    max-width: none;
     border-right: none;
     border-bottom: 1px solid #3c414a;
+    flex-shrink: 0;
+  }
+  .re-map-pane {
+    height: 360px;
   }
 }

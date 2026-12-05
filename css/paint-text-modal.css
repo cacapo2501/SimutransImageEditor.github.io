@@ -122,11 +122,12 @@
   max-height: 220px;
   overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 #paint-text-preview-canvas {
+  margin: auto;
+  display: block;
+  flex-shrink: 0;
   image-rendering: pixelated;
   border: 1px solid #383838;
 }

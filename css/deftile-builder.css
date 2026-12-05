@@ -150,13 +150,13 @@
   min-height: 120px;
   max-height: 280px;
   display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
   background: #141414;
 }
 
 #paint-deftile-live-canvas {
+  margin: auto;
+  display: block;
   image-rendering: pixelated;
   max-width: 100%;
   max-height: 240px;

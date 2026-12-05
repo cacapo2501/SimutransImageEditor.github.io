@@ -28,8 +28,10 @@ export function bindRoofGridMouseEvents(ctrl) {
 
   const getCell = (e) => {
     const rect = canvas.getBoundingClientRect();
-    const ix = Math.floor((e.clientX - rect.left) / ctrl.cellSize);
-    const iy = Math.floor((e.clientY - rect.top) / ctrl.cellSize);
+    const scaleX = ctrl.gridW / Math.max(1, rect.width);
+    const scaleY = ctrl.gridH / Math.max(1, rect.height);
+    const ix = Math.floor((e.clientX - rect.left) * scaleX);
+    const iy = Math.floor((e.clientY - rect.top) * scaleY);
     return [Math.max(0, Math.min(ctrl.gridW - 1, ix)), Math.max(0, Math.min(ctrl.gridH - 1, iy))];
   };
 
@@ -220,6 +222,15 @@ export function bindRoofModalEvents(ctrl) {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });
+  const updateCellSize = (nextSize) => {
+    ctrl.cellSize = Math.max(6, Math.min(16, nextSize));
+    const lbl = document.getElementById('lbl-re-cell-size');
+    if (lbl) lbl.textContent = `${ctrl.cellSize}px`;
+    ctrl._redrawGrid();
+  };
+  document.getElementById('btn-re-cell-out')?.addEventListener('click', () => updateCellSize(ctrl.cellSize - 1));
+  document.getElementById('btn-re-cell-in')?.addEventListener('click', () => updateCellSize(ctrl.cellSize + 1));
+
   document.getElementById('btn-re-zoom-out').onclick = () => { ctrl.previewZoom = Math.max(1.0, ctrl.previewZoom - 0.5); ctrl._redrawPreview(); };
   document.getElementById('btn-re-zoom-in').onclick = () => { ctrl.previewZoom = Math.min(8.0, ctrl.previewZoom + 0.5); ctrl._redrawPreview(); };
 

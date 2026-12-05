@@ -6,6 +6,8 @@
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  scrollbar-width: thin;
+  scrollbar-color: #505050 #202020;
 }
 
 input,
@@ -90,34 +92,24 @@ body {
   overflow-x: hidden;
 }
 
-.panel-body::-webkit-scrollbar,
-.sidebar-scroll-area::-webkit-scrollbar,
-#sidebar::-webkit-scrollbar,
-#paint-sidebar::-webkit-scrollbar,
-#layer-listbox::-webkit-scrollbar,
-#replace-rules-container::-webkit-scrollbar,
-.color-dd-menu::-webkit-scrollbar {
+/* アプリ・全モーダル共通ダークスクロールバー */
+*::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
-.panel-body::-webkit-scrollbar-track,
-.sidebar-scroll-area::-webkit-scrollbar-track,
-#sidebar::-webkit-scrollbar-track,
-#paint-sidebar::-webkit-scrollbar-track,
-#layer-listbox::-webkit-scrollbar-track,
-#replace-rules-container::-webkit-scrollbar-track,
-.color-dd-menu::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: #202020;
   border-radius: 3px;
 }
-.panel-body::-webkit-scrollbar-thumb,
-.sidebar-scroll-area::-webkit-scrollbar-thumb,
-#sidebar::-webkit-scrollbar-thumb,
-#paint-sidebar::-webkit-scrollbar-thumb,
-#layer-listbox::-webkit-scrollbar-thumb,
-#replace-rules-container::-webkit-scrollbar-thumb,
-.color-dd-menu::-webkit-scrollbar-thumb {
+*::-webkit-scrollbar-thumb {
   background: #505050;
   border-radius: 3px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #686868;
+}
+*::-webkit-scrollbar-corner {
+  background: #1a1a1a;
 }
 
 fieldset.sub-panel {

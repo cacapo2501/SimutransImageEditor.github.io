@@ -43,7 +43,7 @@ export class RoofEquipmentController {
     this.brushHeight = 128;
     this.brushColor = '#D0D6DC';
     this.mirrorX = false;
-    this.cellSize = 11;
+    this.cellSize = 9;
     this.isDrawing = false;
     this.drawButton = 0;
     this.rectStart = null;
