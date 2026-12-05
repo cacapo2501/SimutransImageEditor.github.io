@@ -78,8 +78,8 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
   }
 
   if (dirName === 'SE' || dirName === 'NW') {
-    // 8px幅(0..7)の視覚中央(rx+3.75)へ揃え、高さz分の見かけ上シフトを見込んで屋根中央へ配置
-    const cx = rx + (rw - 1) * 0.5 + 0.25;
+    // 8px幅(0..7)の視覚中央から+0.5px右寄せ(rx+4.25)とし、高さz分を見込んで屋根中央へ配置
+    const cx = rx + (rw - 1) * 0.5 + 0.75;
     const roofBackY = ry + 4.2;
     const roofFrontY = ry + Math.max(7.0, rh - 8.5);
     const roofLenV = Math.max(4.0, roofFrontY - roofBackY);
