@@ -49,6 +49,7 @@ export function renderRoofEquipment8Dirs({
   const shading = rawOpts.shading !== false;
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
   const bgMode = rawOpts.bgMode || 'transparent'; // 'transparent' (#BBBBBB下地+アルファ) | 'bbbbbb' | 'e7ffff'
+  const aaMode = rawOpts.aaMode || 'weak'; // 'none' | 'weak' | 'normal'
   const roofOffsetY = Number(rawOpts.roofOffsetY) || 0;
 
   const { length, outW, outH, rects } = getVehicleDirectionRects(rawOpts.length || 8, layoutMode);
@@ -150,8 +151,10 @@ export function renderRoofEquipment8Dirs({
       }
 
       const dOff = (py * outW + px) * 4;
-      // 細線フレームが途切れないよう低カバレッジカットを緩めつつ輪郭をシャープに保つ
-      const sharpHits = hits <= 2 ? 0 : (hits >= 11 ? subCount : hits);
+      // aaMode ('none' / 'weak' / 'normal') に応じた低カバレッジカット＋高コントラスト化
+      const aaMinCut = aaMode === 'none' ? 5 : (aaMode === 'normal' ? 2 : 4);
+      const aaFullHit = aaMode === 'none' ? 6 : (aaMode === 'normal' ? 11 : 8);
+      const sharpHits = hits <= aaMinCut ? 0 : (hits >= aaFullHit ? subCount : hits);
       if (sharpHits === 0) {
         if (bgMode === 'e7ffff') {
           data[dOff] = 231; data[dOff + 1] = 255; data[dOff + 2] = 255; data[dOff + 3] = 255;
@@ -163,7 +166,9 @@ export function renderRoofEquipment8Dirs({
         continue;
       }
 
-      const cov = sharpHits >= subCount ? 1.0 : (sharpHits - 2) / (11 - 2);
+      const cov = (aaMode === 'none' || sharpHits >= subCount)
+        ? 1.0
+        : (sharpHits - aaMinCut) / (aaFullHit - aaMinCut);
       const er = sr / hits;
       const eg = sg / hits;
       const eb = sb / hits;

@@ -249,6 +249,7 @@ export class RoofEquipmentController {
       smooth: Boolean(document.getElementById('chk-re-smooth')?.checked),
       shading: document.getElementById('chk-re-shading')?.checked !== false,
       layoutMode: document.getElementById('sel-re-layout')?.value || 'standard',
+      aaMode: document.getElementById('sel-re-aa')?.value || 'weak',
       bgMode: document.getElementById('sel-re-bg')?.value || 'transparent'
     };
   }

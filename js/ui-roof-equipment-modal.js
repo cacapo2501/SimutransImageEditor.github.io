@@ -188,6 +188,12 @@ export function renderRoofEquipmentModalUI() {
                   <option value="standard" selected>標準配置 (512×64)</option>
                   <option value="compressed">圧縮配置 (_c)</option>
                 </select>
+                <label style="font-size:11px;">AA:</label>
+                <select id="sel-re-aa">
+                  <option value="none">なし (2値)</option>
+                  <option value="weak" selected>弱 (推奨)</option>
+                  <option value="normal">標準</option>
+                </select>
                 <label style="font-size:11px;">背景:</label>
                 <select id="sel-re-bg">
                   <option value="transparent" selected>透過RGBA (#BBBBBB基準・アルファ付)</option>

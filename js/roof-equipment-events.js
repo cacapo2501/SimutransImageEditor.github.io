@@ -218,7 +218,7 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
 
   document.getElementById('inp-re-max-h')?.addEventListener('input', () => syncBrushHeightPx(ctrl, ctrl.brushHeightPx));
-  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
+  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });
