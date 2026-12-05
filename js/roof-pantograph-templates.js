@@ -80,8 +80,8 @@ export function buildPantographGeometry(panto, length = 8) {
   const wBase = 0.72 * wScale;
   const wFrm = 0.75 * wScale;
   const wShoe = 0.85 * wScale;
-  const zBase = 0.45;
-  const zRoot = 0.65;
+  const zBase = 0.95;
+  const zRoot = 1.15;
 
   // 簡素化した中央台座（ごちゃつきを防ぐため1本のみ）
   segs.push({ p0: pt(-du * 0.55, 0.0, zBase), p1: pt(du * 0.55, 0.0, zBase), rgb: cBase, width: wBase });
@@ -91,8 +91,8 @@ export function buildPantographGeometry(panto, length = 8) {
   };
 
   if (kind === 'diamond') {
-    const zh = raised ? 4.85 : 2.75;
-    const zm = raised ? 2.75 : 1.7;
+    const zh = raised ? 3.85 : 1.75;
+    const zm = raised ? 2.5 : 1.45;
     const halfV = baseHalfV;
     for (const su of [-0.55 * du, 0.55 * du]) {
       segs.push({ p0: pt(su * 0.6, 0.0, zRoot), p1: pt(su, -halfV, zm), rgb: cFrm, width: wFrm });
@@ -102,8 +102,8 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(0.0, zh);
   } else if (kind === 'cross') {
-    const zh = raised ? 4.85 : 2.75;
-    const zm = raised ? 2.7 : 1.65;
+    const zh = raised ? 3.85 : 1.75;
+    const zm = raised ? 2.45 : 1.45;
     const halfV = baseHalfV;
     for (const su of [-0.52 * du, 0.52 * du]) {
       segs.push({ p0: pt(su, -halfV * 0.5, zRoot), p1: pt(su * 0.9, halfV, zm), rgb: cFrm, width: wFrm });
@@ -113,8 +113,8 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(0.0, zh);
   } else if (kind === 'z_type') {
-    const zh = raised ? 4.85 : 2.7;
-    const zMid = raised ? 2.75 : 1.65;
+    const zh = raised ? 3.85 : 1.7;
+    const zMid = raised ? 2.5 : 1.42;
     const halfV = baseHalfV;
     for (const su of [-0.46 * du, 0.46 * du]) {
       segs.push({ p0: pt(su, -halfV, zRoot), p1: pt(su, halfV, zMid), rgb: cFrm, width: wFrm });
@@ -122,7 +122,7 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(-halfV * 0.3, zh);
   } else if (kind === 'bow') {
-    const zh = raised ? 4.85 : 2.65;
+    const zh = raised ? 3.85 : 1.65;
     const halfV = baseHalfV;
     const vHinge = -halfV;
     const vTop = halfV * (raised ? 0.4 : 0.9);
@@ -132,8 +132,8 @@ export function buildPantographGeometry(panto, length = 8) {
     addShoe(vTop, zh);
   } else {
     // single_arm: 極小サイズでも「く」の字シルエットが明確に分かる簡素モデル
-    const zh = raised ? 4.85 : 2.7;
-    const zm = raised ? 2.8 : 1.65;
+    const zh = raised ? 3.85 : 1.7;
+    const zm = raised ? 2.55 : 1.45;
     const halfV = baseHalfV;
     const vBase = -halfV;
     const vElbow = halfV;
