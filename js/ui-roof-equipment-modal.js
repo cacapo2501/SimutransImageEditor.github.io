@@ -199,6 +199,9 @@ export function renderRoofEquipmentModalUI() {
                 <input type="number" id="inp-re-roof-oy" value="0.0" min="-4.0" max="4.0" step="0.1" style="width:50px;">
                 <label><input type="checkbox" id="chk-re-smooth" checked> 滑らか高さ</label>
                 <label><input type="checkbox" id="chk-re-shading" checked> 3D立体陰影</label>
+                <label style="font-size:11px;">光影強さ:</label>
+                <input type="range" id="rng-re-shade-str" min="0.5" max="2.5" step="0.1" value="1.0" style="width:74px;">
+                <span id="lbl-re-shade-str" class="val-badge" style="min-width:34px;">1.0×</span>
               </div>
               <div class="row mt-05" style="gap:8px; flex-wrap:wrap;">
                 <label style="font-size:11px;">出力配置:</label>

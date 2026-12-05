@@ -254,6 +254,7 @@ export class RoofEquipmentController {
       roofOffsetY: Number.isFinite(oy) ? oy : 0,
       smooth: Boolean(document.getElementById('chk-re-smooth')?.checked),
       shading: document.getElementById('chk-re-shading')?.checked !== false,
+      shadeStrength: parseFloat(document.getElementById('rng-re-shade-str')?.value) || 1.0,
       layoutMode: document.getElementById('sel-re-layout')?.value || 'standard',
       aaMode: document.getElementById('sel-re-aa')?.value || 'weak',
       bgMode: document.getElementById('sel-re-bg')?.value || 'transparent'

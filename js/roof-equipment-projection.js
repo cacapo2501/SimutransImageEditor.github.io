@@ -123,6 +123,21 @@ export function shadeRgbColor(rgb, factor = 1.0) {
   return [r, g, b];
 }
 
+// 3D光影強度(0.5〜2.5)に応じた天面の明暗（高さハイライト＋凹み影）を計算する
+export function computeTopShadeFactor(zTop, maxNeighborZ, strength = 1.0) {
+  const s = Math.max(0.0, Math.min(3.0, Number(strength) || 1.0));
+  const highlight = 1.0 + (s - 1.0) * 0.14 + Math.max(0, (zTop / 4.0) * 0.08 * (s - 0.8));
+  const occDiff = maxNeighborZ > zTop ? Math.min(1.0, (maxNeighborZ - zTop) / 1.2) : 0;
+  const aoShadow = occDiff * 0.18 * s;
+  return Math.max(0.55, Math.min(1.35, highlight - aoShadow));
+}
+
+// 3D光影強度(0.5〜2.5)に応じた側面の影の強さを計算する
+export function computeSideShadeFactor(baseFactor, strength = 1.0) {
+  const s = Math.max(0.0, Math.min(3.0, Number(strength) || 1.0));
+  return Math.max(0.22, Math.min(1.0, 1.0 - (1.0 - baseFactor) * s));
+}
+
 // 各方向で手前に見える側面 (front:+v, back:-v, right:+u, left:-u) とその明暗係数を返す
 export function getVisibleSideFacesForDir(dirName) {
   switch (dirName) {

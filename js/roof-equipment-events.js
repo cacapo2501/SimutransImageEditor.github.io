@@ -330,7 +330,11 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
 
   document.getElementById('inp-re-max-h')?.addEventListener('input', () => syncBrushHeightPx(ctrl, ctrl.brushHeightPx));
-  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
+  document.getElementById('rng-re-shade-str')?.addEventListener('input', (e) => {
+    const lbl = document.getElementById('lbl-re-shade-str');
+    if (lbl) lbl.textContent = `${(parseFloat(e.target.value) || 1.0).toFixed(1)}×`;
+  });
+  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'rng-re-shade-str', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });

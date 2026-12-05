@@ -5,6 +5,8 @@ import {
   projectRoofPoint,
   getCellUVBounds,
   shadeRgbColor,
+  computeTopShadeFactor,
+  computeSideShadeFactor,
   getVisibleSideFacesForDir
 } from './roof-equipment-projection.js';
 import {
@@ -47,6 +49,7 @@ export function renderRoofEquipment8Dirs({
   const maxHeightPx = Math.max(0.1, Math.min(4.0, Number(rawOpts.maxHeightPx) || 4.0));
   const smooth = Boolean(rawOpts.smooth);
   const shading = rawOpts.shading !== false;
+  const shadeStrength = Math.max(0.5, Math.min(2.5, Number(rawOpts.shadeStrength) || 1.0));
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
   const bgMode = rawOpts.bgMode || 'transparent'; // 'transparent' (#BBBBBB下地+アルファ) | 'bbbbbb' | 'e7ffff'
   const aaMode = rawOpts.aaMode || 'weak'; // 'none' | 'weak' | 'normal'
@@ -74,7 +77,14 @@ export function renderRoofEquipment8Dirs({
 
           const cOff = (iy * gridW + ix) * 4;
           const baseRgb = [colorMap[cOff], colorMap[cOff + 1], colorMap[cOff + 2]];
-          const topRgb = shadeRgbColor(baseRgb, 1.0);
+          const nMax = Math.max(
+            resolveCellZ(heightMap, colorMap, ix - 1, iy, gridW, gridH, maxHeightPx, smooth),
+            resolveCellZ(heightMap, colorMap, ix + 1, iy, gridW, gridH, maxHeightPx, smooth),
+            resolveCellZ(heightMap, colorMap, ix, iy - 1, gridW, gridH, maxHeightPx, smooth),
+            resolveCellZ(heightMap, colorMap, ix, iy + 1, gridW, gridH, maxHeightPx, smooth)
+          );
+          const topFactor = shading ? computeTopShadeFactor(zTop, nMax, shadeStrength) : 1.0;
+          const topRgb = shadeRgbColor(baseRgb, topFactor);
           const { u0, u1, v0, v1 } = getCellUVBounds(ix, iy, gridW, gridH);
 
           const t00 = projectRoofPoint(dirName, u0, v0, zTop, length, rect, roofOffsetY);
@@ -101,7 +111,7 @@ export function renderRoofEquipment8Dirs({
             }
             if (zTop <= nz) continue;
 
-            const sideRgb = shadeRgbColor(baseRgb, shading ? sf.factor : 1.0);
+            const sideRgb = shadeRgbColor(baseRgb, shading ? computeSideShadeFactor(sf.factor, shadeStrength) : 1.0);
             const pA0 = projectRoofPoint(dirName, sA[0], sA[1], nz, length, rect, roofOffsetY);
             const pB0 = projectRoofPoint(dirName, sB[0], sB[1], nz, length, rect, roofOffsetY);
             const pB1 = projectRoofPoint(dirName, sB[0], sB[1], zTop, length, rect, roofOffsetY);
@@ -116,7 +126,12 @@ export function renderRoofEquipment8Dirs({
       for (const seg of geom.segs) {
         const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY);
         const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY);
-        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, seg);
+        const avgZ = (seg.p0[2] + seg.p1[2]) * 0.5;
+        const pFactor = shading
+          ? (avgZ >= 2.2 ? (1.0 + (shadeStrength - 1.0) * 0.12) : (1.0 - Math.max(0, shadeStrength - 1.0) * 0.18))
+          : 1.0;
+        const shadedSeg = pFactor === 1.0 ? seg : { ...seg, rgb: shadeRgbColor(seg.rgb, pFactor) };
+        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, shadedSeg);
       }
       for (const pt of geom.pts) {
         const pr = projectRoofPoint(dirName, pt.p[0], pt.p[1], pt.p[2], length, rect, roofOffsetY);
