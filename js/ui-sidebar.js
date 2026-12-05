@@ -24,6 +24,9 @@ export function renderSidebarUI() {
             <button id="btn-open-deftile-builder" class="btn-primary">🏗️ DEFTILEから生成</button>
           </div>
           <div class="btn-group mt-05">
+            <button id="btn-open-vehicle-template" class="btn-primary" title="車両ボディテンプレートから任意の両数・編成のベース画像を生成して開きます">🚃 車両テンプレから作成 (任意両数)</button>
+          </div>
+          <div class="btn-group mt-05">
             <button id="btn-load-base">ベースPNGを開く</button>
             <button id="btn-load-mask" title="マスクPNGを開く（複数同時選択可）">マスク画像を開く</button>
           </div>

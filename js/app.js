@@ -14,6 +14,7 @@ import { DeftileBuilder } from './deftile-builder.js';
 import { ImageIOController, safePickFile, safePickFiles } from './image-io-controller.js';
 import { BaseMergeController } from './base-merge.js';
 import { VehicleLayoutController } from './vehicle-layout.js';
+import { VehicleTemplateController } from './vehicle-template-controller.js';
 import { AircraftMapperController } from './aircraft-mapper.js';
 import { GradientGeneratorController } from './gradient-generator.js';
 import { CityCarLayoutController } from './citycar-layout.js';
@@ -30,7 +31,7 @@ import {
 } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.9.0';
+export const APP_VERSION = '5.10.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -100,6 +101,7 @@ class AdvancedMultiplyApp {
     this.imageIOCtrl = new ImageIOController(this, safePickFile, safePickFiles);
     this.baseMergeCtrl = new BaseMergeController(this, safePickFiles);
     this.vehicleCtrl = new VehicleLayoutController(this);
+    this.vehicleTemplateCtrl = new VehicleTemplateController(this, safePickFiles);
     this.aircraftCtrl = new AircraftMapperController(this, safePickFile);
     this.gradientCtrl = new GradientGeneratorController(this);
     this.citycarCtrl = new CityCarLayoutController(this);
@@ -266,7 +268,7 @@ class AdvancedMultiplyApp {
       this.ctx.fillStyle = '#666';
       this.ctx.font = '14px sans-serif';
       this.ctx.textAlign = 'center';
-      this.ctx.fillText('ベースPNGを読み込むか、「🆕 新規作成」/「🏗️ DEFTILEから生成」を押してください', this.canvas.width / 2, this.canvas.height / 2);
+      this.ctx.fillText('ベースPNGを読み込むか、「🆕 新規作成」/「🏗️ DEFTILEから生成」/「🚃 車両テンプレから作成」を押してください', this.canvas.width / 2, this.canvas.height / 2);
       return;
     }
 

@@ -1,0 +1,290 @@
+/* 車両テンプレートから任意両数のベース画像を作成するモーダル用スタイル */
+#modal-vehicle-template {
+  width: 94vw;
+  max-width: 1180px;
+  height: 90vh;
+  max-height: 860px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #22252a;
+  color: #eee;
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+}
+
+#modal-vehicle-template::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.vt-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.vt-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #2b2f36;
+  border-bottom: 1px solid #3f444e;
+  flex-shrink: 0;
+}
+
+.vt-header h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.vt-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 左ペイン：テンプレートライブラリ */
+.vt-left-pane {
+  width: 390px;
+  min-width: 300px;
+  border-right: 1px solid #3c414a;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 6px;
+  background: #1d2025;
+  overflow: hidden;
+}
+
+.vt-filter-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.vt-filter-row select,
+.vt-filter-row input {
+  background: #14161a;
+  border: 1px solid #444;
+  color: #eee;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.vt-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+}
+
+.vt-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #262a31;
+  border: 1px solid #3a3f4a;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.vt-card:hover {
+  background: #2e343e;
+  border-color: #5b7bb2;
+}
+
+.vt-card.selected {
+  background: #25364d;
+  border-color: #4c9eff;
+  box-shadow: inset 0 0 0 1px rgba(76, 158, 255, 0.35);
+}
+
+.vt-card-thumb {
+  width: 116px;
+  height: 30px;
+  background: #14161a;
+  border: 1px solid #333;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.vt-card-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+}
+
+.vt-card-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vt-card-title {
+  font-size: 11px;
+  font-weight: bold;
+  color: #eef;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vt-card-sub {
+  font-size: 10px;
+  color: #9eb0c7;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 右ペイン：編成設定とプレビュー */
+.vt-right-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.vt-car-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vt-car-presets button {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.vt-consist-box {
+  background: #1a1d22;
+  border: 1px solid #383d46;
+  border-radius: 4px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vt-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 145px;
+  overflow-y: auto;
+}
+
+.vt-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  background: #252931;
+  border: 1px solid #383e4a;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vt-slot-row.active {
+  background: #23374f;
+  border-color: #4c9eff;
+}
+
+.vt-slot-badge {
+  font-weight: bold;
+  color: #8cc4ff;
+  min-width: 44px;
+}
+
+.vt-slot-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vt-preview-panel {
+  flex: 1;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #3b404a;
+  border-radius: 4px;
+  background: #141619;
+  overflow: hidden;
+}
+
+.vt-preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #262930;
+  border-bottom: 1px solid #383d47;
+  font-size: 11px;
+}
+
+.vt-preview-viewport {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background-image:
+    linear-gradient(45deg, #1d1f24 25%, transparent 25%),
+    linear-gradient(-45deg, #1d1f24 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1d1f24 75%),
+    linear-gradient(-45deg, transparent 75%, #1d1f24 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+#vt-preview-canvas {
+  image-rendering: pixelated;
+  border: 1px solid #444;
+  background: transparent;
+}
+
+.vt-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #2b2f36;
+  border-top: 1px solid #3f444e;
+  flex-shrink: 0;
+}
+
+@media (max-width: 820px) {
+  .vt-body {
+    flex-direction: column;
+  }
+  .vt-left-pane {
+    width: 100%;
+    height: 44%;
+    border-right: none;
+    border-bottom: 1px solid #3c414a;
+  }
+}

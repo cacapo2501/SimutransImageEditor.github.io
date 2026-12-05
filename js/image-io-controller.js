@@ -181,6 +181,13 @@ export class ImageIOController {
     };
 
     document.getElementById('btn-new-img-cancel').onclick = () => modal.close();
+    const btnVt = document.getElementById('btn-new-from-vehicle-template');
+    if (btnVt) {
+      btnVt.onclick = () => {
+        modal.close();
+        this.app.vehicleTemplateCtrl?.open();
+      };
+    }
   }
 
   _bindDragAndDrop() {
@@ -217,6 +224,7 @@ export class ImageIOController {
 
     document.getElementById('btn-new-base')?.addEventListener('click', () => this.openNewImageModal());
     document.getElementById('btn-open-deftile-builder')?.addEventListener('click', () => app.deftileBuilder.open());
+    document.getElementById('btn-open-vehicle-template')?.addEventListener('click', () => app.vehicleTemplateCtrl?.open());
 
     document.getElementById('btn-load-base').onclick = async () => {
       const f = await this.pickFileFn('.png');

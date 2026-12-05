@@ -104,6 +104,9 @@ export function renderSubModalsUI() {
             <button id="btn-new-img-ok" class="btn-primary">作成する</button>
             <button id="btn-new-img-cancel">キャンセル</button>
           </div>
+          <div class="btn-group mt-05">
+            <button type="button" id="btn-new-from-vehicle-template" style="width:100%;">🚃 車両テンプレートから引用して作成...</button>
+          </div>
         </div>
       </dialog>
     `);
