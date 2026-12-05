@@ -64,7 +64,7 @@ export function fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, q0, q1, q2, q3, rg
 export function drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, seg) {
   const ax = a.x * SS_SCALE, ay = a.y * SS_SCALE;
   const bx = b.x * SS_SCALE, by = b.y * SS_SCALE;
-  const widthPx = Math.max(1.0, Number(seg.width) || 1.35);
+  const widthPx = Math.max(0.55, Number(seg.width) || 1.0);
   const r = widthPx * 0.5 * SS_SCALE;
   const r2 = r * r;
 

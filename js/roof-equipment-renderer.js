@@ -150,8 +150,8 @@ export function renderRoofEquipment8Dirs({
       }
 
       const dOff = (py * outW + px) * 4;
-      // ピクセルパーフェクト寄りの高コントラスト・カバレッジカーブ（薄い滲みをカットし芯を不透明化）
-      const sharpHits = hits <= 3 ? 0 : (hits >= 12 ? subCount : hits);
+      // 細線フレームが途切れないよう低カバレッジカットを緩めつつ輪郭をシャープに保つ
+      const sharpHits = hits <= 2 ? 0 : (hits >= 11 ? subCount : hits);
       if (sharpHits === 0) {
         if (bgMode === 'e7ffff') {
           data[dOff] = 231; data[dOff + 1] = 255; data[dOff + 2] = 255; data[dOff + 3] = 255;
@@ -163,7 +163,7 @@ export function renderRoofEquipment8Dirs({
         continue;
       }
 
-      const cov = sharpHits >= subCount ? 1.0 : (sharpHits - 3) / (12 - 3);
+      const cov = sharpHits >= subCount ? 1.0 : (sharpHits - 2) / (11 - 2);
       const er = sr / hits;
       const eg = sg / hits;
       const eb = sb / hits;

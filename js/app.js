@@ -32,7 +32,7 @@ import {
 } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.13.3';
+export const APP_VERSION = '5.13.4';
 
 class AdvancedMultiplyApp {
   constructor() {

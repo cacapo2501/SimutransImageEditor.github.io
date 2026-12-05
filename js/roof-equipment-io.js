@@ -91,7 +91,7 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
     ctx.save();
     ctx.strokeStyle = isSel ? '#ff6b6b' : '#ffa94d';
     ctx.lineWidth = isSel ? 2.5 : 2;
-    const bw = Math.max(9, (isDia ? 0.42 : 0.38) * scale * gridW * cellSize);
+    const bw = Math.max(9, (isDia ? 0.56 : 0.52) * scale * gridW * cellSize);
     const bh = Math.max(6, lenRatio * gridH * cellSize * 0.5);
     ctx.strokeRect(cx - bw, cy - bh, bw * 2, bh * 2);
     ctx.fillStyle = isSel ? '#ff6b6b' : '#ffa94d';
