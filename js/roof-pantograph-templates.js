@@ -48,7 +48,7 @@ export const ROOF_PALETTE_SWATCHES = [
   { name: '茶/錆', hex: '#8A6048' }
 ];
 
-// パンタグラフ1基分の 3D 線分・点ジオメトリを生成する（最大高さ4px、少し誇張サイズ）
+// パンタグラフ1基分の 3D 線分・点ジオメトリを生成する（length=8基準で屋根長の15%、最大高さ4px）
 export function buildPantographGeometry(panto, length = 8) {
   const kind = panto?.type || 'diamond';
   const raised = panto?.raised !== false;
@@ -67,16 +67,17 @@ export function buildPantographGeometry(panto, length = 8) {
   const cFrmHi = hexToRgb(cMap.frameHi || cMap.frame);
   const cShoe = hexToRgb(cMap.shoe);
 
+  // length=8の屋根全長(1.0)に対して15% (halfV = 0.075) を最大全長とする
   const lenNorm = 8.0 / Math.max(4.0, Number(length) || 8);
-  const du = 0.36 * scale;
-  const dv = 0.21 * scale * lenNorm;
+  const halfV = 0.075 * scale * lenNorm;
+  const du = 0.28 * scale;
 
   const segs = [];
   const pts = [];
   const pt = (lu, lv, z) => [u0 + lu, v0 + lv * f, z * hScale];
 
   const bu = du * 0.72;
-  const bv = dv * 0.55;
+  const bv = halfV * 0.6;
   segs.push({ p0: pt(-bu, -bv, 0.0), p1: pt(bu, -bv, 0.0), rgb: cBase });
   segs.push({ p0: pt(-bu, bv, 0.0), p1: pt(bu, bv, 0.0), rgb: cBase });
   for (const iu of [-bu, bu]) {
@@ -90,9 +91,9 @@ export function buildPantographGeometry(panto, length = 8) {
   };
 
   if (kind === 'diamond') {
-    const zh = raised ? 4.0 : 1.5;
-    const zm = raised ? 2.15 : 0.95;
-    const outV = dv * (raised ? 1.18 : 1.35);
+    const zh = raised ? 4.0 : 1.45;
+    const zm = raised ? 2.15 : 0.9;
+    const outV = halfV;
     for (const su of [-0.52 * du, 0.52 * du]) {
       segs.push({ p0: pt(su, -bv * 0.45, 0.4), p1: pt(su * 0.8, -outV, zm), rgb: cFrm });
       segs.push({ p0: pt(su, bv * 0.45, 0.4), p1: pt(su * 0.8, outV, zm), rgb: cFrm });
@@ -101,24 +102,24 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(0.0, zh);
   } else if (kind === 'cross') {
-    const zh = raised ? 4.0 : 1.5;
-    const zm = raised ? 2.15 : 0.95;
-    const outV = dv * (raised ? 0.98 : 1.15);
+    const zh = raised ? 4.0 : 1.45;
+    const zm = raised ? 2.15 : 0.9;
+    const outV = halfV;
     for (const su of [-0.54 * du, 0.54 * du]) {
-      segs.push({ p0: pt(su, -bv * 0.85, 0.4), p1: pt(su * 0.85, outV, zm), rgb: cFrm });
-      segs.push({ p0: pt(su, bv * 0.85, 0.4), p1: pt(su * 0.85, -outV, zm), rgb: cFrm });
+      segs.push({ p0: pt(su, -bv * 0.95, 0.4), p1: pt(su * 0.85, outV, zm), rgb: cFrm });
+      segs.push({ p0: pt(su, bv * 0.95, 0.4), p1: pt(su * 0.85, -outV, zm), rgb: cFrm });
       segs.push({ p0: pt(su * 0.85, -outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
       segs.push({ p0: pt(su * 0.85, outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
     }
     addShoe(0.0, zh);
   } else if (kind === 'z_type') {
-    const zh = raised ? 4.0 : 1.45;
-    const z1 = raised ? 1.6 : 0.8;
-    const z2 = raised ? 2.85 : 1.15;
-    const vA = -dv * 0.95;
-    const vB = dv * 1.05;
-    const vC = -dv * 0.85;
-    const vTop = dv * 0.35;
+    const zh = raised ? 4.0 : 1.4;
+    const z1 = raised ? 1.6 : 0.75;
+    const z2 = raised ? 2.85 : 1.1;
+    const vA = -halfV;
+    const vB = halfV;
+    const vC = -halfV * 0.85;
+    const vTop = halfV * 0.4;
     for (const su of [-0.45 * du, 0.45 * du]) {
       segs.push({ p0: pt(su, vA, 0.4), p1: pt(su, vB, z1), rgb: cFrm });
       segs.push({ p0: pt(su, vB, z1), p1: pt(su, vC, z2), rgb: cFrmHi });
@@ -127,8 +128,8 @@ export function buildPantographGeometry(panto, length = 8) {
     addShoe(vTop, zh);
   } else if (kind === 'bow') {
     const zh = raised ? 4.0 : 1.2;
-    const vHinge = -dv * 0.55;
-    const vTop = dv * (raised ? 0.35 : 1.25);
+    const vHinge = -halfV;
+    const vTop = halfV * (raised ? 0.5 : 1.0);
     for (const su of [-0.65 * du, 0.65 * du]) {
       segs.push({ p0: pt(su, vHinge, 0.4), p1: pt(su * 0.82, vTop, zh - 0.15), rgb: cFrm });
     }
@@ -139,9 +140,9 @@ export function buildPantographGeometry(panto, length = 8) {
     // single_arm
     const zh = raised ? 4.0 : 1.3;
     const zm = raised ? 2.3 : 0.9;
-    const vBase = -dv * 1.0;
-    const vElbow = dv * (raised ? 1.15 : 1.35);
-    const vTop = -dv * (raised ? 0.15 : -0.5);
+    const vBase = -halfV;
+    const vElbow = halfV;
+    const vTop = raised ? -halfV * 0.15 : halfV * 0.85;
     segs.push({ p0: pt(-0.28 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm });
     segs.push({ p0: pt(0.28 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm });
     segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(-0.3 * du, vTop, zh), rgb: cFrmHi });

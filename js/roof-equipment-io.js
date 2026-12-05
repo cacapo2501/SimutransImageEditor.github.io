@@ -76,16 +76,18 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
     ctx.strokeRect(x0 + 1, y0 + 1, rw - 2, rh - 2);
   }
 
-  // パンタグラフ配置位置マーカー
+  // パンタグラフ配置位置マーカー (length=8基準の15%サイズに一致させる)
   (pantographs || []).forEach((p, idx) => {
+    const scale = Number(p.scale) || 1.0;
+    const lenRatio = 0.15 * scale * (80 / Math.max(40, gridH));
     const cx = (0.5 + (Number(p.uNorm) || 0)) * gridW * cellSize;
     const cy = (0.5 - (Number(p.vNorm) || 0)) * gridH * cellSize;
     const isSel = p.id === selectedPantoId;
     ctx.save();
     ctx.strokeStyle = isSel ? '#ff6b6b' : '#ffa94d';
     ctx.lineWidth = isSel ? 2 : 1.5;
-    const bw = 12 * cellSize * 0.5;
-    const bh = 14 * cellSize * 0.5;
+    const bw = Math.max(8, 0.28 * scale * gridW * cellSize);
+    const bh = Math.max(6, lenRatio * gridH * cellSize * 0.5);
     ctx.strokeRect(cx - bw, cy - bh, bw * 2, bh * 2);
     ctx.fillStyle = isSel ? '#ff6b6b' : '#ffa94d';
     ctx.font = 'bold 10px sans-serif';
