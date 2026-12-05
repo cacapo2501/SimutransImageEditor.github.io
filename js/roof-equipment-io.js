@@ -2,7 +2,11 @@
 import { loadImageAsync } from './project-io.js';
 import { Layer } from './layer.js';
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
-import { renderRoofEquipment8Dirs, compositeRoofOnBaseCanvas } from './roof-equipment-renderer.js';
+import {
+  renderRoofEquipment8Dirs,
+  renderMultiRowRoofEquipment8Dirs,
+  compositeRoofOnBaseCanvas
+} from './roof-equipment-renderer.js';
 
 // 20 × (10*length) 平面エディタキャンバスを描画する
 export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
@@ -96,11 +100,63 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   });
 }
 
-// 8方向 3D プレビューキャンバスを更新する（参考屋根下敷きON時は下にテンプレート屋根を表示）
+// テンプレートまたはベース画像から1行分（または全行分）を下敷きとしてプレビューへ描画する
+function drawUnderlayForPreview(ctx, srcImg, { length, layoutMode, rects, outW, outH, activeRowIdx, previewAllRows, rowCount }) {
+  const uw = srcImg.naturalWidth || srcImg.width;
+  const uh = srcImg.naturalHeight || srcImg.height;
+  if (!uw || !uh) return;
+
+  const isSrcStd = uw === 512;
+  const cmpInfo = getVehicleDirectionRects(length, 'compressed');
+  const srcStepY = isSrcStd ? 64 : (cmpInfo.outH + 1);
+  const srcRows = Math.max(1, Math.floor((uh + (isSrcStd ? 0 : 1)) / srcStepY));
+  const dstStepY = layoutMode === 'compressed' ? (cmpInfo.outH + 1) : 64;
+
+  const drawOneRow = (srcRow, dstRow) => {
+    const rSrc = Math.min(srcRow, srcRows - 1);
+    const syOff = rSrc * srcStepY;
+    const dyOff = dstRow * dstStepY;
+    if (layoutMode === 'compressed') {
+      if (!isSrcStd && uw === cmpInfo.outW && syOff + cmpInfo.outH <= uh) {
+        ctx.drawImage(srcImg, 0, syOff, cmpInfo.outW, cmpInfo.outH, 0, dyOff, cmpInfo.outW, cmpInfo.outH);
+      } else if (isSrcStd && syOff + 64 <= uh) {
+        let cx = 0;
+        Object.values(rects).forEach((dr) => {
+          const sr = getVehicleDirectionRects(length, 'standard').rects[dr.dir];
+          ctx.drawImage(srcImg, sr.x, syOff + sr.y, sr.w, sr.h, cx, dyOff, dr.w, dr.h);
+          cx += dr.w + 1;
+        });
+      }
+    } else {
+      if (isSrcStd && syOff + 64 <= uh) {
+        ctx.drawImage(srcImg, 0, syOff, 512, 64, 0, dyOff, 512, 64);
+      } else {
+        Object.values(cmpInfo.rects).forEach((cr) => {
+          const dr = rects[cr.dir];
+          if (cr.x + cr.w <= uw && syOff + cr.y + cr.h <= uh) {
+            ctx.drawImage(srcImg, cr.x, syOff + cr.y, cr.w, cr.h, dr.x, dyOff + dr.y, dr.w, dr.h);
+          }
+        });
+      }
+    }
+  };
+
+  if (previewAllRows && rowCount > 1) {
+    for (let r = 0; r < rowCount; r++) drawOneRow(r, r);
+  } else {
+    drawOneRow(activeRowIdx, 0);
+  }
+}
+
+// 8方向 3D プレビューキャンバスを更新する（参考屋根下敷きON時は下にベース/テンプレート屋根を表示）
 export function drawRoofPreviewCanvas({
   state,
+  rowConfigs,
+  activeRowIdx = 0,
+  previewAllRows = true,
   renderOpts,
   previewZoom,
+  baseImg,
   underlayImg,
   showUnderlay
 }) {
@@ -109,12 +165,19 @@ export function drawRoofPreviewCanvas({
   const zoomLbl = document.getElementById('lbl-re-zoom');
   if (!prevCanvas) return null;
 
-  const generated = renderRoofEquipment8Dirs(state, renderOpts);
-  const { length, outW, outH, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode);
+  const rows = Array.isArray(rowConfigs) && rowConfigs.length > 0 ? rowConfigs : [state];
+  const isMulti = previewAllRows && rows.length > 1;
+  const generated = isMulti
+    ? renderMultiRowRoofEquipment8Dirs(rows, renderOpts)
+    : renderRoofEquipment8Dirs(state, renderOpts);
+  const { length, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode);
+  const outW = generated.width;
+  const outH = generated.height;
 
   if (outInfo) {
     const modeName = renderOpts.layoutMode === 'compressed' ? '圧縮配置' : '標準配置';
-    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName} / 屋根なし・機器のみ)`;
+    const rowLabel = rows.length > 1 ? ` / 全${rows.length}行` : '';
+    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName}${rowLabel} / 屋根なし・機器のみ)`;
   }
 
   prevCanvas.width = outW;
@@ -127,27 +190,23 @@ export function drawRoofPreviewCanvas({
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, outW, outH);
 
-  if (showUnderlay && underlayImg) {
-    // 圧縮配置テンプレート（zairai_len80等）から現在のプレビュー座標系へ下敷き描画
-    const uw = underlayImg.naturalWidth || underlayImg.width;
-    const uh = underlayImg.naturalHeight || underlayImg.height;
-    if (renderOpts.layoutMode === 'compressed' && uw === outW && uh >= outH) {
-      ctx.drawImage(underlayImg, 0, 0, outW, outH, 0, 0, outW, outH);
-    } else if (renderOpts.layoutMode === 'standard') {
-      if (uw === 512 && uh >= 64) {
-        ctx.drawImage(underlayImg, 0, 0, 512, 64, 0, 0, 512, 64);
-      } else {
-        const cmpInfo = getVehicleDirectionRects(length, 'compressed');
-        Object.values(cmpInfo.rects).forEach((cr) => {
-          const dr = rects[cr.dir];
-          if (cr.x + cr.w <= uw && cr.y + cr.h <= uh) {
-            ctx.drawImage(underlayImg, cr.x, cr.y, cr.w, cr.h, dr.x, dr.y, dr.w, dr.h);
-          }
-        });
-      }
-    }
-    // 機器の非背景ピクセルのみ上に合成
-    const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, { targetRow: 0, length, layoutMode: renderOpts.layoutMode });
+  const srcUnderlay = baseImg || underlayImg;
+  if (showUnderlay && srcUnderlay) {
+    drawUnderlayForPreview(ctx, srcUnderlay, {
+      length,
+      layoutMode: renderOpts.layoutMode,
+      rects,
+      outW,
+      outH,
+      activeRowIdx,
+      previewAllRows: isMulti,
+      rowCount: rows.length
+    });
+    const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, {
+      targetRow: isMulti ? -1 : 0,
+      length,
+      layoutMode: renderOpts.layoutMode
+    });
     if (merged) ctx.drawImage(merged, 0, 0);
   } else {
     if (renderOpts.bgMode === 'transparent') {

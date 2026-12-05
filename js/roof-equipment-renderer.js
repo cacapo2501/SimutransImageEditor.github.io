@@ -7,130 +7,15 @@ import {
   shadeRgbColor,
   getVisibleSideFacesForDir
 } from './roof-equipment-projection.js';
+import {
+  SS_SCALE,
+  fillQuad3DSS,
+  drawSegment3DSS,
+  drawDisc3DSS
+} from './roof-equipment-rasterizer.js';
 import { buildPantographGeometry } from './roof-pantograph-templates.js';
 
-const SS_SCALE = 4; // 4×4 スーパーサンプリング倍率（アンチエイリアス＋太線描画用）
 const BG_NEUTRAL_RGB = [187, 187, 187]; // #BBBBBB 基準背景色
-
-function writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, sx, sy, depth, rgb) {
-  if (sx < 0 || sx >= ssW || sy < 0 || sy >= ssH) return;
-  const idx = sy * ssW + sx;
-  if (depth >= zbuf[idx]) {
-    zbuf[idx] = depth;
-    hitMask[idx] = 1;
-    const off = idx * 3;
-    rgbBuf[off] = rgb[0];
-    rgbBuf[off + 1] = rgb[1];
-    rgbBuf[off + 2] = rgb[2];
-  }
-}
-
-// 3D四辺形を SSAA Zバッファへラスタライズする
-function fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, q0, q1, q2, q3, rgb) {
-  const s0 = { x: q0.x * SS_SCALE, y: q0.y * SS_SCALE, depth: q0.depth };
-  const s1 = { x: q1.x * SS_SCALE, y: q1.y * SS_SCALE, depth: q1.depth };
-  const s2 = { x: q2.x * SS_SCALE, y: q2.y * SS_SCALE, depth: q2.depth };
-  const s3 = { x: q3.x * SS_SCALE, y: q3.y * SS_SCALE, depth: q3.depth };
-
-  const minX = Math.max(0, Math.floor(Math.min(s0.x, s1.x, s2.x, s3.x)));
-  const maxX = Math.min(ssW - 1, Math.ceil(Math.max(s0.x, s1.x, s2.x, s3.x)));
-  const minY = Math.max(0, Math.floor(Math.min(s0.y, s1.y, s2.y, s3.y)));
-  const maxY = Math.min(ssH - 1, Math.ceil(Math.max(s0.y, s1.y, s2.y, s3.y)));
-
-  let drawn = false;
-  const drawTri = (a, b, c) => {
-    const denom = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
-    if (Math.abs(denom) < 1e-4) return;
-    const inv = 1.0 / denom;
-    for (let sy = minY; sy <= maxY; sy++) {
-      const cy = sy + 0.5;
-      for (let sx = minX; sx <= maxX; sx++) {
-        const cx = sx + 0.5;
-        const w0 = ((b.y - c.y) * (cx - c.x) + (c.x - b.x) * (cy - c.y)) * inv;
-        const w1 = ((c.y - a.y) * (cx - c.x) + (a.x - c.x) * (cy - c.y)) * inv;
-        const w2 = 1.0 - w0 - w1;
-        if (w0 >= -0.01 && w1 >= -0.01 && w2 >= -0.01) {
-          const dp = w0 * a.depth + w1 * b.depth + w2 * c.depth;
-          writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, sx, sy, dp, rgb);
-          drawn = true;
-        }
-      }
-    }
-  };
-
-  drawTri(s0, s1, s2);
-  drawTri(s0, s2, s3);
-
-  // 極小セルがサブピクセル隙間をすり抜けた場合の中心フォールバック
-  if (!drawn) {
-    const cx = Math.round((s0.x + s1.x + s2.x + s3.x) * 0.25);
-    const cy = Math.round((s0.y + s1.y + s2.y + s3.y) * 0.25);
-    const avgD = (s0.depth + s1.depth + s2.depth + s3.depth) * 0.25;
-    writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, cx, cy, avgD, rgb);
-  }
-}
-
-// 太さ指定ありの 3D 線分（カプセルスイープ）を SSAA Zバッファへ描画する
-function drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, dirName, seg, length, rect, roofOffsetY) {
-  const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY);
-  const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY);
-  const ax = a.x * SS_SCALE, ay = a.y * SS_SCALE;
-  const bx = b.x * SS_SCALE, by = b.y * SS_SCALE;
-  const widthPx = Math.max(1.0, Number(seg.width) || 1.35);
-  const r = widthPx * 0.5 * SS_SCALE;
-  const r2 = r * r;
-
-  const minX = Math.max(0, Math.floor(Math.min(ax, bx) - r - 1));
-  const maxX = Math.min(ssW - 1, Math.ceil(Math.max(ax, bx) + r + 1));
-  const minY = Math.max(0, Math.floor(Math.min(ay, by) - r - 1));
-  const maxY = Math.min(ssH - 1, Math.ceil(Math.max(ay, by) + r + 1));
-
-  const abx = bx - ax, aby = by - ay;
-  const abLen2 = abx * abx + aby * aby;
-
-  for (let sy = minY; sy <= maxY; sy++) {
-    const cy = sy + 0.5;
-    for (let sx = minX; sx <= maxX; sx++) {
-      const cx = sx + 0.5;
-      let t = 0.0;
-      if (abLen2 > 1e-5) {
-        t = ((cx - ax) * abx + (cy - ay) * aby) / abLen2;
-        if (t < 0.0) t = 0.0;
-        else if (t > 1.0) t = 1.0;
-      }
-      const px = ax + abx * t;
-      const py = ay + aby * t;
-      const dx = cx - px, dy = cy - py;
-      const d2 = dx * dx + dy * dy;
-      if (d2 <= r2) {
-        const dp = a.depth + (b.depth - a.depth) * t;
-        writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, sx, sy, dp, seg.rgb);
-      }
-    }
-  }
-}
-
-// 丸形ポイント（碍子など）を SSAA Zバッファへ描画する
-function drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, dirName, pt, length, rect, roofOffsetY) {
-  const pr = projectRoofPoint(dirName, pt.p[0], pt.p[1], pt.p[2], length, rect, roofOffsetY);
-  const cx = pr.x * SS_SCALE, cy = pr.y * SS_SCALE;
-  const r = Math.max(0.85, Number(pt.radius) || 0.95) * SS_SCALE;
-  const r2 = r * r;
-  const minX = Math.max(0, Math.floor(cx - r - 1));
-  const maxX = Math.min(ssW - 1, Math.ceil(cx + r + 1));
-  const minY = Math.max(0, Math.floor(cy - r - 1));
-  const maxY = Math.min(ssH - 1, Math.ceil(cy + r + 1));
-
-  for (let sy = minY; sy <= maxY; sy++) {
-    const dy = (sy + 0.5) - cy;
-    for (let sx = minX; sx <= maxX; sx++) {
-      const dx = (sx + 0.5) - cx;
-      if (dx * dx + dy * dy <= r2) {
-        writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, sx, sy, pr.depth, pt.rgb);
-      }
-    }
-  }
-}
 
 // セル高さ(0..255)を実pxへ変換（非スムース時も小数点第一位 0.1px 単位で保持）
 export function resolveCellZ(heightMap, colorMap, ix, iy, gridW, gridH, maxHeightPx, smooth) {
@@ -143,7 +28,14 @@ export function resolveCellZ(heightMap, colorMap, ix, iy, gridW, gridH, maxHeigh
   return smooth ? raw : Math.max(0.1, Math.round(raw * 10) / 10);
 }
 
-// 高さマップ・色マップ＋パンタグラフ配列を 8方向画像キャンバスへレンダリングする（屋根自体は描かない）
+function defaultMakeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+// 高さマップ・色マップ＋パンタグラフ配列を 1行分の 8方向画像キャンバスへレンダリングする（屋根自体は描かない）
 export function renderRoofEquipment8Dirs({
   gridW = 20,
   gridH = 80,
@@ -151,13 +43,7 @@ export function renderRoofEquipment8Dirs({
   colorMap,
   pantographs = []
 }, rawOpts = {}, createCanvas = null) {
-  const makeCanvas = createCanvas || ((w, h) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    return c;
-  });
-
+  const makeCanvas = createCanvas || defaultMakeCanvas;
   const maxHeightPx = Math.max(0.1, Math.min(4.0, Number(rawOpts.maxHeightPx) || 4.0));
   const smooth = Boolean(rawOpts.smooth);
   const shading = rawOpts.shading !== false;
@@ -179,7 +65,6 @@ export function renderRoofEquipment8Dirs({
     const rect = rects[dirName];
     const sideFaces = getVisibleSideFacesForDir(dirName);
 
-    // 1. DEFTILE 高さ＋色マップの柱状レンダリング
     if (heightMap && colorMap) {
       for (let iy = 0; iy < gridH; iy++) {
         for (let ix = 0; ix < gridW; ix++) {
@@ -226,18 +111,19 @@ export function renderRoofEquipment8Dirs({
       }
     }
 
-    // 2. パンタグラフ 3Dモデルの太線・碍子レンダリング
     for (const geom of pantoGeoms) {
       for (const seg of geom.segs) {
-        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, dirName, seg, length, rect, roofOffsetY);
+        const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY);
+        const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY);
+        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, seg);
       }
       for (const pt of geom.pts) {
-        drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, dirName, pt, length, rect, roofOffsetY);
+        const pr = projectRoofPoint(dirName, pt.p[0], pt.p[1], pt.p[2], length, rect, roofOffsetY);
+        drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, pr, pt);
       }
     }
   }
 
-  // 3. 4×4 ダウンサンプリング（#BBBBBB背景基準 + カバレッジアルファ付与）
   const canvas = makeCanvas(outW, outH);
   const ctx = canvas.getContext('2d');
   const imgData = ctx.createImageData(outW, outH);
@@ -270,7 +156,6 @@ export function renderRoofEquipment8Dirs({
         } else if (bgMode === 'bbbbbb') {
           data[dOff] = BG_NEUTRAL_RGB[0]; data[dOff + 1] = BG_NEUTRAL_RGB[1]; data[dOff + 2] = BG_NEUTRAL_RGB[2]; data[dOff + 3] = 255;
         } else {
-          // 透過アルファ出力時は #BBBBBB を色成分に持ちつつ α=0 とする
           data[dOff] = BG_NEUTRAL_RGB[0]; data[dOff + 1] = BG_NEUTRAL_RGB[1]; data[dOff + 2] = BG_NEUTRAL_RGB[2]; data[dOff + 3] = 0;
         }
         continue;
@@ -307,15 +192,74 @@ export function renderRoofEquipment8Dirs({
   return canvas;
 }
 
-// 生成された屋上機器キャンバス（背景 #E7FFFF または α=0 除外）を既存ベース画像へアルファ合成する
+// 複数行分の屋上機器構成を縦に連結してレンダリングする（行ごとに個別構成を適用）
+export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, createCanvas = null) {
+  const rows = Array.isArray(rowConfigs) ? rowConfigs : [];
+  if (rows.length <= 1) {
+    return renderRoofEquipment8Dirs(rows[0] || { gridW: 20, gridH: 80, pantographs: [] }, rawOpts, createCanvas);
+  }
+
+  const makeCanvas = createCanvas || defaultMakeCanvas;
+  const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
+  const bgMode = rawOpts.bgMode || 'transparent';
+  const baseLength = rawOpts.length || rows[0]?.length || 8;
+  const { outW, outH } = getVehicleDirectionRects(baseLength, layoutMode);
+  const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
+  const totalH = layoutMode === 'compressed' ? (stepY * rows.length - 1) : (64 * rows.length);
+
+  const outCanvas = makeCanvas(outW, totalH);
+  const ctx = outCanvas.getContext('2d');
+  const outImg = ctx.createImageData(outW, totalH);
+  const opx = outImg.data;
+
+  // 背景色で初期埋め（圧縮配置のセパレータ行は #E7FFFF 時のみ黒、透過時は α=0）
+  for (let y = 0; y < totalH; y++) {
+    const isSep = layoutMode === 'compressed' && ((y % stepY) === outH);
+    for (let x = 0; x < outW; x++) {
+      const off = (y * outW + x) * 4;
+      if (bgMode === 'e7ffff') {
+        if (isSep) { opx[off] = 0; opx[off + 1] = 0; opx[off + 2] = 0; opx[off + 3] = 255; }
+        else { opx[off] = 231; opx[off + 1] = 255; opx[off + 2] = 255; opx[off + 3] = 255; }
+      } else if (bgMode === 'bbbbbb') {
+        opx[off] = BG_NEUTRAL_RGB[0]; opx[off + 1] = BG_NEUTRAL_RGB[1]; opx[off + 2] = BG_NEUTRAL_RGB[2]; opx[off + 3] = 255;
+      } else {
+        opx[off] = BG_NEUTRAL_RGB[0]; opx[off + 1] = BG_NEUTRAL_RGB[1]; opx[off + 2] = BG_NEUTRAL_RGB[2]; opx[off + 3] = 0;
+      }
+    }
+  }
+
+  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+    const cfg = rows[rIdx];
+    const rowOpts = { ...rawOpts, length: cfg?.length || baseLength };
+    const rowCanvas = renderRoofEquipment8Dirs(cfg, rowOpts, makeCanvas);
+    const rCtx = rowCanvas.getContext('2d');
+    const rData = rCtx.getImageData(0, 0, rowCanvas.width, rowCanvas.height).data;
+    const dy = rIdx * stepY;
+    const copyW = Math.min(outW, rowCanvas.width);
+    const copyH = Math.min(totalH - dy, rowCanvas.height);
+
+    for (let y = 0; y < copyH; y++) {
+      const srcRowOff = y * rowCanvas.width;
+      const dstRowOff = (dy + y) * outW;
+      for (let x = 0; x < copyW; x++) {
+        const s = (srcRowOff + x) * 4;
+        const d = (dstRowOff + x) * 4;
+        opx[d] = rData[s];
+        opx[d + 1] = rData[s + 1];
+        opx[d + 2] = rData[s + 2];
+        opx[d + 3] = rData[s + 3];
+      }
+    }
+  }
+
+  ctx.putImageData(outImg, 0, 0);
+  return outCanvas;
+}
+
+// 生成された屋上機器キャンバス（単一行または複数行連結シート）を既存ベース画像へアルファ合成する
 export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1, length = 8, layoutMode = 'standard' } = {}, createCanvas = null) {
   if (!baseImg || !roofCanvas) return null;
-  const makeCanvas = createCanvas || ((w, h) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    return c;
-  });
+  const makeCanvas = createCanvas || defaultMakeCanvas;
 
   const bw = baseImg.naturalWidth || baseImg.width;
   const bh = baseImg.naturalHeight || baseImg.height;
@@ -332,7 +276,10 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
   const { outH } = getVehicleDirectionRects(length, layoutMode);
   const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
   const rows = Math.max(1, Math.floor((bh + (layoutMode === 'compressed' ? 1 : 0)) / stepY));
-  const rowList = targetRow >= 0 && targetRow < rows ? [targetRow] : Array.from({ length: rows }, (_, i) => i);
+  const isMultiRowSheet = roofCanvas.height > stepY && targetRow < 0;
+  const rowList = isMultiRowSheet
+    ? [0]
+    : (targetRow >= 0 && targetRow < rows ? [targetRow] : Array.from({ length: rows }, (_, i) => i));
 
   for (const rIdx of rowList) {
     const dy = rIdx * stepY;
@@ -350,7 +297,6 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
         const dr = opx[dOff], dg = opx[dOff + 1], db = opx[dOff + 2], da = opx[dOff + 3];
         const isBaseBg = da === 0 || (dr === 231 && dg === 255 && db === 255);
         if (isBaseBg) {
-          // ベース背景上では #E7FFFF と混色させず、機器色＋アルファをそのまま配置する
           opx[dOff] = r;
           opx[dOff + 1] = g;
           opx[dOff + 2] = b;

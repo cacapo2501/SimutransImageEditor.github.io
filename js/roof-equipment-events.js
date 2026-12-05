@@ -1,7 +1,7 @@
 // 屋上機器モーダルのイベントバインド（グリッドマウス描画・パンタ設定・出力操作）
 import { hexToRgb, rgbToHex } from './color-utils.js';
 import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
-import { renderRoofEquipment8Dirs } from './roof-equipment-renderer.js';
+import { renderMultiRowRoofEquipment8Dirs } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
 
 // ブラシ高さ(px・小数点第一位)とUI表示・内部バイト値を同期する
@@ -118,6 +118,14 @@ export function bindRoofModalEvents(ctrl) {
   bindRoofGridMouseEvents(ctrl);
   document.getElementById('btn-re-close').onclick = () => modal.close();
   document.getElementById('btn-re-cancel').onclick = () => modal.close();
+  document.getElementById('inp-re-row-count').onchange = (e) => ctrl.setRowCount(e.target.value);
+  document.getElementById('btn-re-row-add').onclick = () => ctrl.addRow(false);
+  document.getElementById('btn-re-row-dup').onclick = () => ctrl.addRow(true);
+  document.getElementById('btn-re-row-copy').onclick = () => {
+    const srcIdx = parseInt(document.getElementById('sel-re-copy-row')?.value, 10);
+    if (Number.isFinite(srcIdx)) ctrl.copyFromRow(srcIdx);
+  };
+  document.getElementById('btn-re-row-del').onclick = () => ctrl.deleteActiveRow();
   document.getElementById('sel-re-length').onchange = (e) => ctrl._resizeLength(e.target.value);
   document.getElementById('btn-re-undo').onclick = () => ctrl._undo();
   document.getElementById('btn-re-clear-map').onclick = () => {
@@ -208,7 +216,7 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
 
   document.getElementById('inp-re-max-h')?.addEventListener('input', () => syncBrushHeightPx(ctrl, ctrl.brushHeightPx));
-  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-bg', 'chk-re-underlay'].forEach(id => {
+  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });
@@ -218,13 +226,13 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('btn-re-apply-layer').onclick = () => {
     const opts = ctrl._getRenderOpts();
     const isE7 = opts.bgMode === 'e7ffff';
-    const roof = renderRoofEquipment8Dirs(ctrl, { ...opts, bgMode: isE7 ? 'e7ffff' : 'transparent' });
+    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, bgMode: isE7 ? 'e7ffff' : 'transparent' });
     if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7)) modal.close();
   };
   document.getElementById('btn-re-apply-merge').onclick = () => ctrl._applyToBaseMerge();
   document.getElementById('btn-re-apply-new').onclick = () => {
     const opts = ctrl._getRenderOpts();
-    const roof = renderRoofEquipment8Dirs(ctrl, opts);
+    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), opts);
     const tag = opts.layoutMode === 'compressed' ? `c${ctrl.length === 10 ? 'A' : ctrl.length}` : `s${ctrl.length === 10 ? 'A' : ctrl.length}`;
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
     ctrl.app.applyBaseImage(roof, `roof_equip_${tag}def.png`, { resetMask: reset, resetDat: reset, reason: '屋上機器3D生成' });
@@ -235,7 +243,7 @@ export function bindRoofModalEvents(ctrl) {
   };
   document.getElementById('btn-re-export-png').onclick = () => {
     const opts = ctrl._getRenderOpts();
-    const roof = renderRoofEquipment8Dirs(ctrl, opts);
+    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), opts);
     roof.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a');

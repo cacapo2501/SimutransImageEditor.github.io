@@ -26,6 +26,21 @@ export function renderRoofEquipmentModalUI() {
           <button type="button" id="btn-re-close" style="margin-left:auto;">✕ 閉じる</button>
         </header>
 
+        <div class="re-row-bar">
+          <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:11px; font-weight:bold; color:#9ecbff;">🚃 編成行構成:</span>
+            <label style="font-size:11px;">行数:</label>
+            <input type="number" id="inp-re-row-count" min="1" max="16" value="1" style="width:46px;">
+            <button type="button" id="btn-re-row-add" title="空の新しい行を末尾に追加します">＋ 空行追加</button>
+            <button type="button" id="btn-re-row-dup" title="現在の行の構成を複製して末尾に追加します">＋ 現構成を複製</button>
+            <span style="font-size:11px; margin-left:4px;">他行から取込:</span>
+            <select id="sel-re-copy-row" style="min-width:110px;"></select>
+            <button type="button" id="btn-re-row-copy" title="選択した他行の構成を現在編集中の行へ上書きコピーします">📋 コピー</button>
+            <button type="button" id="btn-re-row-del" style="color:#ff8888; margin-left:auto;" title="現在編集中の行を削除します">🗑️ 行削除</button>
+          </div>
+          <div id="re-row-tabs" class="re-row-tabs"></div>
+        </div>
+
         <div class="re-body">
           <!-- 左ペイン：DEFTILE風 20×10*len 平面マップ＆色セット編集 -->
           <aside class="re-left-pane">
@@ -174,6 +189,9 @@ export function renderRoofEquipmentModalUI() {
             <div class="re-preview-panel">
               <div class="re-preview-toolbar">
                 <span>8方向3Dプレビュー:</span>
+                <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                  <input type="checkbox" id="chk-re-preview-all" checked> 全行表示
+                </label>
                 <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
                   <input type="checkbox" id="chk-re-underlay" checked> 参考屋根を下に表示 (出力には含まれません)
                 </label>

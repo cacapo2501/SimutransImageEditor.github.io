@@ -1,15 +1,26 @@
-// 3D鉄道車両 屋上機器作成ツール コントローラ（状態管理・Undo・3D出力連携）
+// 3D鉄道車両 屋上機器作成ツール コントローラ（行別構成管理・Undo・3D出力連携）
 import { hexToRgb } from './color-utils.js';
 import { loadImageAsync } from './project-io.js';
 import { renderRoofEquipmentModalUI } from './ui-roof-equipment-modal.js';
 import {
-  PANTOGRAPH_TYPES,
   PANTOGRAPH_COLOR_PRESETS,
   ROOF_EQUIPMENT_STAMPS
 } from './roof-pantograph-templates.js';
-import { renderRoofEquipment8Dirs, compositeRoofOnBaseCanvas } from './roof-equipment-renderer.js';
+import {
+  renderMultiRowRoofEquipment8Dirs,
+  compositeRoofOnBaseCanvas
+} from './roof-equipment-renderer.js';
 import { drawRoofGridCanvas, drawRoofPreviewCanvas } from './roof-equipment-io.js';
 import { bindRoofModalEvents } from './roof-equipment-events.js';
+import {
+  createEmptyRowConfig,
+  cloneRowConfig,
+  resizeRowConfigLength,
+  detectBaseImageRowSpec,
+  renderRoofRowBarDOM,
+  renderPantoListDOM,
+  syncPantoControlsDOM
+} from './roof-row-manager.js';
 
 export class RoofEquipmentController {
   constructor(app, pickFileFn = null) {
@@ -20,9 +31,12 @@ export class RoofEquipmentController {
     this.length = 8;
     this.gridW = 20;
     this.gridH = 80;
-    this.heightMap = new Uint8Array(20 * 80);
-    this.colorMap = new Uint8ClampedArray(20 * 80 * 4);
-    this.undoStack = [];
+    this.pantoSeq = 1;
+    this.rowConfigs = [
+      createEmptyRowConfig(this.length, [this._createDefaultPanto('diamond', true, 0.25)])
+    ];
+    this.activeRowIdx = 0;
+    this._bindActiveRowRefs();
 
     this.tool = 'brush'; // 'brush' | 'rect' | 'erase' | 'eyedrop' | 'stamp'
     this.brushHeightPx = 2.0;
@@ -35,18 +49,18 @@ export class RoofEquipmentController {
     this.rectStart = null;
     this.rectPreview = null;
 
-    this.pantoSeq = 1;
-    this.pantographs = [this._createDefaultPanto('diamond', true, 0.25)];
-    this.selectedPantoId = this.pantographs[0].id;
-
     this.previewZoom = 3.0;
     this.generatedCanvas = null;
     this.underlayCache = new Map();
   }
 
+  _allocPantoId() {
+    return `panto_${this.pantoSeq++}`;
+  }
+
   _createDefaultPanto(type = 'diamond', raised = true, vNorm = 0.25) {
     return {
-      id: `panto_${this.pantoSeq++}`,
+      id: this._allocPantoId(),
       type,
       raised,
       uNorm: 0,
@@ -56,6 +70,33 @@ export class RoofEquipmentController {
       presetId: 'dark_steel',
       colors: { ...PANTOGRAPH_COLOR_PRESETS[0].colors }
     };
+  }
+
+  // アクティブ行の参照をコントローラ直下プロパティへ同期
+  _bindActiveRowRefs() {
+    const cur = this.rowConfigs[this.activeRowIdx] || this.rowConfigs[0];
+    if (!cur) return;
+    this.length = cur.length;
+    this.gridW = cur.gridW;
+    this.gridH = cur.gridH;
+    this.heightMap = cur.heightMap;
+    this.colorMap = cur.colorMap;
+    this.pantographs = cur.pantographs;
+    this.selectedPantoId = cur.selectedPantoId;
+    this.undoStack = cur.undoStack;
+  }
+
+  // コントローラ直下プロパティの変更を行配列へ書き戻す
+  _commitActiveRowMeta() {
+    const cur = this.rowConfigs[this.activeRowIdx];
+    if (!cur) return;
+    cur.length = this.length;
+    cur.gridH = this.gridH;
+    cur.heightMap = this.heightMap;
+    cur.colorMap = this.colorMap;
+    cur.pantographs = this.pantographs;
+    cur.selectedPantoId = this.selectedPantoId;
+    cur.undoStack = this.undoStack;
   }
 
   _ensureInitialized() {
@@ -68,11 +109,26 @@ export class RoofEquipmentController {
   async open() {
     this._ensureInitialized();
     const curVehLen = parseInt(document.getElementById('inp-vehicle-length')?.value, 10);
-    if (Number.isFinite(curVehLen) && curVehLen >= 4 && curVehLen <= 12 && curVehLen !== this.length) {
-      this._resizeLength(curVehLen);
-      const selLen = document.getElementById('sel-re-length');
-      if (selLen) selLen.value = String(curVehLen);
+    const preferredLen = (Number.isFinite(curVehLen) && curVehLen >= 4 && curVehLen <= 12) ? curVehLen : this.length;
+
+    if (this.app?.baseImage) {
+      const spec = detectBaseImageRowSpec(this.app.baseImage, preferredLen);
+      const selLayout = document.getElementById('sel-re-layout');
+      if (selLayout) selLayout.value = spec.layoutMode;
+      if (spec.length !== this.length) {
+        this._resizeLength(spec.length);
+      }
+      if (spec.rows > this.rowConfigs.length) {
+        while (this.rowConfigs.length < spec.rows) {
+          this.rowConfigs.push(createEmptyRowConfig(this.length, []));
+        }
+      }
+    } else if (preferredLen !== this.length) {
+      this._resizeLength(preferredLen);
     }
+
+    const selLen = document.getElementById('sel-re-length');
+    if (selLen) selLen.value = String(this.length);
 
     const modal = document.getElementById('modal-roof-equipment');
     if (!modal) return;
@@ -83,6 +139,67 @@ export class RoofEquipmentController {
     this._redrawAll();
     await this._ensureUnderlayLoaded();
     this._redrawPreview();
+  }
+
+  switchRow(nextIdx) {
+    if (nextIdx < 0 || nextIdx >= this.rowConfigs.length || nextIdx === this.activeRowIdx) return;
+    this._commitActiveRowMeta();
+    this.activeRowIdx = nextIdx;
+    this._bindActiveRowRefs();
+    this._syncPantoControls();
+    this._redrawAll();
+  }
+
+  addRow(copyFromActive = false) {
+    this._commitActiveRowMeta();
+    const src = this.rowConfigs[this.activeRowIdx];
+    const nextCfg = copyFromActive && src
+      ? cloneRowConfig(src, () => this._allocPantoId())
+      : createEmptyRowConfig(this.length, []);
+    this.rowConfigs.push(nextCfg);
+    this.activeRowIdx = this.rowConfigs.length - 1;
+    this._bindActiveRowRefs();
+    this._syncPantoControls();
+    this._redrawAll();
+  }
+
+  copyFromRow(srcIdx) {
+    if (srcIdx < 0 || srcIdx >= this.rowConfigs.length || srcIdx === this.activeRowIdx) return;
+    this._commitActiveRowMeta();
+    const cloned = cloneRowConfig(this.rowConfigs[srcIdx], () => this._allocPantoId());
+    this.rowConfigs[this.activeRowIdx] = cloned;
+    this._bindActiveRowRefs();
+    this._syncPantoControls();
+    this._redrawAll();
+  }
+
+  deleteActiveRow() {
+    if (this.rowConfigs.length <= 1) return;
+    this.rowConfigs.splice(this.activeRowIdx, 1);
+    this.activeRowIdx = Math.min(this.activeRowIdx, this.rowConfigs.length - 1);
+    this._bindActiveRowRefs();
+    this._syncPantoControls();
+    this._redrawAll();
+  }
+
+  setRowCount(count) {
+    const n = Math.max(1, Math.min(16, parseInt(count, 10) || 1));
+    this._commitActiveRowMeta();
+    while (this.rowConfigs.length < n) {
+      this.rowConfigs.push(createEmptyRowConfig(this.length, []));
+    }
+    if (this.rowConfigs.length > n) {
+      this.rowConfigs.length = n;
+    }
+    this.activeRowIdx = Math.min(this.activeRowIdx, this.rowConfigs.length - 1);
+    this._bindActiveRowRefs();
+    this._syncPantoControls();
+    this._redrawAll();
+  }
+
+  getRowConfigsForExport() {
+    this._commitActiveRowMeta();
+    return this.rowConfigs;
   }
 
   _pushUndo() {
@@ -105,31 +222,19 @@ export class RoofEquipmentController {
     }
     this.heightMap = snap.heightMap;
     this.colorMap = snap.colorMap;
+    this._commitActiveRowMeta();
     this._redrawAll();
   }
 
   _resizeLength(nextLen) {
     const len = Math.max(4, Math.min(12, parseInt(nextLen, 10) || 8));
-    if (len === this.length && this.heightMap.length === 20 * 10 * len) return;
+    this._commitActiveRowMeta();
+    if (len === this.length && this.rowConfigs.every(c => c.length === len)) return;
     this._pushUndo();
-    const nextH = 10 * len;
-    const nh = new Uint8Array(20 * nextH);
-    const nc = new Uint8ClampedArray(20 * nextH * 4);
-    const copyRows = Math.min(this.gridH, nextH);
-    for (let y = 0; y < copyRows; y++) {
-      for (let x = 0; x < 20; x++) {
-        const idx = y * 20 + x;
-        nh[idx] = this.heightMap[idx];
-        nc[idx * 4] = this.colorMap[idx * 4];
-        nc[idx * 4 + 1] = this.colorMap[idx * 4 + 1];
-        nc[idx * 4 + 2] = this.colorMap[idx * 4 + 2];
-        nc[idx * 4 + 3] = this.colorMap[idx * 4 + 3];
-      }
+    for (const cfg of this.rowConfigs) {
+      resizeRowConfigLength(cfg, len);
     }
-    this.length = len;
-    this.gridH = nextH;
-    this.heightMap = nh;
-    this.colorMap = nc;
+    this._bindActiveRowRefs();
     this._redrawAll();
     this._ensureUnderlayLoaded().then(() => this._redrawPreview());
   }
@@ -198,26 +303,36 @@ export class RoofEquipmentController {
     this._redrawAll();
   }
 
+  _renderRowBar() { renderRoofRowBarDOM(this); }
+
   _redrawGrid() {
     const lbl = document.getElementById('lbl-re-grid-size');
-    if (lbl) lbl.textContent = `マップ: ${this.gridW}×${this.gridH}px`;
+    if (lbl) lbl.textContent = `マップ: ${this.gridW}×${this.gridH}px (行${this.activeRowIdx + 1}/${this.rowConfigs.length})`;
     drawRoofGridCanvas(document.getElementById('re-grid-canvas'), this, this.cellSize);
   }
 
   _redrawPreview() {
+    this._commitActiveRowMeta();
     const opts = this._getRenderOpts();
     const showUnderlay = Boolean(document.getElementById('chk-re-underlay')?.checked);
-    const underlayImg = this.underlayCache.get(String(this.length)) || this.app?.baseImage || null;
+    const previewAllRows = Boolean(document.getElementById('chk-re-preview-all')?.checked);
+    const fallbackImg = this.underlayCache.get(String(this.length)) || null;
+    const baseImg = this.app?.baseImage || null;
     this.generatedCanvas = drawRoofPreviewCanvas({
       state: this,
+      rowConfigs: this.rowConfigs,
+      activeRowIdx: this.activeRowIdx,
+      previewAllRows,
       renderOpts: opts,
       previewZoom: this.previewZoom,
-      underlayImg,
+      baseImg,
+      underlayImg: fallbackImg,
       showUnderlay
     });
   }
 
   _redrawAll() {
+    this._renderRowBar();
     this._renderPantoList();
     this._redrawGrid();
     this._redrawPreview();
@@ -227,49 +342,8 @@ export class RoofEquipmentController {
     return this.pantographs.find(p => p.id === this.selectedPantoId) || null;
   }
 
-  _renderPantoList() {
-    const listEl = document.getElementById('re-panto-list');
-    if (!listEl) return;
-    listEl.innerHTML = '';
-    if (this.pantographs.length === 0) {
-      listEl.innerHTML = '<div class="info-text">パンタグラフ未配置（「＋ パンタグラフ追加」で追加可能）</div>';
-      return;
-    }
-    this.pantographs.forEach((p, idx) => {
-      const row = document.createElement('div');
-      row.className = `re-panto-row${p.id === this.selectedPantoId ? ' active' : ''}`;
-      const typeLabel = PANTOGRAPH_TYPES.find(t => t.id === p.type)?.label || p.type;
-      row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / 位置:${Math.round(p.vNorm * 100)}%</span>`;
-      row.onclick = () => {
-        this.selectedPantoId = p.id;
-        this._syncPantoControls();
-        this._redrawGrid();
-      };
-      listEl.appendChild(row);
-    });
-  }
-
-  _syncPantoControls() {
-    const p = this._getSelectedPanto();
-    const props = document.getElementById('re-panto-props');
-    if (!props) return;
-    props.style.opacity = p ? '1' : '0.45';
-    props.style.pointerEvents = p ? 'auto' : 'none';
-    if (!p) return;
-
-    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
-    setV('sel-re-panto-type', p.type);
-    setV('rng-re-panto-v', Math.round((Number(p.vNorm) || 0) * 100));
-    setV('sel-re-panto-facing', p.facing);
-    setV('sel-re-panto-preset', p.presetId || 'dark_steel');
-    setV('inp-re-pc-frame', p.colors.frame);
-    setV('inp-re-pc-shoe', p.colors.shoe);
-    setV('inp-re-pc-ins', p.colors.insulator);
-    setV('inp-re-panto-scale', p.scale);
-    document.querySelectorAll('input[name="re-panto-state"]').forEach(r => {
-      r.checked = (r.value === 'up') === Boolean(p.raised);
-    });
-  }
+  _renderPantoList() { renderPantoListDOM(this); }
+  _syncPantoControls() { syncPantoControlsDOM(this); }
 
   _applyToBaseMerge() {
     const app = this.app;
@@ -278,7 +352,8 @@ export class RoofEquipmentController {
       return;
     }
     const opts = this._getRenderOpts();
-    const roof = renderRoofEquipment8Dirs(this, { ...opts, bgMode: 'transparent' });
+    const rows = this.getRowConfigsForExport();
+    const roof = renderMultiRowRoofEquipment8Dirs(rows, { ...opts, bgMode: 'transparent' });
     const merged = compositeRoofOnBaseCanvas(app.baseImage, roof, {
       targetRow: -1,
       length: this.length,

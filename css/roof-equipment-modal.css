@@ -40,6 +40,39 @@
   font-size: 13px;
 }
 
+.re-row-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #22262d;
+  border-bottom: 1px solid #3c414a;
+  flex-shrink: 0;
+}
+
+.re-row-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.re-row-tab {
+  padding: 3px 8px;
+  font-size: 11px;
+  background: #2b303a;
+  color: #cfd6e2;
+  border: 1px solid #444b58;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.re-row-tab.active {
+  background: #2b5485;
+  color: #ffffff;
+  border-color: #5ea8ff;
+  font-weight: bold;
+}
+
 .re-body {
   display: flex;
   flex: 1;
