@@ -46,17 +46,18 @@ export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
 }
 
 // 屋根ローカル 3D 座標 (u∈[-0.5,0.5]右, v∈[-0.5,0.5]前, z∈[0,4]上) を各方向のスクリーン座標と深度へ投影する
+// 各テンプレート車両の足元(台車底面)から厳密に 7px 上を基準屋根高さ (z=0) として配置する
 export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0) {
   const { x: rx, y: ry, w: rw, h: rh } = rect;
-  const L_dx = 1.8 * length;
-  const L_dy = 0.9 * length;
-  const W_dx = 4.4;
-  const W_dy = 2.2;
+  const L_dx = 1.45 * length;
+  const L_dy = 0.95 * length;
+  const W_dx = 4.0;
+  const W_dy = 2.0;
   const baseOffset = Number(roofOffsetY) || 0;
 
   if (dirName === 'S' || dirName === 'N') {
-    const cx = rx + (rw - 1) * 0.5;
-    const cy = ry + 3.0 + (length - 1) * 0.5 + baseOffset;
+    const cx = rx + (rw - 1) * 0.5 + 0.5;
+    const cy = ry + 3.5 + length * 0.5 + baseOffset;
     const sign = dirName === 'S' ? 1.0 : -1.0;
     return {
       x: cx + sign * (-v * L_dx - u * W_dx),
@@ -67,7 +68,7 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
 
   if (dirName === 'E' || dirName === 'W') {
     const cx = rx + (rw - 1) * 0.5;
-    const cy = ry + 3.0 + (length - 1) * 0.5 + baseOffset;
+    const cy = ry + 3.5 + length * 0.5 + baseOffset;
     const sign = dirName === 'E' ? 1.0 : -1.0;
     return {
       x: cx + sign * (v * L_dx - u * W_dx),
@@ -77,25 +78,28 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
   }
 
   if (dirName === 'SE' || dirName === 'NW') {
-    const cx = rx + 3.0;
-    const roofLenV = Math.max(4.0, rh - 10.5);
-    const cy = ry + 2.0 + roofLenV * 0.5 + baseOffset;
+    // 8px幅中央(rx+3.5)、奥屋根端(y=3.0)〜底面7px上の屋根前端(rh-9.0)の間に投影
+    const cx = rx + (rw - 1) * 0.5;
+    const roofBackY = ry + 3.2;
+    const roofFrontY = ry + Math.max(6.0, rh - 9.5);
+    const roofLenV = Math.max(4.0, roofFrontY - roofBackY);
+    const cy = (roofBackY + roofFrontY) * 0.5 + baseOffset;
     const sign = dirName === 'SE' ? 1.0 : -1.0;
     return {
-      x: cx + sign * (-u * 5.2),
+      x: cx + sign * (-u * 5.6),
       y: cy + sign * (v * roofLenV) - z,
       depth: sign * (v * 10.0 - u * 2.0) + z * 0.25
     };
   }
 
-  // SW / NE
+  // SW / NE (台車底面 y=13 から 7px 上 = y=6.0 を屋根基準とする)
   const cx = rx + (rw - 1) * 0.5;
-  const cy = ry + 4.0 + baseOffset;
-  const roofLenH = Math.max(4.0, rw - 2.5);
+  const cy = ry + 6.0 + baseOffset;
+  const roofLenH = Math.max(4.0, rw - 3.0);
   const sign = dirName === 'SW' ? 1.0 : -1.0;
   return {
     x: cx + sign * (-v * roofLenH),
-    y: cy + sign * (-u * 4.2) - z,
+    y: cy + sign * (-u * 3.6) - z,
     depth: sign * (-u * 10.0 - v * 0.5) + z * 0.25
   };
 }

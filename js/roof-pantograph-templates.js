@@ -68,10 +68,10 @@ export function buildPantographGeometry(panto, length = 8) {
   const cFrmHi = hexToRgb(cMap.frameHi || cMap.frame);
   const cShoe = hexToRgb(cMap.shoe);
 
-  // length=8の屋根全長(1.0)に対して15% (halfV = 0.075) を最大全長とし、横幅は視認性重視で広めに確保する
+  // length=8の屋根全長(1.0)に対して15% (halfV = 0.075) を最大全長とし、横幅は屋根内に収まる広さで確保
   const lenNorm = 8.0 / Math.max(4.0, Number(length) || 8);
   const halfV = 0.075 * scale * lenNorm;
-  const du = 0.44 * scale;
+  const du = 0.38 * scale;
 
   const segs = [];
   const pts = [];
@@ -79,14 +79,17 @@ export function buildPantographGeometry(panto, length = 8) {
 
   const bu = du * 0.78;
   const bv = halfV * 0.6;
-  const wBase = 1.55 * wScale;
-  const wFrm = 1.35 * wScale;
-  const wShoe = 1.75 * wScale;
-  segs.push({ p0: pt(-bu, -bv, 0.0), p1: pt(bu, -bv, 0.0), rgb: cBase, width: wBase });
-  segs.push({ p0: pt(-bu, bv, 0.0), p1: pt(bu, bv, 0.0), rgb: cBase, width: wBase });
+  const wBase = 0.95 * wScale;
+  const wFrm = 0.95 * wScale;
+  const wShoe = 1.0 * wScale;
+  // 太さ分を含めて実描画高さが 0.0〜4.0px に厳密に収まるようZ範囲を設計
+  const zBase = 0.45;
+  const zIns = 0.6;
+  segs.push({ p0: pt(-bu, -bv, zBase), p1: pt(bu, -bv, zBase), rgb: cBase, width: wBase });
+  segs.push({ p0: pt(-bu, bv, zBase), p1: pt(bu, bv, zBase), rgb: cBase, width: wBase });
   for (const iu of [-bu, bu]) {
     for (const iv of [-bv, bv]) {
-      pts.push({ p: pt(iu, iv, 0.4), rgb: cIns, radius: 0.95 * wScale });
+      pts.push({ p: pt(iu, iv, zIns), rgb: cIns, radius: 0.6 * wScale });
     }
   }
 
@@ -95,62 +98,62 @@ export function buildPantographGeometry(panto, length = 8) {
   };
 
   if (kind === 'diamond') {
-    const zh = raised ? 4.0 : 1.45;
-    const zm = raised ? 2.15 : 0.9;
+    const zh = raised ? 3.35 : 1.25;
+    const zm = raised ? 1.9 : 0.85;
     const outV = halfV;
     for (const su of [-0.64 * du, 0.64 * du]) {
-      segs.push({ p0: pt(su, -bv * 0.45, 0.4), p1: pt(su * 0.85, -outV, zm), rgb: cFrm, width: wFrm });
-      segs.push({ p0: pt(su, bv * 0.45, 0.4), p1: pt(su * 0.85, outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, -bv * 0.45, zIns), p1: pt(su * 0.85, -outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, bv * 0.45, zIns), p1: pt(su * 0.85, outV, zm), rgb: cFrm, width: wFrm });
       segs.push({ p0: pt(su * 0.85, -outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
       segs.push({ p0: pt(su * 0.85, outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(0.0, zh);
   } else if (kind === 'cross') {
-    const zh = raised ? 4.0 : 1.45;
-    const zm = raised ? 2.15 : 0.9;
+    const zh = raised ? 3.35 : 1.25;
+    const zm = raised ? 1.9 : 0.85;
     const outV = halfV;
     for (const su of [-0.64 * du, 0.64 * du]) {
-      segs.push({ p0: pt(su, -bv * 0.95, 0.4), p1: pt(su * 0.88, outV, zm), rgb: cFrm, width: wFrm });
-      segs.push({ p0: pt(su, bv * 0.95, 0.4), p1: pt(su * 0.88, -outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, -bv * 0.95, zIns), p1: pt(su * 0.88, outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, bv * 0.95, zIns), p1: pt(su * 0.88, -outV, zm), rgb: cFrm, width: wFrm });
       segs.push({ p0: pt(su * 0.88, -outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
       segs.push({ p0: pt(su * 0.88, outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(0.0, zh);
   } else if (kind === 'z_type') {
-    const zh = raised ? 4.0 : 1.4;
-    const z1 = raised ? 1.6 : 0.75;
-    const z2 = raised ? 2.85 : 1.1;
+    const zh = raised ? 3.35 : 1.2;
+    const z1 = raised ? 1.45 : 0.75;
+    const z2 = raised ? 2.45 : 1.0;
     const vA = -halfV;
     const vB = halfV;
     const vC = -halfV * 0.85;
     const vTop = halfV * 0.4;
     for (const su of [-0.58 * du, 0.58 * du]) {
-      segs.push({ p0: pt(su, vA, 0.4), p1: pt(su, vB, z1), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, vA, zIns), p1: pt(su, vB, z1), rgb: cFrm, width: wFrm });
       segs.push({ p0: pt(su, vB, z1), p1: pt(su, vC, z2), rgb: cFrmHi, width: wFrm });
       segs.push({ p0: pt(su, vC, z2), p1: pt(su, vTop, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(vTop, zh);
   } else if (kind === 'bow') {
-    const zh = raised ? 4.0 : 1.2;
+    const zh = raised ? 3.35 : 1.15;
     const vHinge = -halfV;
     const vTop = halfV * (raised ? 0.5 : 1.0);
     for (const su of [-0.72 * du, 0.72 * du]) {
-      segs.push({ p0: pt(su, vHinge, 0.4), p1: pt(su * 0.88, vTop, zh - 0.15), rgb: cFrm, width: 1.45 * wScale });
+      segs.push({ p0: pt(su, vHinge, zIns), p1: pt(su * 0.88, vTop, zh - 0.15), rgb: cFrm, width: 1.0 * wScale });
     }
-    segs.push({ p0: pt(-du * 0.96, vTop, zh - 0.25), p1: pt(-du * 0.48, vTop, zh), rgb: cShoe, width: wShoe });
+    segs.push({ p0: pt(-du * 0.96, vTop, zh - 0.2), p1: pt(-du * 0.48, vTop, zh), rgb: cShoe, width: wShoe });
     segs.push({ p0: pt(-du * 0.48, vTop, zh), p1: pt(du * 0.48, vTop, zh), rgb: cShoe, width: wShoe });
-    segs.push({ p0: pt(du * 0.48, vTop, zh), p1: pt(du * 0.96, vTop, zh - 0.25), rgb: cShoe, width: wShoe });
+    segs.push({ p0: pt(du * 0.48, vTop, zh), p1: pt(du * 0.96, vTop, zh - 0.2), rgb: cShoe, width: wShoe });
   } else {
     // single_arm
-    const zh = raised ? 4.0 : 1.3;
-    const zm = raised ? 2.3 : 0.9;
+    const zh = raised ? 3.35 : 1.2;
+    const zm = raised ? 2.05 : 0.85;
     const vBase = -halfV;
     const vElbow = halfV;
     const vTop = raised ? -halfV * 0.15 : halfV * 0.85;
-    segs.push({ p0: pt(-0.42 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.45 * wScale });
-    segs.push({ p0: pt(0.42 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.45 * wScale });
-    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(-0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.45 * wScale });
-    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.45 * wScale });
+    segs.push({ p0: pt(-0.42 * du, vBase, zIns), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.0 * wScale });
+    segs.push({ p0: pt(0.42 * du, vBase, zIns), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.0 * wScale });
+    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(-0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.0 * wScale });
+    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.0 * wScale });
     addShoe(vTop, zh);
   }
 
