@@ -49,15 +49,16 @@ export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
 // 各テンプレート車両の足元(台車底面)から厳密に 7px 上を基準屋根高さ (z=0) として配置する
 export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0) {
   const { x: rx, y: ry, w: rw, h: rh } = rect;
-  const L_dx = 1.45 * length;
-  const L_dy = 0.95 * length;
+  // Simutrans アイソメトリック比 (水平2 : 垂直1) を厳密維持して車両傾きと一致させる
+  const L_dx = 1.6 * length;
+  const L_dy = 0.8 * length;
   const W_dx = 4.0;
   const W_dy = 2.0;
   const baseOffset = Number(roofOffsetY) || 0;
 
   if (dirName === 'S' || dirName === 'N') {
-    const cx = rx + (rw - 1) * 0.5 + 0.5;
-    const cy = ry + 4.3 + length * 0.5 + baseOffset;
+    const cx = rx + (rw - 1) * 0.5 + 0.3;
+    const cy = ry + 3.8 + length * 0.5 + baseOffset;
     const sign = dirName === 'S' ? 1.0 : -1.0;
     return {
       x: cx + sign * (-v * L_dx - u * W_dx),
@@ -67,8 +68,8 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
   }
 
   if (dirName === 'E' || dirName === 'W') {
-    const cx = rx + (rw - 1) * 0.5;
-    const cy = ry + 4.3 + length * 0.5 + baseOffset;
+    const cx = rx + (rw - 1) * 0.5 - 0.3;
+    const cy = ry + 3.8 + length * 0.5 + baseOffset;
     const sign = dirName === 'E' ? 1.0 : -1.0;
     return {
       x: cx + sign * (v * L_dx - u * W_dx),
