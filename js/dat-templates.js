@@ -178,8 +178,10 @@ export const CORE_DAT_TEMPLATES = {
         { value: 'electric', label: 'electric (電気)' },
         { value: 'diesel', label: 'diesel (ディーゼル)' },
         { value: 'steam', label: 'steam (蒸気)' },
+        { value: 'battery', label: 'battery (蓄電池)' },
         { value: 'bio', label: 'bio (バイオ)' },
         { value: 'fuel_cell', label: 'fuel_cell (燃料電池)' },
+        { value: 'hydrogene', label: 'hydrogene (水素)' },
         { value: 'sail', label: 'sail (帆走)' },
         { value: 'unknown', label: 'unknown' }
       ] },

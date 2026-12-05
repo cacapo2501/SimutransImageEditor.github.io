@@ -1,10 +1,15 @@
 // 工場 (factory) から任意の field 定義を読み込み・設定するパネル
 import { renderTunnelWayPanel } from './dat-tunnel-way.js';
+import { renderVehicleCostPanel } from './dat-vehicle-cost-ui.js';
 
-export function renderDatAuxPanels(gen, onChanged) {
+export function renderDatAuxPanels(gen, onChanged, changedKey = null) {
+  if (gen.currentObjType === 'vehicle' && (changedKey === 'cost' || changedKey === 'runningcost')) {
+    gen._vehicleCostAutoSync = false;
+  }
   const state = gen._getObjState(gen.currentObjType);
   renderTunnelWayPanel(document.getElementById('dat-tunnel-way-box'), gen, state, onChanged);
   renderFactoryFieldsPanel(document.getElementById('dat-factory-fields-box'), gen, state, onChanged);
+  renderVehicleCostPanel(document.getElementById('dat-vehicle-cost-box'), gen, state, onChanged);
 }
 
 // .dat テキストから obj=field の定義（name, has_snow）および既存 fields[i] 参照名を抽出する

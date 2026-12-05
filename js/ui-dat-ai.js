@@ -41,6 +41,22 @@ export function renderDatAiSectionHtml() {
             <label>起動加速度 [km/h/s] (空欄=自動 / 最大4.5)</label>
             <input type="number" id="inp-dat-ai-accel" min="0" max="4.5" step="0.1" placeholder="自動 (0〜4.5)" title="起動加速度(km/h/s)に応じ 0(1.03倍)〜4.5(1.6倍) の連続値でStandard準拠のギア比を計算します（上限なし）">
           </div>
+          <div class="dat-field">
+            <label>列車種別 (DatMakerコスト基準)</label>
+            <select id="sel-dat-ai-service-type">
+              <option value="auto" selected>自動判定</option>
+              <option value="Commuter">Commuter (通勤・近郊)</option>
+              <option value="Express">Express (特急・急行)</option>
+              <option value="HighSpeed">HighSpeed (新幹線・高速)</option>
+              <option value="Luxury">Luxury (優等・観光・豪華)</option>
+              <option value="Freight">Freight (貨物)</option>
+            </select>
+          </div>
+          <div class="dat-field" style="justify-content:flex-end;">
+            <label class="dat-check-item" title="DatMaker.gsheet の数式（運賃・償却月数・稼働効率・スピードボーナス基準）で cost と runningcost を自動算出します">
+              <input type="checkbox" id="chk-dat-ai-datmaker-cost" checked> DatMaker方式でコスト計算
+            </label>
+          </div>
           <div class="dat-field full-width">
             <label class="dat-check-item" title="編集中画像の有効行数に合わせ、生成された複数車両の startRow を自動で割り当てます">
               <input type="checkbox" id="chk-dat-ai-seq-rows" checked> 画像行(Y)を自動連番/車種割当

@@ -130,6 +130,7 @@ export function applyPendingDatProjectUi(gen) {
 export function restoreDatProjectState(gen, data) {
   if (!data) {
     gen.hasOpenedOnce = false;
+    gen._vehicleCostAutoSync = true;
     gen.currentObjType = 'building';
     gen.autoSync = true;
     gen.stateByObj = {};
@@ -143,6 +144,7 @@ export function restoreDatProjectState(gen, data) {
   }
 
   gen.currentObjType = data.currentObjType || 'building';
+  gen._vehicleCostAutoSync = false;
   gen.autoSync = data.autoSync !== undefined ? Boolean(data.autoSync) : true;
   gen.hasOpenedOnce = data.hasOpenedOnce !== undefined ? Boolean(data.hasOpenedOnce) : true;
   gen.common = cloneCommon({ ...createDefaultDatCommon(), ...(data.common || {}) });

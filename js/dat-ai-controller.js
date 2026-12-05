@@ -4,7 +4,8 @@ import {
   requestDatFromGemini, pasteClipboardIntoTextarea
 } from './dat-ai-service.js';
 import {
-  loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry, deleteDatAiHistoryEntry
+  loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry,
+  deleteDatAiHistoryEntry, collectDatAiFormValues, applyDatAiFormValues
 } from './dat-ai-storage.js';
 import { guessInitialTileSize } from './dat-picker-viewport.js';
 
@@ -40,18 +41,7 @@ export class DatAiController {
   restoreDraftFromStorage(override = null) {
     const d = override || loadDatAiDraft();
     if (!d) return;
-    const setV = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
-    setV('inp-dat-ai-prompt', d.userPrompt);
-    setV('sel-dat-ai-pakset', d.pakset);
-    setV('sel-dat-ai-vehicle-mode', d.vehicleMode);
-    const restoredAccel = d.accelKmhS !== undefined ? d.accelKmhS : (d.accelProfile === 'high' ? '4.5' : (d.accelProfile === 'low' ? '0' : ''));
-    setV('inp-dat-ai-accel', restoredAccel);
-    setV('inp-dat-ai-car-count', d.carCount);
-    setV('rng-dat-ai-build-cost', d.buildCostPct ?? 100);
-    setV('rng-dat-ai-maint-cost', d.maintCostPct ?? 100);
-    setV('rng-dat-ai-payload-eff', d.payloadPct ?? 100);
-    const chk = document.getElementById('chk-dat-ai-seq-rows');
-    if (chk && d.autoSeqRows !== undefined) chk.checked = Boolean(d.autoSeqRows);
+    applyDatAiFormValues(d);
     this.syncBalanceSliderLabels();
   }
 
@@ -142,17 +132,7 @@ export class DatAiController {
   }
 
   _collectPromptFormValues() {
-    return {
-      userPrompt: (document.getElementById('inp-dat-ai-prompt')?.value || '').trim(),
-      pakset: document.getElementById('sel-dat-ai-pakset')?.value || 'pak64',
-      vehicleMode: document.getElementById('sel-dat-ai-vehicle-mode')?.value || 'consist',
-      accelKmhS: (document.getElementById('inp-dat-ai-accel')?.value || '').trim(),
-      carCount: (document.getElementById('inp-dat-ai-car-count')?.value || '').trim(),
-      autoSeqRows: Boolean(document.getElementById('chk-dat-ai-seq-rows')?.checked),
-      buildCostPct: parseInt(document.getElementById('rng-dat-ai-build-cost')?.value, 10) || 100,
-      maintCostPct: parseInt(document.getElementById('rng-dat-ai-maint-cost')?.value, 10) || 100,
-      payloadPct: parseInt(document.getElementById('rng-dat-ai-payload-eff')?.value, 10) || 100
-    };
+    return collectDatAiFormValues();
   }
 
   _collectPromptOptions() {
@@ -205,6 +185,7 @@ export class DatAiController {
       ['inp-dat-ai-prompt', 'input'], ['sel-dat-ai-pakset', 'change'],
       ['sel-dat-ai-vehicle-mode', 'change'], ['inp-dat-ai-accel', 'input'],
       ['inp-dat-ai-car-count', 'input'], ['chk-dat-ai-seq-rows', 'change'],
+      ['sel-dat-ai-service-type', 'change'], ['chk-dat-ai-datmaker-cost', 'change'],
       ['rng-dat-ai-build-cost', 'input'], ['rng-dat-ai-maint-cost', 'input'],
       ['rng-dat-ai-payload-eff', 'input']
     ];
@@ -272,6 +253,7 @@ export class DatAiController {
   }
 
   _buildParseOptions(opts) {
+    const vcs = this.gen._vehicleCostSettings || {};
     return {
       fallbackValues: opts.currentValues,
       autoSeqRows: opts.autoSeqRows,
@@ -279,7 +261,20 @@ export class DatAiController {
       gridCols: opts.imageContext?.gridCols || 0,
       vehicleMode: opts.vehicleMode,
       accelKmhS: opts.accelKmhS,
-      userPrompt: opts.userPrompt
+      userPrompt: opts.userPrompt,
+      buildCostPct: opts.buildCostPct,
+      maintCostPct: opts.maintCostPct,
+      useDatMakerCost: opts.useDatMakerCost,
+      transporttype: opts.serviceType && opts.serviceType !== 'auto'
+        ? opts.serviceType
+        : (vcs.transporttype && vcs.transporttype !== 'auto' ? vcs.transporttype : undefined),
+      powerPerGenerator: vcs.powerPerGenerator,
+      costFreightPct: vcs.costFreightPct,
+      costConductorPct: vcs.costConductorPct,
+      costDrivePct: vcs.costDrivePct,
+      maintFreightPct: vcs.maintFreightPct,
+      maintConductorPct: vcs.maintConductorPct,
+      maintDrivePct: vcs.maintDrivePct
     };
   }
 
@@ -312,6 +307,7 @@ export class DatAiController {
       const prompt = buildDatAiPrompt(opts);
       const rawText = await requestDatFromGemini({ apiKey: this.cfg.apiKey, model: this.cfg.model, prompt });
       const parsed = parseAiDatResponse(rawText, this.gen.currentObjType, this.gen.common, this._buildParseOptions(opts));
+      this.gen._vehicleCostAutoSync = opts.useDatMakerCost !== false;
       this.gen.applyAiResult(parsed);
       this._setStatus(`完了: ${parsed.summary} (${parsed.objects.length}件)`);
     } catch (err) {
@@ -381,6 +377,7 @@ export class DatAiController {
       this._recordCurrentToHistory();
       const opts = this._collectPromptOptions();
       const parsed = parseAiDatResponse(raw, this.gen.currentObjType, this.gen.common, this._buildParseOptions(opts));
+      this.gen._vehicleCostAutoSync = opts.useDatMakerCost !== false;
       this.gen.applyAiResult(parsed);
       const jsonWrap = document.getElementById('dat-ai-manual-json-wrap');
       if (jsonWrap) jsonWrap.style.display = 'none';

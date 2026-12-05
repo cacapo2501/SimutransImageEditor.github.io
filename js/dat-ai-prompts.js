@@ -148,7 +148,7 @@ ${liveryRule}
   5. 車体長 (length)・排煙 (smoke)・登場/引退年月 (intro_year / retire_year)・コスト (cost / runningcost):
      - length は対象 pak セットの基準と実車全長(m)に合わせ、先頭車・中間車・短尺車・機関車・炭水車・2軸/ボギー貨車・バス/トラックそれぞれの実際の長さに応じた値を設定してください。
      - smoke は蒸気機関車/蒸気船なら "Steam"、ディーゼル機関車/気動車/非電化排煙車なら "Diesel"、電気車/客車/貨車なら "" にしてください。
-     - cost と runningcost は動力車(M/Mc/機関車)や優等車(グリーン/寝台/食堂)を高く、付随車(T/Tc/客車/貨車)を安く設定し、全車同一コストにしないでください。`;
+     - cost と runningcost はシステム側でも DatMaker.gsheet 方式で編成全体の運賃・出力・重量・償却月数から再計算できるよう、consistSpec.transporttype ("HighSpeed" / "Express" / "Commuter" / "Luxury" / "Freight") と実車諸元 (speed / power / weight / payload / freight / intro_year / engine_type) を正確に設定してください。`;
 }
 
 function buildNonVehicleObjRules(objType) {
@@ -318,7 +318,7 @@ export function buildDatAiPrompt({
     ? buildVehicleRules({ vehicleMode, carCount, liveryName, accelKmhS, accelProfile })
     : buildNonVehicleObjRules(objType);
   const consistSpecSchema = objType === 'vehicle'
-    ? ',\n  "consistSpec": { "acceleration": 2.5, "speedMultiplier": 1.35, "standardMaxSpeed": 120, "standardTotalPower": 3600, "standardFullLoadWeight": 380 }'
+    ? ',\n  "consistSpec": { "transporttype": "Commuter", "acceleration": 2.5, "speedMultiplier": 1.35, "standardMaxSpeed": 120, "standardTotalPower": 3600, "standardFullLoadWeight": 380 }'
     : '';
 
   const imageSection = buildImageContextSection({

@@ -126,6 +126,7 @@ export function renderDynamicDatFields(container, tpl, state, onChanged) {
 
     if (field.type === 'select') {
       inputEl = document.createElement('select');
+      inputEl.dataset.datFieldKey = field.key;
       (field.options || []).forEach((opt) => {
         const o = document.createElement('option');
         o.value = opt.value;
@@ -135,18 +136,20 @@ export function renderDynamicDatFields(container, tpl, state, onChanged) {
       inputEl.value = state[field.key] ?? '';
       inputEl.onchange = () => {
         state[field.key] = inputEl.value;
-        onChanged();
+        onChanged(field.key);
       };
     } else if (field.type === 'textarea') {
       inputEl = document.createElement('textarea');
+      inputEl.dataset.datFieldKey = field.key;
       inputEl.placeholder = field.placeholder || '';
       inputEl.value = state[field.key] ?? '';
       inputEl.oninput = () => {
         state[field.key] = inputEl.value;
-        onChanged();
+        onChanged(field.key);
       };
     } else {
       inputEl = document.createElement('input');
+      inputEl.dataset.datFieldKey = field.key;
       inputEl.type = field.type === 'number' ? 'number' : 'text';
       if (field.min !== undefined) inputEl.min = String(field.min);
       if (field.max !== undefined) inputEl.max = String(field.max);
@@ -154,7 +157,7 @@ export function renderDynamicDatFields(container, tpl, state, onChanged) {
       inputEl.value = state[field.key] ?? '';
       inputEl.oninput = () => {
         state[field.key] = inputEl.value;
-        onChanged();
+        onChanged(field.key);
       };
     }
 

@@ -3,6 +3,7 @@ import { DAT_OBJECT_TEMPLATES } from './dat-templates.js';
 import { getImageFormatOptionsForObjType } from './dat-image-formats.js';
 import { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt } from './dat-ai-prompts.js';
 import { applyStandardGearBalance } from './dat-ai-gear.js';
+import { applyDatMakerCostBalance } from './dat-vehicle-cost.js';
 
 export { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt };
 
@@ -324,9 +325,13 @@ export function parseAiDatResponse(rawText, fallbackObjType = 'building', fallba
 
   resolveSmartStartRows(normalized, { baseRow, autoSeqRows, gridRows });
   const gearInfo = applyStandardGearBalance(normalized, { parsed, options });
+  const costInfo = options.useDatMakerCost !== false
+    ? applyDatMakerCostBalance(normalized, { parsed, options })
+    : { applied: false };
+  const notes = [gearInfo.applied ? gearInfo.summaryNote : '', costInfo.applied ? costInfo.summaryNote : ''].filter(Boolean);
   const baseSummary = String(parsed.summary || `${normalized.length}件のオブジェクトを生成しました`);
   return {
-    summary: gearInfo.applied ? `${baseSummary} ${gearInfo.summaryNote}` : baseSummary,
+    summary: notes.length > 0 ? `${baseSummary} ${notes.join(' ')}` : baseSummary,
     objects: normalized
   };
 }

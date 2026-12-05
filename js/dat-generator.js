@@ -272,7 +272,7 @@ export class DatGeneratorController {
     const tpl = DAT_OBJECT_TEMPLATES[this.currentObjType];
     if (!container || !tpl) return;
     const state = this._getObjState(this.currentObjType);
-    renderDynamicDatFields(container, tpl, state, () => {
+    renderDynamicDatFields(container, tpl, state, (changedKey) => {
       if (this.currentObjType === 'building' || this.currentObjType === 'factory') {
         const prevCut = this.app?.tileCutter?.shouldCutOnExport?.();
         this.app?.tileCutter?.syncFromDat(this.currentObjType, state);
@@ -282,15 +282,15 @@ export class DatGeneratorController {
       if (['way', 'way-object', 'tunnel', 'roadsign', 'field'].includes(this.currentObjType)) {
         this._renderMainFormatOptions();
       }
-      if (this.currentObjType === 'field') this._renderAuxPanels();
+      if (this.currentObjType === 'field' || this.currentObjType === 'vehicle') this._renderAuxPanels(changedKey);
       this._renderSeasonMaskPanel();
       if (this.autoSync) this.regenerateOutput();
       this.app?.markDirty?.();
     });
   }
 
-  _renderAuxPanels() {
-    renderDatAuxPanels(this, () => { if (this.autoSync) this.regenerateOutput(); this.app?.markDirty?.(); });
+  _renderAuxPanels(changedKey = null) {
+    renderDatAuxPanels(this, () => { if (this.autoSync) this.regenerateOutput(); this.app?.markDirty?.(); }, changedKey);
   }
 
   _renderSeasonMaskPanel() {

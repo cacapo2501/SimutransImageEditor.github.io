@@ -27,6 +27,8 @@ export function saveDatAiDraft(draft) {
       accelProfile: String(draft.accelProfile || 'auto'),
       carCount: String(draft.carCount || ''),
       autoSeqRows: draft.autoSeqRows !== undefined ? Boolean(draft.autoSeqRows) : true,
+      serviceType: String(draft.serviceType || 'auto'),
+      useDatMakerCost: draft.useDatMakerCost !== undefined ? Boolean(draft.useDatMakerCost) : true,
       buildCostPct: Number(draft.buildCostPct) || 100,
       maintCostPct: Number(draft.maintCostPct) || 100,
       payloadPct: Number(draft.payloadPct) || 100
@@ -62,6 +64,8 @@ export function saveDatAiHistoryEntry(entry) {
     accelProfile: String(entry.accelProfile || 'auto'),
     carCount: String(entry.carCount || ''),
     autoSeqRows: entry.autoSeqRows !== undefined ? Boolean(entry.autoSeqRows) : true,
+    serviceType: String(entry.serviceType || 'auto'),
+    useDatMakerCost: entry.useDatMakerCost !== undefined ? Boolean(entry.useDatMakerCost) : true,
     buildCostPct: Number(entry.buildCostPct) || 100,
     maintCostPct: Number(entry.maintCostPct) || 100,
     payloadPct: Number(entry.payloadPct) || 100
@@ -110,4 +114,41 @@ export function saveMakeobjAiHint(text) {
   } catch (e) {
     // 無視
   }
+}
+
+// AI設定フォームの現在の入力値を収集する
+export function collectDatAiFormValues() {
+  return {
+    userPrompt: (document.getElementById('inp-dat-ai-prompt')?.value || '').trim(),
+    pakset: document.getElementById('sel-dat-ai-pakset')?.value || 'pak64',
+    vehicleMode: document.getElementById('sel-dat-ai-vehicle-mode')?.value || 'consist',
+    accelKmhS: (document.getElementById('inp-dat-ai-accel')?.value || '').trim(),
+    carCount: (document.getElementById('inp-dat-ai-car-count')?.value || '').trim(),
+    autoSeqRows: Boolean(document.getElementById('chk-dat-ai-seq-rows')?.checked),
+    serviceType: document.getElementById('sel-dat-ai-service-type')?.value || 'auto',
+    useDatMakerCost: document.getElementById('chk-dat-ai-datmaker-cost')?.checked !== false,
+    buildCostPct: parseInt(document.getElementById('rng-dat-ai-build-cost')?.value, 10) || 100,
+    maintCostPct: parseInt(document.getElementById('rng-dat-ai-maint-cost')?.value, 10) || 100,
+    payloadPct: parseInt(document.getElementById('rng-dat-ai-payload-eff')?.value, 10) || 100
+  };
+}
+
+// 保存済みドラフト・履歴エントリをAI設定フォームへ復元する
+export function applyDatAiFormValues(d) {
+  if (!d) return;
+  const setV = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+  setV('inp-dat-ai-prompt', d.userPrompt);
+  setV('sel-dat-ai-pakset', d.pakset);
+  setV('sel-dat-ai-vehicle-mode', d.vehicleMode);
+  const restoredAccel = d.accelKmhS !== undefined ? d.accelKmhS : (d.accelProfile === 'high' ? '4.5' : (d.accelProfile === 'low' ? '0' : ''));
+  setV('inp-dat-ai-accel', restoredAccel);
+  setV('inp-dat-ai-car-count', d.carCount);
+  setV('sel-dat-ai-service-type', d.serviceType || 'auto');
+  setV('rng-dat-ai-build-cost', d.buildCostPct ?? 100);
+  setV('rng-dat-ai-maint-cost', d.maintCostPct ?? 100);
+  setV('rng-dat-ai-payload-eff', d.payloadPct ?? 100);
+  const chkSeq = document.getElementById('chk-dat-ai-seq-rows');
+  if (chkSeq && d.autoSeqRows !== undefined) chkSeq.checked = Boolean(d.autoSeqRows);
+  const chkDm = document.getElementById('chk-dat-ai-datmaker-cost');
+  if (chkDm) chkDm.checked = d.useDatMakerCost !== undefined ? Boolean(d.useDatMakerCost) : true;
 }
