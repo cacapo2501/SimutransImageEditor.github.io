@@ -1,0 +1,261 @@
+// 屋上機器ツールのグリッド描画・8方向プレビュー描画・PNG入出力・メインアプリ適用ヘルパー
+import { loadImageAsync } from './project-io.js';
+import { Layer } from './layer.js';
+import { getVehicleDirectionRects } from './roof-equipment-projection.js';
+import { renderRoofEquipment8Dirs, compositeRoofOnBaseCanvas } from './roof-equipment-renderer.js';
+
+// 20 × (10*length) 平面エディタキャンバスを描画する
+export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
+  if (!canvas || !state) return;
+  const { gridW, gridH, heightMap, colorMap, pantographs, selectedPantoId, rectPreview } = state;
+  const w = gridW * cellSize;
+  const h = gridH * cellSize;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(0, 0, w, h);
+
+  // 中央縦線・4分割補助線
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= gridW; x++) {
+    ctx.beginPath();
+    ctx.moveTo(x * cellSize + 0.5, 0);
+    ctx.lineTo(x * cellSize + 0.5, h);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= gridH; y++) {
+    ctx.beginPath();
+    ctx.moveTo(0, y * cellSize + 0.5);
+    ctx.lineTo(w, y * cellSize + 0.5);
+    ctx.stroke();
+  }
+
+  // 登録セル描画（下地に色、右上に高さバーまたは明暗で高さ感表示）
+  for (let iy = 0; iy < gridH; iy++) {
+    for (let ix = 0; ix < gridW; ix++) {
+      const idx = iy * gridW + ix;
+      const hv = heightMap[idx];
+      const a = colorMap[idx * 4 + 3];
+      if (hv <= 0 || a === 0) continue;
+
+      const r = colorMap[idx * 4];
+      const g = colorMap[idx * 4 + 1];
+      const b = colorMap[idx * 4 + 2];
+      const px = ix * cellSize;
+      const py = iy * cellSize;
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+
+      // 高さの視覚インジケータ (左端に白〜青のバー)
+      const ratio = hv / 255;
+      const barH = Math.max(2, Math.round((cellSize - 2) * ratio));
+      ctx.fillStyle = ratio > 0.75 ? '#55d6ff' : '#ffd166';
+      ctx.fillRect(px + 1, py + cellSize - 1 - barH, 2, barH);
+    }
+  }
+
+  // 左右中心線（車体中心軸）
+  ctx.strokeStyle = 'rgba(90, 180, 255, 0.45)';
+  ctx.beginPath();
+  ctx.moveTo((gridW / 2) * cellSize + 0.5, 0);
+  ctx.lineTo((gridW / 2) * cellSize + 0.5, h);
+  ctx.stroke();
+
+  // 矩形ツールプレビュー枠
+  if (rectPreview) {
+    const x0 = Math.min(rectPreview.x0, rectPreview.x1) * cellSize;
+    const y0 = Math.min(rectPreview.y0, rectPreview.y1) * cellSize;
+    const rw = (Math.abs(rectPreview.x1 - rectPreview.x0) + 1) * cellSize;
+    const rh = (Math.abs(rectPreview.y1 - rectPreview.y0) + 1) * cellSize;
+    ctx.strokeStyle = '#55d6ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x0 + 1, y0 + 1, rw - 2, rh - 2);
+  }
+
+  // パンタグラフ配置位置マーカー
+  (pantographs || []).forEach((p, idx) => {
+    const cx = (0.5 + (Number(p.uNorm) || 0)) * gridW * cellSize;
+    const cy = (0.5 - (Number(p.vNorm) || 0)) * gridH * cellSize;
+    const isSel = p.id === selectedPantoId;
+    ctx.save();
+    ctx.strokeStyle = isSel ? '#ff6b6b' : '#ffa94d';
+    ctx.lineWidth = isSel ? 2 : 1.5;
+    const bw = 12 * cellSize * 0.5;
+    const bh = 14 * cellSize * 0.5;
+    ctx.strokeRect(cx - bw, cy - bh, bw * 2, bh * 2);
+    ctx.fillStyle = isSel ? '#ff6b6b' : '#ffa94d';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(`P${idx + 1}${p.raised ? '▲' : '▼'}`, cx - bw + 3, cy - bh + 11);
+    ctx.restore();
+  });
+}
+
+// 8方向 3D プレビューキャンバスを更新する（参考屋根下敷きON時は下にテンプレート屋根を表示）
+export function drawRoofPreviewCanvas({
+  state,
+  renderOpts,
+  previewZoom,
+  underlayImg,
+  showUnderlay
+}) {
+  const prevCanvas = document.getElementById('re-preview-canvas');
+  const outInfo = document.getElementById('lbl-re-out-info');
+  const zoomLbl = document.getElementById('lbl-re-zoom');
+  if (!prevCanvas) return null;
+
+  const generated = renderRoofEquipment8Dirs(state, renderOpts);
+  const { length, outW, outH, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode);
+
+  if (outInfo) {
+    const modeName = renderOpts.layoutMode === 'compressed' ? '圧縮配置' : '標準配置';
+    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName} / 屋根なし・機器のみ)`;
+  }
+
+  prevCanvas.width = outW;
+  prevCanvas.height = outH;
+  prevCanvas.style.width = `${Math.round(outW * previewZoom)}px`;
+  prevCanvas.style.height = `${Math.round(outH * previewZoom)}px`;
+  if (zoomLbl) zoomLbl.textContent = `${Math.round(previewZoom * 100)}%`;
+
+  const ctx = prevCanvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, outW, outH);
+
+  if (showUnderlay && underlayImg) {
+    // 圧縮配置テンプレート（zairai_len80等）から現在のプレビュー座標系へ下敷き描画
+    const uw = underlayImg.naturalWidth || underlayImg.width;
+    const uh = underlayImg.naturalHeight || underlayImg.height;
+    if (renderOpts.layoutMode === 'compressed' && uw === outW && uh >= outH) {
+      ctx.drawImage(underlayImg, 0, 0, outW, outH, 0, 0, outW, outH);
+    } else if (renderOpts.layoutMode === 'standard') {
+      if (uw === 512 && uh >= 64) {
+        ctx.drawImage(underlayImg, 0, 0, 512, 64, 0, 0, 512, 64);
+      } else {
+        const cmpInfo = getVehicleDirectionRects(length, 'compressed');
+        Object.values(cmpInfo.rects).forEach((cr) => {
+          const dr = rects[cr.dir];
+          if (cr.x + cr.w <= uw && cr.y + cr.h <= uh) {
+            ctx.drawImage(underlayImg, cr.x, cr.y, cr.w, cr.h, dr.x, dr.y, dr.w, dr.h);
+          }
+        });
+      }
+    }
+    // 機器の非背景ピクセルのみ上に合成
+    const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, { targetRow: 0, length, layoutMode: renderOpts.layoutMode });
+    if (merged) ctx.drawImage(merged, 0, 0);
+  } else {
+    ctx.drawImage(generated, 0, 0);
+  }
+
+  return generated;
+}
+
+// 高さマップまたは色マップPNGを読み込む
+export async function importMapPngToState(file, kind, state) {
+  if (!file || !state) return false;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImageAsync(url);
+    const c = document.createElement('canvas');
+    c.width = state.gridW;
+    c.height = state.gridH;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, state.gridW, state.gridH);
+    const data = ctx.getImageData(0, 0, state.gridW, state.gridH).data;
+
+    for (let i = 0; i < state.gridW * state.gridH; i++) {
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+      if (kind === 'height') {
+        const lum = a === 0 ? 0 : Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+        state.heightMap[i] = lum;
+        if (lum > 0 && state.colorMap[i * 4 + 3] === 0) {
+          state.colorMap[i * 4] = 208;
+          state.colorMap[i * 4 + 1] = 214;
+          state.colorMap[i * 4 + 2] = 220;
+          state.colorMap[i * 4 + 3] = 255;
+        }
+      } else {
+        const isBg = a === 0 || (r === 231 && g === 255 && b === 255);
+        if (isBg) {
+          state.colorMap[i * 4 + 3] = 0;
+        } else {
+          state.colorMap[i * 4] = r;
+          state.colorMap[i * 4 + 1] = g;
+          state.colorMap[i * 4 + 2] = b;
+          state.colorMap[i * 4 + 3] = 255;
+          if (state.heightMap[i] === 0) state.heightMap[i] = 128;
+        }
+      }
+    }
+    return true;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// 高さマップと色マップをそれぞれPNGダウンロード保存する
+export function exportMapsToPng(state) {
+  if (!state) return;
+  const saveCanvas = (c, filename) => {
+    c.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+  };
+
+  const hc = document.createElement('canvas');
+  hc.width = state.gridW; hc.height = state.gridH;
+  const hCtx = hc.getContext('2d');
+  const hImg = hCtx.createImageData(state.gridW, state.gridH);
+  for (let i = 0; i < state.gridW * state.gridH; i++) {
+    const v = state.heightMap[i];
+    hImg.data[i * 4] = v; hImg.data[i * 4 + 1] = v; hImg.data[i * 4 + 2] = v; hImg.data[i * 4 + 3] = 255;
+  }
+  hCtx.putImageData(hImg, 0, 0);
+  saveCanvas(hc, `roof_height_${state.gridW}x${state.gridH}.png`);
+
+  const cc = document.createElement('canvas');
+  cc.width = state.gridW; cc.height = state.gridH;
+  const cCtx = cc.getContext('2d');
+  const cImg = cCtx.createImageData(state.gridW, state.gridH);
+  cImg.data.set(state.colorMap);
+  cCtx.putImageData(cImg, 0, 0);
+  saveCanvas(cc, `roof_color_${state.gridW}x${state.gridH}.png`);
+}
+
+// レンダリング結果の屋上機器キャンバスをストラクチャーレイヤーとしてアプリへ追加する
+export function addRoofAsStructureLayer(app, roofCanvas, length) {
+  if (!app || !app.baseImage) {
+    alert('先にベース画像を開くか、新規作成してください。');
+    return false;
+  }
+  const activeMaskId = app.maskMgr?.getActive()?.id ?? null;
+  const rw = roofCanvas.width;
+  const rh = roofCanvas.height;
+  const layer = new Layer({
+    name: `roof_equip_len${length}.png`,
+    imageElement: roofCanvas,
+    canvasW: app.baseW,
+    canvasH: app.baseH,
+    layerType: 'structure',
+    corners: [[0, 0], [rw, 0], [rw, rh], [0, rh]],
+    transparentE7ffff: true,
+    targetMaskId: activeMaskId
+  });
+  app.layers.push(layer);
+  app.activeIdx = app.layers.length - 1;
+  app.refreshLayerList();
+  app.layerManager?.syncActiveUI?.();
+  app.markDirty();
+  app.render();
+  return true;
+}

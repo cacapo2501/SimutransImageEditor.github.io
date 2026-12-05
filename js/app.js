@@ -15,6 +15,7 @@ import { ImageIOController, safePickFile, safePickFiles } from './image-io-contr
 import { BaseMergeController } from './base-merge.js';
 import { VehicleLayoutController } from './vehicle-layout.js';
 import { VehicleTemplateController } from './vehicle-template-controller.js';
+import { RoofEquipmentController } from './roof-equipment-controller.js';
 import { AircraftMapperController } from './aircraft-mapper.js';
 import { GradientGeneratorController } from './gradient-generator.js';
 import { CityCarLayoutController } from './citycar-layout.js';
@@ -31,7 +32,7 @@ import {
 } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.11.0';
+export const APP_VERSION = '5.12.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -102,6 +103,7 @@ class AdvancedMultiplyApp {
     this.baseMergeCtrl = new BaseMergeController(this, safePickFiles);
     this.vehicleCtrl = new VehicleLayoutController(this);
     this.vehicleTemplateCtrl = new VehicleTemplateController(this, safePickFiles);
+    this.roofEquipCtrl = new RoofEquipmentController(this, safePickFile);
     this.aircraftCtrl = new AircraftMapperController(this, safePickFile);
     this.gradientCtrl = new GradientGeneratorController(this);
     this.citycarCtrl = new CityCarLayoutController(this);

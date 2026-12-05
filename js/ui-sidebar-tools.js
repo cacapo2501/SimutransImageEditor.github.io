@@ -43,6 +43,9 @@ export function renderSidebarToolAccordions() {
           <button id="btn-vehicle-compress" class="btn-primary">🗜️ 圧縮配置に変換 (_c)</button>
           <button id="btn-vehicle-expand" class="btn-primary">📐 標準配置に展開 (_s)</button>
         </div>
+        <div class="btn-group mt-05">
+          <button id="btn-tool-open-roof-equipment" class="btn-primary">🔌 屋上機器 3D作成 (パンタ・クーラー)</button>
+        </div>
         <div class="info-text" id="lbl-vehicle-status">変換状態: 待機中</div>
       </div>
     </details>

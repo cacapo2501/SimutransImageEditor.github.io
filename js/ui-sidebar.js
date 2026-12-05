@@ -24,7 +24,8 @@ export function renderSidebarUI() {
             <button id="btn-open-deftile-builder" class="btn-primary">🏗️ DEFTILEから生成</button>
           </div>
           <div class="btn-group mt-05">
-            <button id="btn-open-vehicle-template" class="btn-primary" title="車両ボディテンプレートから任意の両数・編成のベース画像を生成して開きます">🚃 車両テンプレから作成 (任意両数)</button>
+            <button id="btn-open-vehicle-template" class="btn-primary" title="車両ボディテンプレートから任意の両数・編成のベース画像を生成して開きます">🚃 車両テンプレから作成</button>
+            <button id="btn-open-roof-equipment" class="btn-primary" title="3Dモデリングで鉄道車両の屋上機器（パンタグラフ・クーラー等）を生成します">🔌 屋上機器 3D作成</button>
           </div>
           <div class="btn-group mt-05">
             <button id="btn-load-base">ベースPNGを開く</button>

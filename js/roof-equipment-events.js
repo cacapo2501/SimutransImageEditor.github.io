@@ -1,0 +1,231 @@
+// 屋上機器モーダルのイベントバインド（グリッドマウス描画・パンタ設定・出力操作）
+import { hexToRgb, rgbToHex } from './color-utils.js';
+import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
+import { renderRoofEquipment8Dirs } from './roof-equipment-renderer.js';
+import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
+
+export function bindRoofGridMouseEvents(ctrl) {
+  const canvas = document.getElementById('re-grid-canvas');
+  if (!canvas) return;
+
+  const getCell = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const ix = Math.floor((e.clientX - rect.left) / ctrl.cellSize);
+    const iy = Math.floor((e.clientY - rect.top) / ctrl.cellSize);
+    return [Math.max(0, Math.min(ctrl.gridW - 1, ix)), Math.max(0, Math.min(ctrl.gridH - 1, iy))];
+  };
+
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onmousedown = (e) => {
+    const [ix, iy] = getCell(e);
+    if (e.button === 2 || ctrl.tool === 'erase') {
+      ctrl._pushUndo();
+      ctrl.isDrawing = true;
+      ctrl.drawButton = 2;
+      ctrl._setCell(ix, iy, 0, null);
+      ctrl._redrawAll();
+      return;
+    }
+    if (ctrl.tool === 'eyedrop') {
+      const idx = iy * ctrl.gridW + ix;
+      if (ctrl.heightMap[idx] > 0) {
+        ctrl.brushHeight = ctrl.heightMap[idx];
+        ctrl.brushColor = rgbToHex(ctrl.colorMap[idx * 4], ctrl.colorMap[idx * 4 + 1], ctrl.colorMap[idx * 4 + 2]);
+        const hRng = document.getElementById('rng-re-height');
+        const cInp = document.getElementById('inp-re-color');
+        const cHex = document.getElementById('lbl-re-color-hex');
+        if (hRng) { hRng.value = String(ctrl.brushHeight); hRng.dispatchEvent(new Event('input')); }
+        if (cInp) cInp.value = ctrl.brushColor;
+        if (cHex) cHex.textContent = ctrl.brushColor.toUpperCase();
+      }
+      return;
+    }
+    if (ctrl.tool === 'stamp') {
+      ctrl._applyStampAt(ix, iy);
+      return;
+    }
+    if (ctrl.tool === 'rect') {
+      ctrl.isDrawing = true;
+      ctrl.rectStart = { x0: ix, y0: iy };
+      ctrl.rectPreview = { x0: ix, y0: iy, x1: ix, y1: iy };
+      ctrl._redrawGrid();
+      return;
+    }
+    ctrl._pushUndo();
+    ctrl.isDrawing = true;
+    ctrl.drawButton = 0;
+    ctrl._setCell(ix, iy, ctrl.brushHeight, hexToRgb(ctrl.brushColor));
+    ctrl._redrawAll();
+  };
+
+  window.addEventListener('mousemove', (e) => {
+    if (!ctrl.isDrawing) return;
+    const [ix, iy] = getCell(e);
+    if (ctrl.tool === 'rect' && ctrl.rectStart) {
+      ctrl.rectPreview = { ...ctrl.rectStart, x1: ix, y1: iy };
+      ctrl._redrawGrid();
+      return;
+    }
+    if (ctrl.drawButton === 2 || ctrl.tool === 'erase') ctrl._setCell(ix, iy, 0, null);
+    else ctrl._setCell(ix, iy, ctrl.brushHeight, hexToRgb(ctrl.brushColor));
+    ctrl._redrawAll();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!ctrl.isDrawing) return;
+    if (ctrl.tool === 'rect' && ctrl.rectPreview) {
+      ctrl._pushUndo();
+      const x0 = Math.min(ctrl.rectPreview.x0, ctrl.rectPreview.x1);
+      const x1 = Math.max(ctrl.rectPreview.x0, ctrl.rectPreview.x1);
+      const y0 = Math.min(ctrl.rectPreview.y0, ctrl.rectPreview.y1);
+      const y1 = Math.max(ctrl.rectPreview.y0, ctrl.rectPreview.y1);
+      const rgb = hexToRgb(ctrl.brushColor);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) ctrl._setCell(x, y, ctrl.brushHeight, rgb);
+      }
+      ctrl.rectStart = null;
+      ctrl.rectPreview = null;
+      ctrl._redrawAll();
+    }
+    ctrl.isDrawing = false;
+  });
+}
+
+export function bindRoofModalEvents(ctrl) {
+  const modal = document.getElementById('modal-roof-equipment');
+  if (!modal || modal.dataset.bound === '1') return;
+  modal.dataset.bound = '1';
+
+  bindRoofGridMouseEvents(ctrl);
+  document.getElementById('btn-re-close').onclick = () => modal.close();
+  document.getElementById('btn-re-cancel').onclick = () => modal.close();
+  document.getElementById('sel-re-length').onchange = (e) => ctrl._resizeLength(e.target.value);
+  document.getElementById('btn-re-undo').onclick = () => ctrl._undo();
+  document.getElementById('btn-re-clear-map').onclick = () => {
+    ctrl._pushUndo();
+    ctrl.heightMap.fill(0);
+    ctrl.colorMap.fill(0);
+    ctrl._redrawAll();
+  };
+
+  document.querySelectorAll('.btn-re-tool').forEach(btn => {
+    btn.onclick = () => {
+      ctrl.tool = btn.dataset.tool;
+      document.querySelectorAll('.btn-re-tool').forEach(b => b.classList.toggle('btn-primary', b === btn));
+    };
+  });
+
+  const syncHeight = (val) => {
+    ctrl.brushHeight = Math.max(16, Math.min(255, parseInt(val, 10) || 128));
+    const rng = document.getElementById('rng-re-height');
+    const lbl = document.getElementById('lbl-re-height');
+    if (rng) rng.value = String(ctrl.brushHeight);
+    if (lbl) lbl.textContent = `${ctrl.brushHeight} (${((ctrl.brushHeight / 255) * 4).toFixed(1)}px)`;
+  };
+  document.getElementById('rng-re-height').oninput = (e) => syncHeight(e.target.value);
+  document.querySelectorAll('.btn-re-hpreset').forEach(b => { b.onclick = () => syncHeight(b.dataset.h); });
+
+  const setBrushColor = (hex) => {
+    ctrl.brushColor = hex;
+    document.getElementById('inp-re-color').value = hex;
+    document.getElementById('lbl-re-color-hex').textContent = hex.toUpperCase();
+  };
+  document.getElementById('inp-re-color').oninput = (e) => setBrushColor(e.target.value);
+  document.querySelectorAll('.re-swatch-btn').forEach(b => { b.onclick = () => setBrushColor(b.dataset.color); });
+  document.getElementById('chk-re-mirror').onchange = (e) => { ctrl.mirrorX = e.target.checked; };
+  document.getElementById('btn-re-stamp-center').onclick = () => ctrl._applyStampAt(10, Math.floor(ctrl.gridH / 2));
+
+  document.getElementById('btn-re-load-height').onclick = async () => {
+    const f = ctrl.pickFileFn ? await ctrl.pickFileFn('.png') : null;
+    if (f && await importMapPngToState(f, 'height', ctrl)) ctrl._redrawAll();
+  };
+  document.getElementById('btn-re-load-color').onclick = async () => {
+    const f = ctrl.pickFileFn ? await ctrl.pickFileFn('.png') : null;
+    if (f && await importMapPngToState(f, 'color', ctrl)) ctrl._redrawAll();
+  };
+  document.getElementById('btn-re-save-maps').onclick = () => exportMapsToPng(ctrl);
+
+  document.getElementById('btn-re-panto-add').onclick = () => {
+    const np = ctrl._createDefaultPanto('single_arm', true, ctrl.pantographs.length === 0 ? 0.25 : -0.25);
+    ctrl.pantographs.push(np);
+    ctrl.selectedPantoId = np.id;
+    ctrl._syncPantoControls();
+    ctrl._redrawAll();
+  };
+  document.getElementById('btn-re-panto-del').onclick = () => {
+    const idx = ctrl.pantographs.findIndex(p => p.id === ctrl.selectedPantoId);
+    if (idx < 0) return;
+    ctrl.pantographs.splice(idx, 1);
+    ctrl.selectedPantoId = ctrl.pantographs[0]?.id || null;
+    ctrl._syncPantoControls();
+    ctrl._redrawAll();
+  };
+
+  const updPanto = (fn) => {
+    const p = ctrl._getSelectedPanto();
+    if (!p) return;
+    fn(p);
+    ctrl._redrawAll();
+  };
+  document.getElementById('sel-re-panto-type').onchange = (e) => updPanto(p => { p.type = e.target.value; });
+  document.querySelectorAll('input[name="re-panto-state"]').forEach(r => {
+    r.onchange = (e) => updPanto(p => { p.raised = e.target.value === 'up'; });
+  });
+  document.getElementById('rng-re-panto-v').oninput = (e) => updPanto(p => { p.vNorm = (parseInt(e.target.value, 10) || 0) / 100; });
+  document.querySelectorAll('.btn-re-pv').forEach(b => {
+    b.onclick = () => {
+      document.getElementById('rng-re-panto-v').value = b.dataset.v;
+      updPanto(p => { p.vNorm = (parseInt(b.dataset.v, 10) || 0) / 100; });
+    };
+  });
+  document.getElementById('sel-re-panto-facing').onchange = (e) => updPanto(p => { p.facing = parseInt(e.target.value, 10) || 1; });
+  document.getElementById('inp-re-panto-scale').oninput = (e) => updPanto(p => { p.scale = parseFloat(e.target.value) || 1.0; });
+  document.getElementById('sel-re-panto-preset').onchange = (e) => {
+    const pre = PANTOGRAPH_COLOR_PRESETS.find(x => x.id === e.target.value);
+    if (!pre) return;
+    updPanto(p => {
+      p.presetId = pre.id;
+      p.colors = { ...pre.colors };
+      ctrl._syncPantoControls();
+    });
+  };
+  document.getElementById('inp-re-pc-frame').oninput = (e) => updPanto(p => { p.colors.frame = e.target.value; p.colors.frameHi = e.target.value; });
+  document.getElementById('inp-re-pc-shoe').oninput = (e) => updPanto(p => { p.colors.shoe = e.target.value; });
+  document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
+
+  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-bg', 'chk-re-underlay'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
+    document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
+  });
+  document.getElementById('btn-re-zoom-out').onclick = () => { ctrl.previewZoom = Math.max(1.0, ctrl.previewZoom - 0.5); ctrl._redrawPreview(); };
+  document.getElementById('btn-re-zoom-in').onclick = () => { ctrl.previewZoom = Math.min(8.0, ctrl.previewZoom + 0.5); ctrl._redrawPreview(); };
+
+  document.getElementById('btn-re-apply-layer').onclick = () => {
+    const roof = renderRoofEquipment8Dirs(ctrl, { ...ctrl._getRenderOpts(), bgMode: 'e7ffff' });
+    if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length)) modal.close();
+  };
+  document.getElementById('btn-re-apply-merge').onclick = () => ctrl._applyToBaseMerge();
+  document.getElementById('btn-re-apply-new').onclick = () => {
+    const opts = ctrl._getRenderOpts();
+    const roof = renderRoofEquipment8Dirs(ctrl, opts);
+    const tag = opts.layoutMode === 'compressed' ? `c${ctrl.length === 10 ? 'A' : ctrl.length}` : `s${ctrl.length === 10 ? 'A' : ctrl.length}`;
+    const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
+    ctrl.app.applyBaseImage(roof, `roof_equip_${tag}def.png`, { resetMask: reset, resetDat: reset, reason: '屋上機器3D生成' });
+    ctrl.app.isDirty = true;
+    ctrl.app.zoomFit();
+    ctrl.app.render();
+    modal.close();
+  };
+  document.getElementById('btn-re-export-png').onclick = () => {
+    const opts = ctrl._getRenderOpts();
+    const roof = renderRoofEquipment8Dirs(ctrl, opts);
+    roof.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `roof_equip_len${ctrl.length}_${opts.layoutMode}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+  };
+}
