@@ -57,7 +57,7 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
 
   if (dirName === 'S' || dirName === 'N') {
     const cx = rx + (rw - 1) * 0.5 + 0.5;
-    const cy = ry + 3.5 + length * 0.5 + baseOffset;
+    const cy = ry + 4.3 + length * 0.5 + baseOffset;
     const sign = dirName === 'S' ? 1.0 : -1.0;
     return {
       x: cx + sign * (-v * L_dx - u * W_dx),
@@ -68,7 +68,7 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
 
   if (dirName === 'E' || dirName === 'W') {
     const cx = rx + (rw - 1) * 0.5;
-    const cy = ry + 3.5 + length * 0.5 + baseOffset;
+    const cy = ry + 4.3 + length * 0.5 + baseOffset;
     const sign = dirName === 'E' ? 1.0 : -1.0;
     return {
       x: cx + sign * (v * L_dx - u * W_dx),
@@ -78,28 +78,28 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
   }
 
   if (dirName === 'SE' || dirName === 'NW') {
-    // 8px幅中央(rx+3.5)、奥屋根端(y=3.0)〜底面7px上の屋根前端(rh-9.0)の間に投影
-    const cx = rx + (rw - 1) * 0.5;
-    const roofBackY = ry + 3.2;
-    const roofFrontY = ry + Math.max(6.0, rh - 9.5);
+    // 8px幅(0..7)の視覚中央(rx+3.75)へ揃え、高さz分の見かけ上シフトを見込んで屋根中央へ配置
+    const cx = rx + (rw - 1) * 0.5 + 0.25;
+    const roofBackY = ry + 4.2;
+    const roofFrontY = ry + Math.max(7.0, rh - 8.5);
     const roofLenV = Math.max(4.0, roofFrontY - roofBackY);
     const cy = (roofBackY + roofFrontY) * 0.5 + baseOffset;
     const sign = dirName === 'SE' ? 1.0 : -1.0;
     return {
-      x: cx + sign * (-u * 5.6),
+      x: cx + sign * (-u * 5.8),
       y: cy + sign * (v * roofLenV) - z,
       depth: sign * (v * 10.0 - u * 2.0) + z * 0.25
     };
   }
 
-  // SW / NE (台車底面 y=13 から 7px 上 = y=6.0 を屋根基準とする)
+  // SW / NE (屋根中心 y=5.8、側面壁への垂れ下がりと上空飛び出しを抑えた奥行き傾斜)
   const cx = rx + (rw - 1) * 0.5;
-  const cy = ry + 6.0 + baseOffset;
+  const cy = ry + 5.8 + baseOffset;
   const roofLenH = Math.max(4.0, rw - 3.0);
   const sign = dirName === 'SW' ? 1.0 : -1.0;
   return {
     x: cx + sign * (-v * roofLenH),
-    y: cy + sign * (-u * 3.6) - z,
+    y: cy + sign * (-u * 2.6) - z,
     depth: sign * (-u * 10.0 - v * 0.5) + z * 0.25
   };
 }
