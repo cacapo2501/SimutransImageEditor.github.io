@@ -3,6 +3,18 @@ import { hexToRgb, rgbToHex } from './color-utils.js';
 import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
 import { renderMultiRowRoofEquipment8Dirs } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
+import {
+  normalizeSelectionRect,
+  isPointInSelection,
+  extractRegionFromState,
+  clearRegionInState,
+  pasteBufferIntoState,
+  copySelectionToClipboard,
+  cutSelectionToClipboard,
+  pasteClipboardAtSelection,
+  deleteSelectionCells,
+  nudgeSelection
+} from './roof-selection-manager.js';
 
 // ブラシ高さ(px・小数点第一位)とUI表示・内部バイト値を同期する
 function syncBrushHeightPx(ctrl, pxVal) {
@@ -65,6 +77,31 @@ export function bindRoofGridMouseEvents(ctrl) {
       ctrl._applyStampAt(ix, iy);
       return;
     }
+    if (ctrl.tool === 'select') {
+      ctrl.isDrawing = true;
+      if (isPointInSelection(ctrl.selection, ix, iy)) {
+        ctrl._pushUndo();
+        const buf = extractRegionFromState(ctrl, ctrl.selection);
+        clearRegionInState(ctrl, ctrl.selection);
+        ctrl.floatingDrag = {
+          buf,
+          startX: ix,
+          startY: iy,
+          origX0: ctrl.selection.x0,
+          origY0: ctrl.selection.y0,
+          curX0: ctrl.selection.x0,
+          curY0: ctrl.selection.y0
+        };
+        ctrl._redrawGrid();
+      } else {
+        ctrl.floatingDrag = null;
+        ctrl.isSelectingRect = true;
+        ctrl.rectStart = { x0: ix, y0: iy };
+        ctrl.selection = { x0: ix, y0: iy, x1: ix, y1: iy };
+        ctrl._redrawGrid();
+      }
+      return;
+    }
     if (ctrl.tool === 'rect') {
       ctrl.isDrawing = true;
       ctrl.rectStart = { x0: ix, y0: iy };
@@ -82,6 +119,26 @@ export function bindRoofGridMouseEvents(ctrl) {
   window.addEventListener('mousemove', (e) => {
     if (!ctrl.isDrawing) return;
     const [ix, iy] = getCell(e);
+    if (ctrl.tool === 'select') {
+      if (ctrl.floatingDrag) {
+        const fd = ctrl.floatingDrag;
+        const dx = ix - fd.startX;
+        const dy = iy - fd.startY;
+        fd.curX0 = Math.max(1 - fd.buf.w, Math.min(ctrl.gridW - 1, fd.origX0 + dx));
+        fd.curY0 = Math.max(1 - fd.buf.h, Math.min(ctrl.gridH - 1, fd.origY0 + dy));
+        ctrl.selection = {
+          x0: Math.max(0, fd.curX0),
+          y0: Math.max(0, fd.curY0),
+          x1: Math.min(ctrl.gridW - 1, fd.curX0 + fd.buf.w - 1),
+          y1: Math.min(ctrl.gridH - 1, fd.curY0 + fd.buf.h - 1)
+        };
+        ctrl._redrawGrid();
+      } else if (ctrl.isSelectingRect && ctrl.rectStart) {
+        ctrl.selection = normalizeSelectionRect({ x0: ctrl.rectStart.x0, y0: ctrl.rectStart.y0, x1: ix, y1: iy }, ctrl.gridW, ctrl.gridH);
+        ctrl._redrawGrid();
+      }
+      return;
+    }
     if (ctrl.tool === 'rect' && ctrl.rectStart) {
       ctrl.rectPreview = { ...ctrl.rectStart, x1: ix, y1: iy };
       ctrl._redrawGrid();
@@ -94,6 +151,23 @@ export function bindRoofGridMouseEvents(ctrl) {
 
   window.addEventListener('mouseup', () => {
     if (!ctrl.isDrawing) return;
+    if (ctrl.tool === 'select') {
+      if (ctrl.floatingDrag) {
+        const fd = ctrl.floatingDrag;
+        const placed = pasteBufferIntoState(ctrl, fd.buf, fd.curX0, fd.curY0, { skipEmpty: true });
+        ctrl.selection = placed || normalizeSelectionRect({
+          x0: fd.curX0, y0: fd.curY0, x1: fd.curX0 + fd.buf.w - 1, y1: fd.curY0 + fd.buf.h - 1
+        }, ctrl.gridW, ctrl.gridH);
+        ctrl.floatingDrag = null;
+        ctrl._redrawAll();
+      } else if (ctrl.isSelectingRect) {
+        ctrl.isSelectingRect = false;
+        ctrl.rectStart = null;
+        ctrl._redrawGrid();
+      }
+      ctrl.isDrawing = false;
+      return;
+    }
     if (ctrl.tool === 'rect' && ctrl.rectPreview) {
       ctrl._pushUndo();
       const x0 = Math.min(ctrl.rectPreview.x0, ctrl.rectPreview.x1);
@@ -137,11 +211,49 @@ export function bindRoofModalEvents(ctrl) {
     ctrl._redrawAll();
   };
 
+  const setActiveTool = (toolName) => {
+    ctrl.tool = toolName;
+    document.querySelectorAll('.btn-re-tool').forEach(b => b.classList.toggle('btn-primary', b.dataset.tool === toolName));
+  };
   document.querySelectorAll('.btn-re-tool').forEach(btn => {
-    btn.onclick = () => {
-      ctrl.tool = btn.dataset.tool;
-      document.querySelectorAll('.btn-re-tool').forEach(b => b.classList.toggle('btn-primary', b === btn));
-    };
+    btn.onclick = () => setActiveTool(btn.dataset.tool);
+  });
+
+  document.getElementById('btn-re-cut')?.addEventListener('click', () => cutSelectionToClipboard(ctrl));
+  document.getElementById('btn-re-copy')?.addEventListener('click', () => copySelectionToClipboard(ctrl));
+  document.getElementById('btn-re-paste')?.addEventListener('click', () => {
+    if (pasteClipboardAtSelection(ctrl)) setActiveTool('select');
+  });
+  document.getElementById('btn-re-sel-del')?.addEventListener('click', () => deleteSelectionCells(ctrl));
+  document.getElementById('btn-re-sel-clear')?.addEventListener('click', () => {
+    ctrl.selection = null;
+    ctrl.floatingDrag = null;
+    ctrl._redrawGrid();
+  });
+  document.getElementById('btn-re-nudge-l')?.addEventListener('click', () => nudgeSelection(ctrl, -1, 0));
+  document.getElementById('btn-re-nudge-r')?.addEventListener('click', () => nudgeSelection(ctrl, 1, 0));
+  document.getElementById('btn-re-nudge-u')?.addEventListener('click', () => nudgeSelection(ctrl, 0, -1));
+  document.getElementById('btn-re-nudge-d')?.addEventListener('click', () => nudgeSelection(ctrl, 0, 1));
+
+  modal.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+      if (copySelectionToClipboard(ctrl)) e.preventDefault();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
+      if (cutSelectionToClipboard(ctrl)) e.preventDefault();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+      if (pasteClipboardAtSelection(ctrl)) { setActiveTool('select'); e.preventDefault(); }
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      ctrl._undo(); e.preventDefault();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && ctrl.selection) {
+      deleteSelectionCells(ctrl); e.preventDefault();
+    } else if (ctrl.tool === 'select' && ctrl.selection) {
+      if (e.key === 'ArrowLeft') { nudgeSelection(ctrl, -1, 0); e.preventDefault(); }
+      else if (e.key === 'ArrowRight') { nudgeSelection(ctrl, 1, 0); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { nudgeSelection(ctrl, 0, -1); e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { nudgeSelection(ctrl, 0, 1); e.preventDefault(); }
+    }
   });
 
   syncBrushHeightPx(ctrl, ctrl.brushHeightPx ?? 2.0);

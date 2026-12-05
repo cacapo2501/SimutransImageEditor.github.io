@@ -76,13 +76,31 @@ export function renderRoofEquipmentModalUI() {
                 <button type="button" class="btn-re-tool" data-tool="erase">🧽 消去</button>
                 <button type="button" class="btn-re-tool" data-tool="eyedrop">🎯 抽出</button>
                 <button type="button" class="btn-re-tool" data-tool="stamp">📦 スタンプ</button>
+                <button type="button" class="btn-re-tool" data-tool="select">⬚ 選択/移動</button>
+              </div>
+
+              <div class="re-sel-box mt-05">
+                <div class="row" style="gap:4px; justify-content:space-between; align-items:center;">
+                  <span id="lbl-re-sel-info" style="font-size:10px; color:#9eb0c7;">選択: なし (⬚でドラッグ選択)</span>
+                  <button type="button" id="btn-re-sel-clear" style="padding:2px 6px; font-size:10px;">解除</button>
+                </div>
+                <div class="btn-group">
+                  <button type="button" id="btn-re-cut" title="選択範囲を切り取り (Ctrl+X)">✂️ カット</button>
+                  <button type="button" id="btn-re-copy" title="選択範囲をコピー (Ctrl+C)">📄 コピー</button>
+                  <button type="button" id="btn-re-paste" title="貼り付け (Ctrl+V)">📋 貼付</button>
+                  <button type="button" id="btn-re-sel-del" title="選択範囲のセルを消去 (Del)">🗑️ 削除</button>
+                  <button type="button" id="btn-re-nudge-l" title="左へ1マス移動">←</button>
+                  <button type="button" id="btn-re-nudge-u" title="上へ1マス移動">↑</button>
+                  <button type="button" id="btn-re-nudge-d" title="下へ1マス移動">↓</button>
+                  <button type="button" id="btn-re-nudge-r" title="右へ1マス移動">→</button>
+                </div>
               </div>
 
               <div class="row mt-05" style="gap:6px;">
-                <label style="min-width:44px;">高さ:</label>
+                <label style="min-width:40px;">高さ:</label>
                 <input type="range" id="rng-re-height" min="0.1" max="4.0" step="0.1" value="2.0" style="flex:1;">
                 <input type="number" id="inp-re-height" min="0.1" max="4.0" step="0.1" value="2.0" style="width:52px;">
-                <span id="lbl-re-height" class="val-badge" style="min-width:46px;">2.0px</span>
+                <span id="lbl-re-height" class="val-badge" style="min-width:44px;">2.0px</span>
               </div>
               <div class="btn-group mt-05">
                 <button type="button" class="btn-re-hpreset" data-hpx="0.5">0.5px</button>

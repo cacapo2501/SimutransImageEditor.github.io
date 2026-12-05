@@ -1,7 +1,7 @@
 /* 3D鉄道車両 屋上機器作成ツール用モーダルスタイル */
 #modal-roof-equipment {
   width: 96vw;
-  max-width: 1360px;
+  max-width: 1400px;
   height: 92vh;
   height: 92dvh;
   max-height: 920px;
@@ -83,8 +83,8 @@
 
 /* 左ペイン：マップ寸法・機器ツール */
 .re-left-pane {
-  width: 315px;
-  min-width: 280px;
+  width: 345px;
+  min-width: 310px;
   border-right: 1px solid #3c414a;
   background: #1b1e23;
   display: flex;
@@ -97,6 +97,32 @@
 
 .re-left-pane .sub-panel {
   flex-shrink: 0;
+}
+
+.re-left-pane .btn-group,
+.re-row-bar .btn-group,
+.re-header {
+  flex-wrap: wrap;
+}
+
+.re-left-pane .btn-group {
+  gap: 4px;
+}
+
+.re-left-pane .btn-group button {
+  padding: 4px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.re-sel-box {
+  background: #181c22;
+  border: 1px solid #333944;
+  border-radius: 4px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* 中央ペイン：20 × 10*length 平面マップ専用エディタ（縦フル活用・見切れ防止） */

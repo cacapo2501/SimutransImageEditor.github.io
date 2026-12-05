@@ -21,6 +21,7 @@ import {
   renderPantoListDOM,
   syncPantoControlsDOM
 } from './roof-row-manager.js';
+import { syncSelectionUIDOM } from './roof-selection-manager.js';
 
 export class RoofEquipmentController {
   constructor(app, pickFileFn = null) {
@@ -48,6 +49,9 @@ export class RoofEquipmentController {
     this.drawButton = 0;
     this.rectStart = null;
     this.rectPreview = null;
+    this.selection = null;
+    this.floatingDrag = null;
+    this.clipboard = null;
 
     this.previewZoom = 3.0;
     this.generatedCanvas = null;
@@ -144,6 +148,8 @@ export class RoofEquipmentController {
   switchRow(nextIdx) {
     if (nextIdx < 0 || nextIdx >= this.rowConfigs.length || nextIdx === this.activeRowIdx) return;
     this._commitActiveRowMeta();
+    this.selection = null;
+    this.floatingDrag = null;
     this.activeRowIdx = nextIdx;
     this._bindActiveRowRefs();
     this._syncPantoControls();
@@ -309,6 +315,7 @@ export class RoofEquipmentController {
   _redrawGrid() {
     const lbl = document.getElementById('lbl-re-grid-size');
     if (lbl) lbl.textContent = `マップ: ${this.gridW}×${this.gridH}px (行${this.activeRowIdx + 1}/${this.rowConfigs.length})`;
+    syncSelectionUIDOM(this);
     drawRoofGridCanvas(document.getElementById('re-grid-canvas'), this, this.cellSize);
   }
 
@@ -345,6 +352,7 @@ export class RoofEquipmentController {
 
   _renderPantoList() { renderPantoListDOM(this); }
   _syncPantoControls() { syncPantoControlsDOM(this); }
+  _syncSelectionUI() { syncSelectionUIDOM(this); }
 
   _applyToBaseMerge() {
     const app = this.app;

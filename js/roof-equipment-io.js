@@ -11,7 +11,7 @@ import {
 // 20 × (10*length) 平面エディタキャンバスを描画する
 export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   if (!canvas || !state) return;
-  const { gridW, gridH, heightMap, colorMap, pantographs, selectedPantoId, rectPreview } = state;
+  const { gridW, gridH, heightMap, colorMap, pantographs, selectedPantoId, rectPreview, selection, floatingDrag } = state;
   const w = gridW * cellSize;
   const h = gridH * cellSize;
   if (canvas.width !== w) canvas.width = w;
@@ -62,12 +62,51 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
     }
   }
 
+  // 移動中の浮動選択バッファをプレビュー描画
+  if (floatingDrag?.buf) {
+    const { buf, curX0, curY0 } = floatingDrag;
+    for (let dy = 0; dy < buf.h; dy++) {
+      const iy = curY0 + dy;
+      if (iy < 0 || iy >= gridH) continue;
+      for (let dx = 0; dx < buf.w; dx++) {
+        const ix = curX0 + dx;
+        if (ix < 0 || ix >= gridW) continue;
+        const idx = dy * buf.w + dx;
+        const hv = buf.heightData[idx];
+        const a = buf.colorData[idx * 4 + 3];
+        if (hv <= 0 || a === 0) continue;
+        const px = ix * cellSize;
+        const py = iy * cellSize;
+        ctx.fillStyle = `rgb(${buf.colorData[idx * 4]},${buf.colorData[idx * 4 + 1]},${buf.colorData[idx * 4 + 2]})`;
+        ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+      }
+    }
+  }
+
   // 左右中心線（車体中心軸）
   ctx.strokeStyle = 'rgba(90, 180, 255, 0.45)';
   ctx.beginPath();
   ctx.moveTo((gridW / 2) * cellSize + 0.5, 0);
   ctx.lineTo((gridW / 2) * cellSize + 0.5, h);
   ctx.stroke();
+
+  // 範囲選択ハイライト枠
+  if (selection) {
+    const sx = selection.x0 * cellSize;
+    const sy = selection.y0 * cellSize;
+    const sw = (selection.x1 - selection.x0 + 1) * cellSize;
+    const sh = (selection.y1 - selection.y0 + 1) * cellSize;
+    ctx.save();
+    ctx.fillStyle = 'rgba(85, 214, 255, 0.14)';
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#00e5ff';
+    ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+    ctx.restore();
+  }
 
   // 矩形ツールプレビュー枠
   if (rectPreview) {
