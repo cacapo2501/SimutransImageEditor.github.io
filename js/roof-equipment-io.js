@@ -85,8 +85,8 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
     const isSel = p.id === selectedPantoId;
     ctx.save();
     ctx.strokeStyle = isSel ? '#ff6b6b' : '#ffa94d';
-    ctx.lineWidth = isSel ? 2 : 1.5;
-    const bw = Math.max(8, 0.28 * scale * gridW * cellSize);
+    ctx.lineWidth = isSel ? 2.5 : 2;
+    const bw = Math.max(10, 0.44 * scale * gridW * cellSize);
     const bh = Math.max(6, lenRatio * gridH * cellSize * 0.5);
     ctx.strokeRect(cx - bw, cy - bh, bw * 2, bh * 2);
     ctx.fillStyle = isSel ? '#ff6b6b' : '#ffa94d';
@@ -150,6 +150,11 @@ export function drawRoofPreviewCanvas({
     const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, { targetRow: 0, length, layoutMode: renderOpts.layoutMode });
     if (merged) ctx.drawImage(merged, 0, 0);
   } else {
+    if (renderOpts.bgMode === 'transparent') {
+      // 透過アルファ出力時は #BBBBBB をプレビュー基準背景色として敷いて視認性を確保する
+      ctx.fillStyle = '#BBBBBB';
+      ctx.fillRect(0, 0, outW, outH);
+    }
     ctx.drawImage(generated, 0, 0);
   }
 
@@ -235,7 +240,7 @@ export function exportMapsToPng(state) {
 }
 
 // レンダリング結果の屋上機器キャンバスをストラクチャーレイヤーとしてアプリへ追加する
-export function addRoofAsStructureLayer(app, roofCanvas, length) {
+export function addRoofAsStructureLayer(app, roofCanvas, length, transparentE7ffff = false) {
   if (!app || !app.baseImage) {
     alert('先にベース画像を開くか、新規作成してください。');
     return false;
@@ -250,7 +255,7 @@ export function addRoofAsStructureLayer(app, roofCanvas, length) {
     canvasH: app.baseH,
     layerType: 'structure',
     corners: [[0, 0], [rw, 0], [rw, rh], [0, rh]],
-    transparentE7ffff: true,
+    transparentE7ffff,
     targetMaskId: activeMaskId
   });
   app.layers.push(layer);

@@ -65,14 +65,17 @@ export function renderRoofEquipmentModalUI() {
 
               <div class="row mt-05" style="gap:6px;">
                 <label style="min-width:44px;">高さ:</label>
-                <input type="range" id="rng-re-height" min="16" max="255" value="128" style="flex:1;">
-                <span id="lbl-re-height" class="val-badge" style="min-width:68px;">128 (2.0px)</span>
+                <input type="range" id="rng-re-height" min="0.1" max="4.0" step="0.1" value="2.0" style="flex:1;">
+                <input type="number" id="inp-re-height" min="0.1" max="4.0" step="0.1" value="2.0" style="width:52px;">
+                <span id="lbl-re-height" class="val-badge" style="min-width:46px;">2.0px</span>
               </div>
               <div class="btn-group mt-05">
-                <button type="button" class="btn-re-hpreset" data-h="64">1px</button>
-                <button type="button" class="btn-re-hpreset" data-h="128">2px</button>
-                <button type="button" class="btn-re-hpreset" data-h="191">3px</button>
-                <button type="button" class="btn-re-hpreset" data-h="255">4px(最大)</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="0.5">0.5px</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="1.0">1.0px</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="1.5">1.5px</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="2.0">2.0px</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="3.0">3.0px</button>
+                <button type="button" class="btn-re-hpreset" data-hpx="4.0">4.0px</button>
                 <button type="button" id="btn-re-undo" style="margin-left:auto;">↩ 戻す</button>
               </div>
 
@@ -147,9 +150,9 @@ export function renderRoofEquipmentModalUI() {
               <legend>4. 3Dレンダリング設定 (屋根は描画しません)</legend>
               <div class="row" style="gap:8px; flex-wrap:wrap;">
                 <label style="font-size:11px;">最大高さ(px):</label>
-                <input type="number" id="inp-re-max-h" value="4.0" min="1" max="4" step="0.5" style="width:52px;">
+                <input type="number" id="inp-re-max-h" value="4.0" min="0.1" max="4.0" step="0.1" style="width:52px;">
                 <label style="font-size:11px;">屋根Y微調整:</label>
-                <input type="number" id="inp-re-roof-oy" value="0" min="-4" max="4" step="0.5" style="width:48px;">
+                <input type="number" id="inp-re-roof-oy" value="0.0" min="-4.0" max="4.0" step="0.1" style="width:50px;">
                 <label><input type="checkbox" id="chk-re-smooth" checked> 滑らか高さ</label>
                 <label><input type="checkbox" id="chk-re-shading" checked> 3D立体陰影</label>
               </div>
@@ -161,8 +164,9 @@ export function renderRoofEquipmentModalUI() {
                 </select>
                 <label style="font-size:11px;">背景:</label>
                 <select id="sel-re-bg">
-                  <option value="e7ffff" selected>#E7FFFF (Simutrans透過)</option>
-                  <option value="transparent">完全透明 (32bit RGBA)</option>
+                  <option value="transparent" selected>透過RGBA (#BBBBBB基準・アルファ付)</option>
+                  <option value="bbbbbb">#BBBBBB (グレー背景へアルファ合成)</option>
+                  <option value="e7ffff">#E7FFFF (Simutrans 2値透過色)</option>
                 </select>
               </div>
             </fieldset>

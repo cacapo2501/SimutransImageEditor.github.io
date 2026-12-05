@@ -56,8 +56,9 @@ export function buildPantographGeometry(panto, length = 8) {
   const v0 = Number(panto?.vNorm) || 0;
   const f = Number(panto?.facing) === -1 ? -1 : 1;
   const scale = Math.max(0.6, Math.min(1.6, Number(panto?.scale) || 1.0));
-  const maxH = Math.max(1.0, Math.min(4.0, Number(panto?.maxHeightPx) || 4.0));
+  const maxH = Math.max(0.1, Math.min(4.0, Number(panto?.maxHeightPx) || 4.0));
   const hScale = maxH / 4.0;
+  const wScale = 0.85 + 0.15 * scale;
 
   const presetCols = PANTOGRAPH_COLOR_PRESETS[0].colors;
   const cMap = { ...presetCols, ...(panto?.colors || {}) };
@@ -67,49 +68,52 @@ export function buildPantographGeometry(panto, length = 8) {
   const cFrmHi = hexToRgb(cMap.frameHi || cMap.frame);
   const cShoe = hexToRgb(cMap.shoe);
 
-  // length=8の屋根全長(1.0)に対して15% (halfV = 0.075) を最大全長とする
+  // length=8の屋根全長(1.0)に対して15% (halfV = 0.075) を最大全長とし、横幅は視認性重視で広めに確保する
   const lenNorm = 8.0 / Math.max(4.0, Number(length) || 8);
   const halfV = 0.075 * scale * lenNorm;
-  const du = 0.28 * scale;
+  const du = 0.44 * scale;
 
   const segs = [];
   const pts = [];
   const pt = (lu, lv, z) => [u0 + lu, v0 + lv * f, z * hScale];
 
-  const bu = du * 0.72;
+  const bu = du * 0.78;
   const bv = halfV * 0.6;
-  segs.push({ p0: pt(-bu, -bv, 0.0), p1: pt(bu, -bv, 0.0), rgb: cBase });
-  segs.push({ p0: pt(-bu, bv, 0.0), p1: pt(bu, bv, 0.0), rgb: cBase });
+  const wBase = 1.55 * wScale;
+  const wFrm = 1.35 * wScale;
+  const wShoe = 1.75 * wScale;
+  segs.push({ p0: pt(-bu, -bv, 0.0), p1: pt(bu, -bv, 0.0), rgb: cBase, width: wBase });
+  segs.push({ p0: pt(-bu, bv, 0.0), p1: pt(bu, bv, 0.0), rgb: cBase, width: wBase });
   for (const iu of [-bu, bu]) {
     for (const iv of [-bv, bv]) {
-      pts.push({ p: pt(iu, iv, 0.4), rgb: cIns });
+      pts.push({ p: pt(iu, iv, 0.4), rgb: cIns, radius: 0.95 * wScale });
     }
   }
 
   const addShoe = (lv, z) => {
-    segs.push({ p0: pt(-du * 0.92, lv, z), p1: pt(du * 0.92, lv, z), rgb: cShoe });
+    segs.push({ p0: pt(-du * 0.96, lv, z), p1: pt(du * 0.96, lv, z), rgb: cShoe, width: wShoe });
   };
 
   if (kind === 'diamond') {
     const zh = raised ? 4.0 : 1.45;
     const zm = raised ? 2.15 : 0.9;
     const outV = halfV;
-    for (const su of [-0.52 * du, 0.52 * du]) {
-      segs.push({ p0: pt(su, -bv * 0.45, 0.4), p1: pt(su * 0.8, -outV, zm), rgb: cFrm });
-      segs.push({ p0: pt(su, bv * 0.45, 0.4), p1: pt(su * 0.8, outV, zm), rgb: cFrm });
-      segs.push({ p0: pt(su * 0.8, -outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
-      segs.push({ p0: pt(su * 0.8, outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
+    for (const su of [-0.64 * du, 0.64 * du]) {
+      segs.push({ p0: pt(su, -bv * 0.45, 0.4), p1: pt(su * 0.85, -outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, bv * 0.45, 0.4), p1: pt(su * 0.85, outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su * 0.85, -outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
+      segs.push({ p0: pt(su * 0.85, outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(0.0, zh);
   } else if (kind === 'cross') {
     const zh = raised ? 4.0 : 1.45;
     const zm = raised ? 2.15 : 0.9;
     const outV = halfV;
-    for (const su of [-0.54 * du, 0.54 * du]) {
-      segs.push({ p0: pt(su, -bv * 0.95, 0.4), p1: pt(su * 0.85, outV, zm), rgb: cFrm });
-      segs.push({ p0: pt(su, bv * 0.95, 0.4), p1: pt(su * 0.85, -outV, zm), rgb: cFrm });
-      segs.push({ p0: pt(su * 0.85, -outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
-      segs.push({ p0: pt(su * 0.85, outV, zm), p1: pt(su * 0.65, 0.0, zh), rgb: cFrmHi });
+    for (const su of [-0.64 * du, 0.64 * du]) {
+      segs.push({ p0: pt(su, -bv * 0.95, 0.4), p1: pt(su * 0.88, outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, bv * 0.95, 0.4), p1: pt(su * 0.88, -outV, zm), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su * 0.88, -outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
+      segs.push({ p0: pt(su * 0.88, outV, zm), p1: pt(su * 0.72, 0.0, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(0.0, zh);
   } else if (kind === 'z_type') {
@@ -120,22 +124,22 @@ export function buildPantographGeometry(panto, length = 8) {
     const vB = halfV;
     const vC = -halfV * 0.85;
     const vTop = halfV * 0.4;
-    for (const su of [-0.45 * du, 0.45 * du]) {
-      segs.push({ p0: pt(su, vA, 0.4), p1: pt(su, vB, z1), rgb: cFrm });
-      segs.push({ p0: pt(su, vB, z1), p1: pt(su, vC, z2), rgb: cFrmHi });
-      segs.push({ p0: pt(su, vC, z2), p1: pt(su, vTop, zh), rgb: cFrmHi });
+    for (const su of [-0.58 * du, 0.58 * du]) {
+      segs.push({ p0: pt(su, vA, 0.4), p1: pt(su, vB, z1), rgb: cFrm, width: wFrm });
+      segs.push({ p0: pt(su, vB, z1), p1: pt(su, vC, z2), rgb: cFrmHi, width: wFrm });
+      segs.push({ p0: pt(su, vC, z2), p1: pt(su, vTop, zh), rgb: cFrmHi, width: wFrm });
     }
     addShoe(vTop, zh);
   } else if (kind === 'bow') {
     const zh = raised ? 4.0 : 1.2;
     const vHinge = -halfV;
     const vTop = halfV * (raised ? 0.5 : 1.0);
-    for (const su of [-0.65 * du, 0.65 * du]) {
-      segs.push({ p0: pt(su, vHinge, 0.4), p1: pt(su * 0.82, vTop, zh - 0.15), rgb: cFrm });
+    for (const su of [-0.72 * du, 0.72 * du]) {
+      segs.push({ p0: pt(su, vHinge, 0.4), p1: pt(su * 0.88, vTop, zh - 0.15), rgb: cFrm, width: 1.45 * wScale });
     }
-    segs.push({ p0: pt(-du * 0.9, vTop, zh - 0.25), p1: pt(-du * 0.45, vTop, zh), rgb: cShoe });
-    segs.push({ p0: pt(-du * 0.45, vTop, zh), p1: pt(du * 0.45, vTop, zh), rgb: cShoe });
-    segs.push({ p0: pt(du * 0.45, vTop, zh), p1: pt(du * 0.9, vTop, zh - 0.25), rgb: cShoe });
+    segs.push({ p0: pt(-du * 0.96, vTop, zh - 0.25), p1: pt(-du * 0.48, vTop, zh), rgb: cShoe, width: wShoe });
+    segs.push({ p0: pt(-du * 0.48, vTop, zh), p1: pt(du * 0.48, vTop, zh), rgb: cShoe, width: wShoe });
+    segs.push({ p0: pt(du * 0.48, vTop, zh), p1: pt(du * 0.96, vTop, zh - 0.25), rgb: cShoe, width: wShoe });
   } else {
     // single_arm
     const zh = raised ? 4.0 : 1.3;
@@ -143,10 +147,10 @@ export function buildPantographGeometry(panto, length = 8) {
     const vBase = -halfV;
     const vElbow = halfV;
     const vTop = raised ? -halfV * 0.15 : halfV * 0.85;
-    segs.push({ p0: pt(-0.28 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm });
-    segs.push({ p0: pt(0.28 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm });
-    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(-0.3 * du, vTop, zh), rgb: cFrmHi });
-    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(0.3 * du, vTop, zh), rgb: cFrmHi });
+    segs.push({ p0: pt(-0.42 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.45 * wScale });
+    segs.push({ p0: pt(0.42 * du, vBase, 0.4), p1: pt(0.0, vElbow, zm), rgb: cFrm, width: 1.45 * wScale });
+    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(-0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.45 * wScale });
+    segs.push({ p0: pt(0.0, vElbow, zm), p1: pt(0.44 * du, vTop, zh), rgb: cFrmHi, width: 1.45 * wScale });
     addShoe(vTop, zh);
   }
 

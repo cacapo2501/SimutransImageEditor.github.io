@@ -4,6 +4,24 @@ import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
 import { renderRoofEquipment8Dirs } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
 
+// ブラシ高さ(px・小数点第一位)とUI表示・内部バイト値を同期する
+function syncBrushHeightPx(ctrl, pxVal) {
+  const maxHRaw = parseFloat(document.getElementById('inp-re-max-h')?.value);
+  const maxH = Number.isFinite(maxHRaw) ? Math.max(0.1, Math.min(4.0, maxHRaw)) : 4.0;
+  const parsed = parseFloat(pxVal);
+  const rawPx = Number.isFinite(parsed) ? parsed : (ctrl.brushHeightPx || 2.0);
+  const clampedPx = Math.max(0.1, Math.min(maxH, Math.round(rawPx * 10) / 10));
+  ctrl.brushHeightPx = clampedPx;
+  ctrl.brushHeight = Math.max(1, Math.min(255, Math.round((clampedPx / maxH) * 255)));
+
+  const rng = document.getElementById('rng-re-height');
+  const inp = document.getElementById('inp-re-height');
+  const lbl = document.getElementById('lbl-re-height');
+  if (rng) { rng.max = maxH.toFixed(1); rng.value = clampedPx.toFixed(1); }
+  if (inp) { inp.max = maxH.toFixed(1); inp.value = clampedPx.toFixed(1); }
+  if (lbl) lbl.textContent = `${clampedPx.toFixed(1)}px`;
+}
+
 export function bindRoofGridMouseEvents(ctrl) {
   const canvas = document.getElementById('re-grid-canvas');
   if (!canvas) return;
@@ -29,12 +47,13 @@ export function bindRoofGridMouseEvents(ctrl) {
     if (ctrl.tool === 'eyedrop') {
       const idx = iy * ctrl.gridW + ix;
       if (ctrl.heightMap[idx] > 0) {
-        ctrl.brushHeight = ctrl.heightMap[idx];
+        const maxHRaw = parseFloat(document.getElementById('inp-re-max-h')?.value);
+        const maxH = Number.isFinite(maxHRaw) ? Math.max(0.1, Math.min(4.0, maxHRaw)) : 4.0;
+        const px = Math.max(0.1, Math.round(((ctrl.heightMap[idx] / 255) * maxH) * 10) / 10);
+        syncBrushHeightPx(ctrl, px);
         ctrl.brushColor = rgbToHex(ctrl.colorMap[idx * 4], ctrl.colorMap[idx * 4 + 1], ctrl.colorMap[idx * 4 + 2]);
-        const hRng = document.getElementById('rng-re-height');
         const cInp = document.getElementById('inp-re-color');
         const cHex = document.getElementById('lbl-re-color-hex');
-        if (hRng) { hRng.value = String(ctrl.brushHeight); hRng.dispatchEvent(new Event('input')); }
         if (cInp) cInp.value = ctrl.brushColor;
         if (cHex) cHex.textContent = ctrl.brushColor.toUpperCase();
       }
@@ -115,15 +134,10 @@ export function bindRoofModalEvents(ctrl) {
     };
   });
 
-  const syncHeight = (val) => {
-    ctrl.brushHeight = Math.max(16, Math.min(255, parseInt(val, 10) || 128));
-    const rng = document.getElementById('rng-re-height');
-    const lbl = document.getElementById('lbl-re-height');
-    if (rng) rng.value = String(ctrl.brushHeight);
-    if (lbl) lbl.textContent = `${ctrl.brushHeight} (${((ctrl.brushHeight / 255) * 4).toFixed(1)}px)`;
-  };
-  document.getElementById('rng-re-height').oninput = (e) => syncHeight(e.target.value);
-  document.querySelectorAll('.btn-re-hpreset').forEach(b => { b.onclick = () => syncHeight(b.dataset.h); });
+  syncBrushHeightPx(ctrl, ctrl.brushHeightPx ?? 2.0);
+  document.getElementById('rng-re-height').oninput = (e) => syncBrushHeightPx(ctrl, e.target.value);
+  document.getElementById('inp-re-height').oninput = (e) => syncBrushHeightPx(ctrl, e.target.value);
+  document.querySelectorAll('.btn-re-hpreset').forEach(b => { b.onclick = () => syncBrushHeightPx(ctrl, b.dataset.hpx); });
 
   const setBrushColor = (hex) => {
     ctrl.brushColor = hex;
@@ -193,6 +207,7 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('inp-re-pc-shoe').oninput = (e) => updPanto(p => { p.colors.shoe = e.target.value; });
   document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
 
+  document.getElementById('inp-re-max-h')?.addEventListener('input', () => syncBrushHeightPx(ctrl, ctrl.brushHeightPx));
   ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'sel-re-layout', 'sel-re-bg', 'chk-re-underlay'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
@@ -201,8 +216,10 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('btn-re-zoom-in').onclick = () => { ctrl.previewZoom = Math.min(8.0, ctrl.previewZoom + 0.5); ctrl._redrawPreview(); };
 
   document.getElementById('btn-re-apply-layer').onclick = () => {
-    const roof = renderRoofEquipment8Dirs(ctrl, { ...ctrl._getRenderOpts(), bgMode: 'e7ffff' });
-    if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length)) modal.close();
+    const opts = ctrl._getRenderOpts();
+    const isE7 = opts.bgMode === 'e7ffff';
+    const roof = renderRoofEquipment8Dirs(ctrl, { ...opts, bgMode: isE7 ? 'e7ffff' : 'transparent' });
+    if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7)) modal.close();
   };
   document.getElementById('btn-re-apply-merge').onclick = () => ctrl._applyToBaseMerge();
   document.getElementById('btn-re-apply-new').onclick = () => {

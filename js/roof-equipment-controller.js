@@ -25,6 +25,7 @@ export class RoofEquipmentController {
     this.undoStack = [];
 
     this.tool = 'brush'; // 'brush' | 'rect' | 'erase' | 'eyedrop' | 'stamp'
+    this.brushHeightPx = 2.0;
     this.brushHeight = 128;
     this.brushColor = '#D0D6DC';
     this.mirrorX = false;
@@ -134,14 +135,16 @@ export class RoofEquipmentController {
   }
 
   _getRenderOpts() {
+    const maxH = parseFloat(document.getElementById('inp-re-max-h')?.value);
+    const oy = parseFloat(document.getElementById('inp-re-roof-oy')?.value);
     return {
       length: this.length,
-      maxHeightPx: parseFloat(document.getElementById('inp-re-max-h')?.value) || 4.0,
-      roofOffsetY: parseFloat(document.getElementById('inp-re-roof-oy')?.value) || 0,
+      maxHeightPx: Number.isFinite(maxH) ? Math.max(0.1, Math.min(4.0, maxH)) : 4.0,
+      roofOffsetY: Number.isFinite(oy) ? oy : 0,
       smooth: Boolean(document.getElementById('chk-re-smooth')?.checked),
       shading: document.getElementById('chk-re-shading')?.checked !== false,
       layoutMode: document.getElementById('sel-re-layout')?.value || 'standard',
-      bgMode: document.getElementById('sel-re-bg')?.value || 'e7ffff'
+      bgMode: document.getElementById('sel-re-bg')?.value || 'transparent'
     };
   }
 
@@ -275,7 +278,7 @@ export class RoofEquipmentController {
       return;
     }
     const opts = this._getRenderOpts();
-    const roof = renderRoofEquipment8Dirs(this, { ...opts, bgMode: 'e7ffff' });
+    const roof = renderRoofEquipment8Dirs(this, { ...opts, bgMode: 'transparent' });
     const merged = compositeRoofOnBaseCanvas(app.baseImage, roof, {
       targetRow: -1,
       length: this.length,
