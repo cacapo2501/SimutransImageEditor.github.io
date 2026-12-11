@@ -1,5 +1,6 @@
 // 車両テンプレートから任意両数のベース画像を作成するモーダルUI定義
 import { VEHICLE_TEMPLATE_CATEGORIES } from './vehicle-template-catalog.js';
+import { GEMINI_MODELS } from './dat-ai-service.js';
 
 export function renderVehicleTemplateModalUI() {
   const container = document.getElementById('modal-container') || document.body;
@@ -7,6 +8,9 @@ export function renderVehicleTemplateModalUI() {
 
   const categoryOpts = VEHICLE_TEMPLATE_CATEGORIES
     .map(c => `<option value="${c.id}">${c.label}</option>`)
+    .join('');
+  const modelOpts = GEMINI_MODELS
+    .map(m => `<option value="${m.value}">${m.label}</option>`)
     .join('');
 
   container.insertAdjacentHTML('beforeend', `
@@ -51,8 +55,55 @@ export function renderVehicleTemplateModalUI() {
             <div id="vt-template-list" class="vt-list"></div>
           </aside>
 
-          <!-- 右ペイン：両数設定・編成カスタム・プレビュー -->
+          <!-- 右ペイン：形式候補・両数設定・編成カスタム・プレビュー -->
           <section class="vt-right-pane">
+            <fieldset class="sub-panel vt-series-panel" id="vt-series-panel">
+              <legend>0. 🚆 鉄道車両の形式から作成すべき形式・テンプレート行を生成 (AI / 引継)</legend>
+              <div class="row" style="gap:6px; flex-wrap:wrap;">
+                <input type="text" id="inp-vt-series-name" placeholder="形式名を入力 (例: JR東日本 E233系0番台 中央線 / 国鉄 103系 / キハ40形)" style="flex:1; min-width:210px; background:#14161a; border:1px solid #444; color:#eee; padding:4px 7px; border-radius:3px;">
+                <button type="button" id="btn-vt-series-analyze" class="btn-primary">✨ 形式候補を取得</button>
+                <button type="button" id="btn-vt-series-copy-prompt" title="APIキー不要：外部AIチャット用のプロンプトをコピー">📋</button>
+                <button type="button" id="btn-vt-series-toggle-json" title="外部AIから得たJSONを貼り付けて形式候補へ反映">📥 JSON</button>
+              </div>
+              <div class="row mt-05" style="gap:10px; flex-wrap:wrap; font-size:11px;">
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="先頭車・運転台付車両はOTRP Reverse.pak(同一行反転)対応を基本にします">
+                  <input type="checkbox" id="chk-vt-series-otrp" checked> 先頭車はOTRP反転対応を基本
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="先頭車の形式が1形式で前後に付く可能性がある場合、テンプレートは1行で作成し、dat生成で前後両対応します">
+                  <input type="checkbox" id="chk-vt-series-both-ends" checked> 1形式前後両対応(テンプレ1行)
+                </label>
+                <details id="details-vt-ai-key" style="margin-left:auto; font-size:10px; color:#bbb;">
+                  <summary style="cursor:pointer;">🔑 Gemini API設定 (共用)</summary>
+                  <div class="row mt-05" style="gap:4px; flex-wrap:wrap;">
+                    <input type="password" id="inp-vt-ai-apikey" placeholder="AIza... (API Key)" style="width:150px;">
+                    <select id="sel-vt-ai-model" style="width:155px;">${modelOpts}</select>
+                    <label style="display:inline-flex; align-items:center; gap:3px;">
+                      <input type="checkbox" id="chk-vt-ai-save-key"> 保存
+                    </label>
+                  </div>
+                </details>
+              </div>
+              <div id="vt-series-json-wrap" class="vt-series-json-box mt-05" style="display:none;">
+                <textarea id="inp-vt-series-json" placeholder='{"seriesName":"...","forms":[...]}'></textarea>
+                <div class="btn-group mt-05">
+                  <button type="button" id="btn-vt-series-paste-clip">📋 貼付</button>
+                  <button type="button" id="btn-vt-series-apply-json" class="btn-primary">✓ JSONを反映</button>
+                  <button type="button" id="btn-vt-series-cancel-json">閉じる</button>
+                </div>
+              </div>
+              <div class="info-text mt-05" id="lbl-vt-series-status">※ ここで入力した形式・採色・反転設定はペイント採色・dat・ja.tab生成へ引き継がれます</div>
+
+              <div id="vt-series-candidates-box" class="vt-series-candidates-box" style="display:none;">
+                <div class="row" style="justify-content:space-between; align-items:center;">
+                  <span id="lbl-vt-series-row-count" style="font-size:11px; font-weight:bold; color:#7ee787;">テンプレート行数: 0行</span>
+                  <div class="row" style="width:auto; gap:5px;">
+                    <button type="button" id="btn-vt-series-add-row" class="btn-sm">＋ 行追加</button>
+                  </div>
+                </div>
+                <div id="vt-series-candidates-list" class="vt-series-list"></div>
+              </div>
+            </fieldset>
+
             <fieldset class="sub-panel">
               <legend>1. 両数・引用設定</legend>
               <div class="row" style="gap:6px;">
@@ -77,7 +128,10 @@ export function renderVehicleTemplateModalUI() {
                   <input type="radio" name="vt-assign-mode" value="uniform" checked> 統一 (全両同じテンプレート)
                 </label>
                 <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
-                  <input type="radio" name="vt-assign-mode" value="custom"> 編成カスタム (先頭・中間・後尾 / 各両別)
+                  <input type="radio" name="vt-assign-mode" value="custom"> 編成カスタム (各両別)
+                </label>
+                <label style="display:flex; align-items:center; gap:4px; cursor:pointer; color:#9cdcfe;">
+                  <input type="radio" name="vt-assign-mode" value="series"> 形式候補 (描くべき形式ごとに行作成)
                 </label>
                 <div id="vt-source-row-wrap" class="row" style="margin-left:auto; gap:4px;">
                   <label style="font-size:11px;">引用行:</label>

@@ -73,6 +73,15 @@ export function renderCustomSlotList({
   activeSlotIndex,
   onSelectSlot
 }) {
+  const inpCount = document.getElementById('inp-vt-car-count');
+  const isSeries = assignMode === 'series';
+  if (inpCount) inpCount.disabled = isSeries;
+  ['btn-vt-cars-dec', 'btn-vt-cars-inc'].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = isSeries;
+  });
+  document.querySelectorAll('.btn-vt-preset-cars').forEach((b) => { b.disabled = isSeries; });
+
   const box = document.getElementById('vt-custom-consist-box');
   const listEl = document.getElementById('vt-slot-list');
   if (!box || !listEl) return;

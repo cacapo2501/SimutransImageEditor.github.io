@@ -177,18 +177,20 @@ export function renderEditorPaletteUI(editor) {
 
     const isEditable = idx < editableLimit;
     const alphaDesc = a < 255 ? ` [A:${a} / ${pct}%]` : '';
+    const colorLabel = pm.getColorLabel?.(hex) || '';
+    const labelPrefix = colorLabel ? `[${colorLabel}] ` : '';
     if (editor.targetType === 'aircraftPlan') {
       const [h, , v] = rgbToHsv(r, g, b);
       const meters = ((v / 100) * totalHeightM).toFixed(2);
-      btn.title = `${hex} (色相H=${h}° / 高さV=${v}% ≈ ${meters}m | ダブルクリック・長タップで編集 / 右クリックで削除)`;
+      btn.title = `${labelPrefix}${hex} (色相H=${h}° / 高さV=${v}% ≈ ${meters}m | ダブルクリック・長タップで編集 / 右クリックで削除)`;
     } else if (editor.targetType === 'deftile') {
       const val = r;
       const fl = ((val / 255) * maxFloors).toFixed(1);
-      btn.title = `${hex} (${fl}階相当 / ダブルクリック・長タップで編集 / 右クリックで削除)`;
+      btn.title = `${labelPrefix}${hex} (${fl}階相当 / ダブルクリック・長タップで編集 / 右クリックで削除)`;
     } else if (editor.targetType === 'mask') {
-      btn.title = `${hex}${alphaDesc} (ダブルクリック・長タップで編集 / 右クリックで削除)`;
+      btn.title = `${labelPrefix}${hex}${alphaDesc} (ダブルクリック・長タップで編集 / 右クリックで削除)`;
     } else {
-      btn.title = isEditable ? `${hex}${alphaDesc} (ダブルクリック・長タップで編集 / 右クリックで削除)` : `${hex} (特殊色)`;
+      btn.title = isEditable ? `${labelPrefix}${hex}${alphaDesc} (ダブルクリック・長タップで編集 / 右クリックで削除)` : `${hex} (特殊色)`;
     }
 
     const openColorEdit = async () => {
@@ -241,6 +243,7 @@ export function renderEditorPaletteUI(editor) {
       if (longPressed) { longPressed = false; e.preventDefault(); return; }
       editor.currentColor = hex;
       updateEditorCurrentColorUI(editor);
+      if (colorLabel) editor._showHint(`🎨 ${hex} (${colorLabel})`);
     };
 
     if (isEditable) {

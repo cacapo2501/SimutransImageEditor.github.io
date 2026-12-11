@@ -10,8 +10,22 @@ export class PaletteManager {
     };
     this.basePalette = [];
     this.maskPalette = [];
+    this.colorLabels = new Map();
     this._loadMaskPalette();
     this.generateBasePalette({ keepAlphaColors: false });
+  }
+
+  setColorLabel(hex, label) {
+    const clean = normalizeColorHex(hex);
+    if (!clean) return;
+    const text = String(label || '').trim();
+    if (text) this.colorLabels.set(clean, text);
+    else this.colorLabels.delete(clean);
+  }
+
+  getColorLabel(hex) {
+    const clean = normalizeColorHex(hex);
+    return clean ? (this.colorLabels.get(clean) || '') : '';
   }
 
   _loadMaskPalette() {
@@ -227,7 +241,8 @@ export class PaletteManager {
     return {
       base_palette_config: { ...this.basePaletteConfig },
       base_palette: [...this.basePalette],
-      mask_palette: [...this.maskPalette]
+      mask_palette: [...this.maskPalette],
+      color_labels: Array.from(this.colorLabels.entries())
     };
   }
 
@@ -244,6 +259,9 @@ export class PaletteManager {
     if (Array.isArray(data.mask_palette)) {
       this.maskPalette = [...data.mask_palette];
       this._saveMaskPalette();
+    }
+    if (Array.isArray(data.color_labels)) {
+      this.colorLabels = new Map(data.color_labels);
     }
   }
 }

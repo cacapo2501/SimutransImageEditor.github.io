@@ -4,6 +4,7 @@ import {
   bindPaintToolbarToggles,
   applyDefaultPaintCompactLayout
 } from './paint-toolbar-layout.js';
+import { resolveRowFormLabelAtY } from './vehicle-series-state.js';
 
 export class PaintInputController {
   constructor(editor) {
@@ -129,11 +130,15 @@ export class PaintInputController {
     const updateCoordLabel = (px, py) => {
       const coordLbl = document.getElementById('paint-lbl-coord');
       if (!coordLbl) return;
+      const rowForm = (ed.targetType === 'base' || ed.targetType === 'mask')
+        ? resolveRowFormLabelAtY(ed.app?.vehicleSeriesState, py, ed.height)
+        : '';
+      const rowSuffix = rowForm ? ` | ${rowForm}` : '';
       if (ed.gridSnap && ed.gridSnap.isPointSnapTool(ed.currentTool)) {
         const [sx, sy] = ed.gridSnap.snapPoint(px, py);
-        coordLbl.textContent = `X: ${px}, Y: ${py} → スナップ(${sx},${sy}) (${ed.width}×${ed.height})`;
+        coordLbl.textContent = `X: ${px}, Y: ${py} → スナップ(${sx},${sy}) (${ed.width}×${ed.height})${rowSuffix}`;
       } else {
-        coordLbl.textContent = `X: ${px}, Y: ${py} (${ed.width}×${ed.height})`;
+        coordLbl.textContent = `X: ${px}, Y: ${py} (${ed.width}×${ed.height})${rowSuffix}`;
       }
     };
 

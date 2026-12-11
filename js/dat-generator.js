@@ -5,10 +5,8 @@ import { renderDynamicDatFields } from './dat-dynamic-fields.js';
 import { renderFormatOptionsPanel } from './ui-dat-image-picker.js';
 import { DatAiController } from './dat-ai-controller.js';
 import { DatCollectionManager, bindDatOutputActions } from './dat-collection-manager.js';
-import {
-  createDefaultDatCommon, cloneObjDefaults, serializeDatProjectState,
-  restoreDatProjectState, applyPendingDatProjectUi, applyDefaultVehicleReverse
-} from './dat-project-state.js';
+import { createDefaultDatCommon, cloneObjDefaults, serializeDatProjectState, restoreDatProjectState, applyPendingDatProjectUi, applyDefaultVehicleReverse } from './dat-project-state.js';
+import { applyVehicleSeriesToDatGenerator } from './vehicle-series-dat-bridge.js';
 import { DatImagePicker } from './dat-image-picker.js';
 import { DatLiveryManager, buildMaskImagePrefix } from './dat-livery-manager.js';
 import { computeSeasonPrefixes, renderSeasonMaskPanel } from './dat-season-masks.js';
@@ -41,6 +39,7 @@ export class DatGeneratorController {
 
   exportProjectState() { return serializeDatProjectState(this); }
   importProjectState(data) { restoreDatProjectState(this, data); }
+  applyVehicleSeriesContext(state) { applyVehicleSeriesToDatGenerator(this, state); }
 
   // ベース画像を開き直した際にdat編集状態と出力を初期化する
   resetState() {

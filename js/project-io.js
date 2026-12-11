@@ -1,5 +1,6 @@
 import { resolveSpecialColorConflicts } from './color-utils.js';
 import { buildCompositeImageFilename } from './composite-naming.js';
+import { normalizeVehicleSeriesState, syncVehicleSeriesName } from './vehicle-series-state.js';
 import {
   resetFullProjectState,
   syncProjectEffectInputsFromApp,
@@ -96,6 +97,7 @@ export class ProjectIO {
       palette_data: app.paletteManager ? app.paletteManager.toDict() : null,
       tile_cutter: app.tileCutter ? app.tileCutter.exportProjectState() : null,
       dat_generator: app.datGenerator ? app.datGenerator.exportProjectState() : null,
+      vehicle_series: app.vehicleSeriesState || null,
       layers: app.layers.map(l => ({
         name: l.name,
         layer_type: l.layerType,
@@ -219,6 +221,10 @@ export class ProjectIO {
     if (app.layerManager) app.layerManager.onMaskCollectionChanged();
     if (app.tileCutter) app.tileCutter.importProjectState(data.tile_cutter || null);
     if (app.datGenerator) app.datGenerator.importProjectState(data.dat_generator || null);
+    if (data.vehicle_series) {
+      app.vehicleSeriesState = normalizeVehicleSeriesState(data.vehicle_series);
+      syncVehicleSeriesName(app, app.vehicleSeriesState.seriesName, app.vehicleSeriesState);
+    }
     syncProjectEffectInputsFromApp(app);
     app.currentProjectName = file.name || null;
     if (app.storage) {

@@ -1,0 +1,359 @@
+// 車両テンプレートモーダル内の「鉄道車両の形式候補→テンプレート行数生成」制御モジュール
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODELS,
+  loadGeminiConfig,
+  saveGeminiConfig,
+  pasteClipboardIntoTextarea
+} from './dat-ai-service.js';
+import {
+  normalizeCandidateForm,
+  normalizeVehicleSeriesState,
+  reindexEnabledForms,
+  syncVehicleSeriesName,
+  sanitizeAsciiId
+} from './vehicle-series-state.js';
+import {
+  buildVehicleSeriesPrompt,
+  parseVehicleSeriesResponse,
+  requestVehicleSeriesFromGemini,
+  matchTemplateForCandidate
+} from './vehicle-series-ai.js';
+import { renderSeriesCandidateRows } from './vehicle-template-series-view.js';
+import { formatVehicleLengthTag } from './vehicle-template-builder.js';
+
+export class VehicleTemplateSeriesManager {
+  constructor(ctrl) {
+    this.ctrl = ctrl;
+    this.isAnalyzing = false;
+    this.seriesState = normalizeVehicleSeriesState(ctrl.app?.vehicleSeriesState);
+  }
+
+  // アプリの共有状態から形式候補UIを同期する
+  syncFromApp() {
+    this.seriesState = normalizeVehicleSeriesState(this.ctrl.app?.vehicleSeriesState);
+    const inp = document.getElementById('inp-vt-series-name');
+    if (inp && this.seriesState.seriesName) {
+      inp.value = this.seriesState.seriesName;
+    }
+    const chkOtrp = document.getElementById('chk-vt-series-otrp');
+    if (chkOtrp) chkOtrp.checked = this.seriesState.otrpDefault !== false;
+    const chkBoth = document.getElementById('chk-vt-series-both-ends');
+    if (chkBoth) chkBoth.checked = this.seriesState.bothEndsDefault !== false;
+
+    this._syncApiInputs();
+    this.renderCandidatesUI();
+  }
+
+  _syncApiInputs() {
+    const cfg = loadGeminiConfig();
+    const inpKey = document.getElementById('inp-vt-ai-apikey');
+    const chkSave = document.getElementById('chk-vt-ai-save-key');
+    const selModel = document.getElementById('sel-vt-ai-model');
+    if (inpKey && !inpKey.value) inpKey.value = cfg.apiKey || '';
+    if (chkSave) chkSave.checked = Boolean(cfg.saveKey);
+    if (selModel) {
+      selModel.value = GEMINI_MODELS.some(m => m.value === cfg.model) ? cfg.model : DEFAULT_GEMINI_MODEL;
+    }
+  }
+
+  _persistApiConfig() {
+    const prev = loadGeminiConfig();
+    const inpKey = document.getElementById('inp-vt-ai-apikey');
+    const chkSave = document.getElementById('chk-vt-ai-save-key');
+    const selModel = document.getElementById('sel-vt-ai-model');
+    const apiKey = inpKey ? inpKey.value.trim() : prev.apiKey;
+    const saveKey = chkSave ? chkSave.checked : prev.saveKey;
+    const model = selModel?.value || prev.model || DEFAULT_GEMINI_MODEL;
+    saveGeminiConfig({ apiKey, model, saveKey });
+    return { apiKey, model, saveKey };
+  }
+
+  _setStatus(text, isError = false) {
+    const el = document.getElementById('lbl-vt-series-status');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = isError ? '#ff8888' : '#9cdcfe';
+  }
+
+  // 有効な形式候補からテンプレートスロット配列を構築する
+  buildSlotsFromForms() {
+    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
+    const templates = this.ctrl.templates || [];
+    return enabled.map((f) => {
+      let tpl = templates.find(t => t.id === f.templateId);
+      if (!tpl) tpl = matchTemplateForCandidate(f, templates) || this.ctrl._getSelectedTemplate();
+      if (tpl) f.templateId = tpl.id;
+      return {
+        template: tpl,
+        rowIndex: Math.max(0, Math.min((tpl?.rows || 1) - 1, f.templateRowIndex || 0)),
+        form: f
+      };
+    });
+  }
+
+  // 左ペインで選択されたテンプレートを、現在アクティブな形式候補行にも紐付ける
+  assignTemplateToActiveForm(tpl, rowIndex = 0) {
+    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
+    const target = enabled[this.ctrl.activeSlotIndex];
+    if (!target || !tpl) return;
+    target.templateId = tpl.id;
+    target.templateFile = tpl.name;
+    target.templateRowIndex = Math.max(0, Math.min((tpl.rows || 1) - 1, rowIndex || 0));
+    this._commitStateToApp();
+    this.renderCandidatesUI();
+  }
+
+  _commitStateToApp() {
+    this.seriesState.forms = reindexEnabledForms(this.seriesState.forms);
+    this.seriesState.updatedAt = Date.now();
+    if (this.ctrl.app) {
+      this.ctrl.app.vehicleSeriesState = normalizeVehicleSeriesState(this.seriesState);
+      if (this.seriesState.seriesName) {
+        syncVehicleSeriesName(this.ctrl.app, this.seriesState.seriesName, {
+          seriesIdAscii: this.seriesState.seriesIdAscii,
+          liverySummary: this.seriesState.liverySummary,
+          paletteColors: this.seriesState.paletteColors
+        });
+      }
+    }
+  }
+
+  // 形式候補から提案するベース画像ファイル名を生成する
+  suggestBaseFilename(layoutMode = 'compressed') {
+    const slots = this.buildSlotsFromForms();
+    const firstTpl = slots[0]?.template;
+    const len = this.seriesState.forms.find(f => f.enabled !== false)?.length || firstTpl?.length || 8;
+    const lenTag = formatVehicleLengthTag(len);
+    const modeChar = layoutMode === 'standard' ? 's' : 'c';
+    const stem = sanitizeAsciiId(this.seriesState.seriesIdAscii || '') || 'rail_series';
+    const rows = Math.max(1, slots.length);
+    return `${stem}_${rows}rows_${modeChar}${lenTag}def.png`;
+  }
+
+  // 候補リストを確定し、モーダル内の編成モードを「形式候補」へ切り替える
+  applyCandidatesToSlots({ switchToSeriesMode = true } = {}) {
+    this._commitStateToApp();
+    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
+    if (switchToSeriesMode && enabled.length > 0) {
+      this.ctrl.assignMode = 'series';
+      const radio = document.querySelector('input[name="vt-assign-mode"][value="series"]');
+      if (radio) radio.checked = true;
+      this.ctrl.carCount = enabled.length;
+      const inpCount = document.getElementById('inp-vt-car-count');
+      if (inpCount) inpCount.value = String(enabled.length);
+    }
+    const outNameInp = document.getElementById('inp-vt-out-name');
+    if (outNameInp && !outNameInp.dataset.userEdited && enabled.length > 0) {
+      const layoutMode = document.getElementById('sel-vt-layout')?.value || 'compressed';
+      outNameInp.value = this.suggestBaseFilename(layoutMode);
+    }
+    this.renderCandidatesUI();
+    this.ctrl.refreshConfigAndPreview();
+  }
+
+  // 形式候補テーブルUIを描画する
+  renderCandidatesUI() {
+    const forms = this.seriesState.forms || [];
+    renderSeriesCandidateRows({
+      forms,
+      seriesName: this.seriesState.seriesName,
+      assignMode: this.ctrl.assignMode,
+      activeSlotIndex: this.ctrl.activeSlotIndex,
+      onSelectRow: (form, mySlotIdx) => {
+        this.ctrl.assignMode = 'series';
+        const radio = document.querySelector('input[name="vt-assign-mode"][value="series"]');
+        if (radio) radio.checked = true;
+        this.ctrl.activeSlotIndex = mySlotIdx;
+        if (form.templateId) {
+          this.ctrl.selectedTemplateId = form.templateId;
+          this.ctrl.sourceRowIndex = form.templateRowIndex || 0;
+          this.ctrl.renderLibraryList();
+        }
+        this.renderCandidatesUI();
+        this.ctrl.refreshConfigAndPreview();
+      },
+      onToggleEnabled: (form, checked) => {
+        form.enabled = checked;
+        this.applyCandidatesToSlots({ switchToSeriesMode: false });
+      },
+      onRenameForm: (form, val, sName) => {
+        form.formName = val;
+        form.jaName = sName ? `${sName} ${val}`.trim() : val;
+        this._commitStateToApp();
+        this.ctrl.refreshConfigAndPreview();
+      },
+      onChangePlacement: (form, val) => {
+        form.headPlacement = val;
+        if (val === 'none') {
+          form.role = form.isMotor ? 'middle_motor' : 'middle_trailer';
+          form.otrpReverse = false;
+        } else {
+          if (form.role !== 'loco') form.role = 'head';
+          form.otrpReverse = true;
+        }
+        this.applyCandidatesToSlots({ switchToSeriesMode: false });
+      },
+      onToggleOtrp: (form, checked) => {
+        form.otrpReverse = checked;
+        this._commitStateToApp();
+      },
+      onMoveRow: (idx, delta) => {
+        const next = idx + delta;
+        if (next < 0 || next >= forms.length) return;
+        [forms[idx], forms[next]] = [forms[next], forms[idx]];
+        this.applyCandidatesToSlots({ switchToSeriesMode: false });
+      },
+      onDeleteRow: (idx) => {
+        forms.splice(idx, 1);
+        this.applyCandidatesToSlots({ switchToSeriesMode: false });
+      }
+    });
+  }
+
+  addBlankRow() {
+    const idx = this.seriesState.forms.length;
+    const selTpl = this.ctrl._getSelectedTemplate();
+    const isFirst = idx === 0;
+    const form = normalizeCandidateForm({
+      formName: isFirst ? '先頭車' : `中間車${idx}`,
+      enId: isFirst ? 'HeadCar' : `MidCar_${idx}`,
+      role: isFirst ? 'head' : 'middle_trailer',
+      headPlacement: isFirst ? (this.seriesState.bothEndsDefault ? 'both' : 'front_only') : 'none',
+      otrpReverse: isFirst && this.seriesState.otrpDefault,
+      length: selTpl?.length || 8,
+      templateFile: selTpl?.name || '',
+      templateId: selTpl?.id || '',
+      templateRowIndex: this.ctrl.sourceRowIndex || 0
+    }, idx);
+    this.seriesState.forms.push(form);
+    this.applyCandidatesToSlots({ switchToSeriesMode: true });
+  }
+
+  async analyzeSeriesWithAi() {
+    if (this.isAnalyzing) return;
+    const seriesName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
+    if (!seriesName) {
+      alert('鉄道車両の形式（例: JR東日本 E233系0番台 中央線 / 国鉄 103系）を入力してください。');
+      document.getElementById('inp-vt-series-name')?.focus();
+      return;
+    }
+
+    syncVehicleSeriesName(this.ctrl.app, seriesName);
+    const cfg = this._persistApiConfig();
+    if (!cfg.apiKey) {
+      const apiDetails = document.getElementById('details-vt-ai-key');
+      if (apiDetails) apiDetails.open = true;
+      alert('Gemini API Key を入力してください。（APIキーがない場合は「📋」でプロンプトをコピーし、「📥 JSON」から貼付もできます）');
+      document.getElementById('inp-vt-ai-apikey')?.focus();
+      return;
+    }
+
+    const otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
+    const bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+    const btn = document.getElementById('btn-vt-series-analyze');
+    this.isAnalyzing = true;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 解析中...'; }
+    this._setStatus(`形式候補を解析中 (${cfg.model})...`);
+
+    try {
+      const rawText = await requestVehicleSeriesFromGemini({
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+        seriesName,
+        otrpDefault,
+        bothEndsDefault,
+        catalogTemplates: this.ctrl.templates
+      });
+      this._applyParsedResponse(rawText, seriesName, otrpDefault, bothEndsDefault);
+    } catch (err) {
+      this._setStatus(`エラー: ${err.message || err}`, true);
+      alert(err.message || String(err));
+    } finally {
+      this.isAnalyzing = false;
+      if (btn) { btn.disabled = false; btn.textContent = '✨ 形式候補を取得'; }
+    }
+  }
+
+  _applyParsedResponse(rawText, fallbackSeriesName, otrpDefault, bothEndsDefault) {
+    const parsed = parseVehicleSeriesResponse(rawText, this.ctrl.templates, {
+      otrpDefault,
+      bothEndsDefault,
+      fallbackSeriesName
+    });
+    this.seriesState = parsed;
+    const inp = document.getElementById('inp-vt-series-name');
+    if (inp && parsed.seriesName) inp.value = parsed.seriesName;
+    const outNameInp = document.getElementById('inp-vt-out-name');
+    if (outNameInp) delete outNameInp.dataset.userEdited;
+
+    this.applyCandidatesToSlots({ switchToSeriesMode: true });
+    this._setStatus(`✓ ${parsed.forms.length}行の形式候補を作成しました: ${parsed.summary}`);
+  }
+
+  bindEvents() {
+    document.getElementById('inp-vt-series-name')?.addEventListener('input', (e) => {
+      delete e.target.dataset.autoSeriesSynced;
+      this.seriesState.seriesName = e.target.value.trim();
+      syncVehicleSeriesName(this.ctrl.app, this.seriesState.seriesName);
+    });
+    ['chk-vt-series-otrp', 'chk-vt-series-both-ends'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        this.seriesState.otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
+        this.seriesState.bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+        this._commitStateToApp();
+      });
+    });
+
+    ['inp-vt-ai-apikey', 'chk-vt-ai-save-key', 'sel-vt-ai-model'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => this._persistApiConfig());
+    });
+
+    document.getElementById('btn-vt-series-analyze')?.addEventListener('click', () => this.analyzeSeriesWithAi());
+    document.getElementById('btn-vt-series-add-row')?.addEventListener('click', () => this.addBlankRow());
+
+    document.getElementById('btn-vt-series-copy-prompt')?.addEventListener('click', async () => {
+      const seriesName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
+      if (!seriesName) return alert('先に鉄道車両の形式を入力してください。');
+      const prompt = buildVehicleSeriesPrompt({
+        seriesName,
+        otrpDefault: document.getElementById('chk-vt-series-otrp')?.checked !== false,
+        bothEndsDefault: document.getElementById('chk-vt-series-both-ends')?.checked !== false,
+        catalogTemplates: this.ctrl.templates
+      });
+      await navigator.clipboard.writeText(prompt);
+      this._setStatus('形式候補取得用プロンプトをコピーしました');
+    });
+
+    const jsonWrap = document.getElementById('vt-series-json-wrap');
+    const jsonInp = document.getElementById('inp-vt-series-json');
+    document.getElementById('btn-vt-series-toggle-json')?.addEventListener('click', () => {
+      if (!jsonWrap) return;
+      const opening = jsonWrap.style.display === 'none';
+      jsonWrap.style.display = opening ? '' : 'none';
+      if (opening && jsonInp && !jsonInp.value.trim()) {
+        pasteClipboardIntoTextarea(jsonInp, (msg) => this._setStatus(msg));
+      }
+    });
+    document.getElementById('btn-vt-series-paste-clip')?.addEventListener('click', () => {
+      pasteClipboardIntoTextarea(jsonInp, (msg) => this._setStatus(msg));
+    });
+    document.getElementById('btn-vt-series-cancel-json')?.addEventListener('click', () => {
+      if (jsonWrap) jsonWrap.style.display = 'none';
+    });
+    document.getElementById('btn-vt-series-apply-json')?.addEventListener('click', () => {
+      const raw = jsonInp?.value || '';
+      if (!raw.trim()) return alert('JSONを貼り付けてください。');
+      try {
+        const seriesName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
+        const otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
+        const bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+        this._applyParsedResponse(raw, seriesName, otrpDefault, bothEndsDefault);
+        if (jsonWrap) jsonWrap.style.display = 'none';
+      } catch (err) {
+        this._setStatus(`JSON解析エラー: ${err.message || err}`, true);
+        alert(err.message || String(err));
+      }
+    });
+  }
+}

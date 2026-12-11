@@ -305,7 +305,8 @@ export function buildDatAiPrompt({
   autoSeqRows = true,
   imageContext = null,
   currentCommon = {},
-  currentValues = {}
+  currentValues = {},
+  seriesContextSection = ''
 }) {
   const bPct = resolvePct(buildCostPct, buildCostMode);
   const mPct = resolvePct(maintCostPct, maintCostMode);
@@ -351,7 +352,7 @@ ${pakInfo.guide}
 - 輸送・維持コスト倍率 (runningcost / maintenance): 基準値の約 ${(mPct / 100).toFixed(2)} 倍（${mPct}%）に設定
 - 積載・収容効率倍率 (payload / capacity / Productivity): 基準値（実車の合計定員・座席定員・荷重t等の基準）の約 ${(pPct / 100).toFixed(2)} 倍（${pPct}%）に設定
 ${objSpecificRules}
-
+${seriesContextSection ? `\n${seriesContextSection}\n` : ''}
 ${imageSection}
 
 【共通設定】

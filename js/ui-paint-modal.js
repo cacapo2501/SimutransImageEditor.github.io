@@ -197,6 +197,7 @@ export function renderPaintModalUI() {
                   <button id="btn-add-mask-custom-color" class="btn-primary">＋ 任意色を追加</button>
                   <button id="btn-open-image-sampler">🖼️ 画像からスポイト</button>
                 </div>
+                <button id="btn-open-ai-palette" class="btn-primary w-100 mt-05" title="形式名や特徴から生成AIでペイント用採色を取得します">✨ 生成AIで採色取得</button>
                 <button id="btn-paint-regen-mask" class="w-100 mt-05" title="現在のベース画像からマスク画像を再生成してキャンバスへ反映します">🔄 ベースからマスク再生成</button>
                 <span class="info-text">※右クリックでパレットから色を削除</span>
               </div>
@@ -264,6 +265,7 @@ export function renderPaintModalUI() {
                 <button type="button" id="btn-palette-add-picked" class="btn-primary" title="カラーピッカーで任意の色を選んで現在のパレットに追加">＋ 色を追加</button>
                 <button type="button" id="btn-palette-add-current" title="現在の描画色（スポイト等で取得した色）を現在のパレットに登録">＋ 現在色登録</button>
               </div>
+              <button type="button" id="btn-palette-ai-colors" class="w-100" style="margin-bottom:4px;" title="車両形式名やテーマから生成AIで採色を取得してパレットへ追加します">✨ 生成AIで採色を取得</button>
               <span class="info-text">※ダブルクリック/長タップで色編集 / 右クリックで削除</span>
               <div id="paint-palette-slots"></div>
               <div id="paint-palette-empty-msg" class="info-text" style="display:none; text-align:center; padding:10px 0;">

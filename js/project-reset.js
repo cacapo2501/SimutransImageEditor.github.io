@@ -1,4 +1,5 @@
 // プロジェクト完全リセットおよびリセット状態・保存先状態の明示表示モジュール
+import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 
 // デフォルトの全体トーン設定を生成する
 export function createDefaultGlobalTone() {
@@ -91,6 +92,14 @@ export function resetFullProjectState(app, {
   // 1. 前プロジェクトのファイル上書きハンドルを確実に破棄（無断上書き防止）
   app.storage?.clearProjectHandle?.();
   app.currentProjectName = null;
+  app.vehicleSeriesState = createDefaultVehicleSeriesState();
+  ['inp-vt-series-name', 'inp-ai-pal-subject', 'inp-mk-ai-hint'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = '';
+      delete el.dataset.autoSeriesSynced;
+    }
+  });
 
   // 2. レイヤーをすべて消去
   app.layers = [];

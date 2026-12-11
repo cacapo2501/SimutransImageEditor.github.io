@@ -1,13 +1,8 @@
-import {
-  DEFAULT_GEMINI_MODEL, GEMINI_MODELS, loadGeminiConfig, saveGeminiConfig,
-  buildDatAiPrompt, parseAiDatResponse, fetchAvailableGeminiModels,
-  requestDatFromGemini, pasteClipboardIntoTextarea
-} from './dat-ai-service.js';
-import {
-  loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry,
-  deleteDatAiHistoryEntry, collectDatAiFormValues, applyDatAiFormValues
-} from './dat-ai-storage.js';
+import { DEFAULT_GEMINI_MODEL, GEMINI_MODELS, loadGeminiConfig, saveGeminiConfig, buildDatAiPrompt, parseAiDatResponse, fetchAvailableGeminiModels, requestDatFromGemini, pasteClipboardIntoTextarea } from './dat-ai-service.js';
+import { loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry, deleteDatAiHistoryEntry, collectDatAiFormValues, applyDatAiFormValues } from './dat-ai-storage.js';
 import { guessInitialTileSize } from './dat-picker-viewport.js';
+import { buildSeriesContextPromptSection } from './vehicle-series-dat-bridge.js';
+import { syncVehicleSeriesName } from './vehicle-series-state.js';
 
 export class DatAiController {
   constructor(datGenerator) {
@@ -32,6 +27,12 @@ export class DatAiController {
     if (inpCustom && !isKnownModel) inpCustom.value = this.cfg.model;
 
     this.restoreDraftFromStorage();
+    const vsName = this.gen.app?.vehicleSeriesState?.seriesName;
+    const inpPrompt = document.getElementById('inp-dat-ai-prompt');
+    if (inpPrompt && vsName && !inpPrompt.value.trim()) {
+      inpPrompt.value = vsName;
+      inpPrompt.dataset.autoSeriesSynced = '1';
+    }
     this.refreshHistorySelect();
     this.updateObjTypeVisibility(this.gen.currentObjType);
     this.syncBalanceSliderLabels();
@@ -148,7 +149,8 @@ export class DatAiController {
       copyright: this.gen.common.copyright,
       imageContext: this._buildCurrentImageContext(objType),
       currentCommon: promptCommon,
-      currentValues: { ...this.gen._getObjState(objType) }
+      currentValues: { ...this.gen._getObjState(objType) },
+      seriesContextSection: objType === 'vehicle' ? buildSeriesContextPromptSection(this.gen.app?.vehicleSeriesState) : ''
     };
   }
 
@@ -278,6 +280,12 @@ export class DatAiController {
     };
   }
 
+  _syncVehicleSeriesIfEmpty(opts) {
+    if (this.gen.currentObjType === 'vehicle' && opts?.userPrompt && !this.gen.app?.vehicleSeriesState?.seriesName) {
+      syncVehicleSeriesName(this.gen.app, opts.userPrompt);
+    }
+  }
+
   async executeGeminiGenerate() {
     if (this.isGenerating) return;
     this._persistSettings();
@@ -288,6 +296,7 @@ export class DatAiController {
       document.getElementById('inp-dat-ai-prompt')?.focus();
       return;
     }
+    this._syncVehicleSeriesIfEmpty(opts);
     this._recordCurrentToHistory();
 
     if (!this.cfg.apiKey) {
@@ -361,6 +370,7 @@ export class DatAiController {
       alert('先に「生成したい実車・建物・設備名や特徴」欄に内容を入力してください。');
       return document.getElementById('inp-dat-ai-prompt')?.focus();
     }
+    this._syncVehicleSeriesIfEmpty(opts);
     this._recordCurrentToHistory();
     try {
       await navigator.clipboard.writeText(buildDatAiPrompt(opts));
@@ -374,8 +384,9 @@ export class DatAiController {
     const raw = document.getElementById('inp-dat-ai-manual-json')?.value || '';
     if (!raw.trim()) return alert('JSONテキストを貼り付けてください。');
     try {
-      this._recordCurrentToHistory();
       const opts = this._collectPromptOptions();
+      this._syncVehicleSeriesIfEmpty(opts);
+      this._recordCurrentToHistory();
       const parsed = parseAiDatResponse(raw, this.gen.currentObjType, this.gen.common, this._buildParseOptions(opts));
       this.gen._vehicleCostAutoSync = opts.useDatMakerCost !== false;
       this.gen.applyAiResult(parsed);

@@ -1,0 +1,109 @@
+/* 車両テンプレートモーダル内：鉄道車両形式候補UI用スタイル */
+.vt-series-panel {
+  background: #1c222b;
+  border-color: #3b4d63;
+}
+
+.vt-series-panel legend {
+  color: #9cdcfe;
+}
+
+.vt-series-candidates-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 6px;
+  background: #15191f;
+  border: 1px solid #323c4a;
+  border-radius: 4px;
+}
+
+.vt-series-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 155px;
+  overflow-y: auto;
+}
+
+.vt-series-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  background: #222730;
+  border: 1px solid #353d4a;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vt-series-row.active {
+  background: #233852;
+  border-color: #4c9eff;
+}
+
+.vt-series-row.disabled {
+  opacity: 0.55;
+}
+
+.vt-sr-badge {
+  min-width: 42px;
+  text-align: center;
+  font-weight: bold;
+  color: #8cc4ff;
+  font-size: 10px;
+}
+
+.vt-sr-name {
+  flex: 1.2;
+  min-width: 95px;
+  background: #14161a;
+  border: 1px solid #444;
+  color: #eef;
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.vt-sr-placement {
+  width: 145px;
+  background: #14161a;
+  border: 1px solid #444;
+  color: #ddd;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 10px;
+}
+
+.vt-sr-otrp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: #e5c07b;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vt-sr-tpl {
+  max-width: 120px;
+  font-size: 10px;
+  color: #9eb0c7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vt-series-json-box textarea {
+  width: 100%;
+  min-height: 68px;
+  background: #12151a;
+  border: 1px solid #444;
+  color: #eee;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  padding: 5px;
+  border-radius: 3px;
+}

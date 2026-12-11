@@ -8,6 +8,7 @@ import {
   syncAircraftRampUI,
   isAlphaSupportedTarget
 } from './paint-palette-ui.js';
+import { PaintAiPaletteController } from './paint-ai-palette.js';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -212,6 +213,11 @@ export function bindPaletteControls(editor) {
   bindClick('btn-export-palette', () => exportPaletteToFile(editor));
   bindClick('btn-import-palette', () => importPaletteFromFile(editor));
   bindClick('btn-open-palette-blend', () => editor.dialogs.openPaletteBlendDialog());
+
+  const aiPalCtrl = editor.aiPaletteCtrl || new PaintAiPaletteController(editor);
+  editor.aiPaletteCtrl = aiPalCtrl;
+  bindClick('btn-open-ai-palette', () => aiPalCtrl.openDialog());
+  bindClick('btn-palette-ai-colors', () => aiPalCtrl.openDialog());
 
   const selUnit = document.getElementById('sel-aircraft-ramp-unit');
   if (selUnit) {

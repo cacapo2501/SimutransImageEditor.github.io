@@ -1,0 +1,153 @@
+/* ペイントエディタ用 生成AI採色取得モーダルスタイル */
+#modal-ai-palette {
+  width: 560px;
+  max-width: 94vw;
+  max-height: 90vh;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #22252a;
+  color: #eee;
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+}
+
+#modal-ai-palette::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.ai-pal-container {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+}
+
+.ai-pal-header {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: #2b2f36;
+  border-bottom: 1px solid #3f444e;
+}
+
+.ai-pal-header h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.ai-pal-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-pal-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+
+.ai-pal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ai-pal-field.full {
+  grid-column: 1 / -1;
+}
+
+.ai-pal-field label {
+  font-size: 10px;
+  color: #bbb;
+}
+
+.ai-pal-field input,
+.ai-pal-field select {
+  background: #14161a;
+  border: 1px solid #444;
+  color: #eee;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.ai-pal-json-box textarea {
+  width: 100%;
+  min-height: 64px;
+  background: #12151a;
+  border: 1px solid #444;
+  color: #eee;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  padding: 5px;
+  border-radius: 3px;
+}
+
+.ai-pal-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.ai-pal-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  background: #1a1d23;
+  border: 1px solid #343b46;
+  border-radius: 4px;
+}
+
+.ai-pal-color-inp {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #666;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ai-pal-hex {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  color: #8cc4ff;
+  min-width: 62px;
+}
+
+.ai-pal-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-pal-role {
+  font-size: 11px;
+  font-weight: bold;
+  color: #eee;
+}
+
+.ai-pal-note {
+  font-size: 10px;
+  color: #9eb0c7;
+}
+
+.ai-pal-warn {
+  font-size: 10px;
+  color: #e5c07b;
+  font-weight: normal;
+}
+
+.ai-pal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #2b2f36;
+  border-top: 1px solid #3f444e;
+}

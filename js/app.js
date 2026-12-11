@@ -27,12 +27,11 @@ import { renderPaintModalUI } from './ui-paint-modal.js';
 import { renderSubModalsUI } from './ui-sub-modals.js';
 import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { initMakeobjStatus } from './makeobj-service.js';
-import {
-  resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken
-} from './project-reset.js';
+import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
+import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.14.2';
+export const APP_VERSION = '5.15.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -58,6 +57,7 @@ class AdvancedMultiplyApp {
     this.editableMask = null;
     this.isBaseSpecialColor = null;
     this.currentProjectName = null;
+    this.vehicleSeriesState = createDefaultVehicleSeriesState();
 
     this.maskImage = null;
     this.maskName = 'mask.png';

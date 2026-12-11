@@ -2,18 +2,11 @@
 import { loadImageAsync } from './project-io.js';
 import { renderVehicleTemplateModalUI } from './ui-vehicle-template-modal.js';
 import { getBuiltinVehicleTemplates, describeVehicleTemplate } from './vehicle-template-catalog.js';
-import {
-  analyzeVehicleTemplateLayout,
-  computeConsistOutputMetrics,
-  buildConsistBaseCanvas,
-  suggestConsistBaseName
-} from './vehicle-template-builder.js';
-import {
-  drawTemplateCardThumbnail,
-  renderTemplateLibraryList,
-  renderCustomSlotList,
-  drawConsistPreview
-} from './vehicle-template-view.js';
+import { analyzeVehicleTemplateLayout, computeConsistOutputMetrics, buildConsistBaseCanvas, suggestConsistBaseName } from './vehicle-template-builder.js';
+import { drawTemplateCardThumbnail, renderTemplateLibraryList, renderCustomSlotList, drawConsistPreview } from './vehicle-template-view.js';
+import { VehicleTemplateSeriesManager } from './vehicle-template-series.js';
+import { bindVehicleTemplateModalEvents } from './vehicle-template-events.js';
+import { normalizeVehicleSeriesState, reindexEnabledForms, syncVehicleSeriesName } from './vehicle-series-state.js';
 
 export class VehicleTemplateController {
   constructor(app, pickFilesFn = null) {
@@ -32,13 +25,15 @@ export class VehicleTemplateController {
     this.zoomAutoFit = true;
     this.previewCanvas = null;
     this.customCountSeq = 1;
+    this.seriesMgr = null;
   }
 
   _ensureInitialized() {
     if (this.initialized) return;
     renderVehicleTemplateModalUI();
+    this.seriesMgr = new VehicleTemplateSeriesManager(this);
     this._syncSlotsWithCarCount();
-    this._bindEvents();
+    bindVehicleTemplateModalEvents(this);
     this.initialized = true;
   }
 
@@ -49,6 +44,13 @@ export class VehicleTemplateController {
 
     const btnCur = document.getElementById('btn-vt-add-current');
     if (btnCur) btnCur.disabled = !this.app?.baseImage;
+
+    this.seriesMgr?.syncFromApp();
+    if (this.seriesMgr?.seriesState?.forms?.some(f => f.enabled !== false)) {
+      this.assignMode = 'series';
+      const radio = document.querySelector('input[name="vt-assign-mode"][value="series"]');
+      if (radio) radio.checked = true;
+    }
 
     this.renderLibraryList();
     this.refreshConfigAndPreview();
@@ -108,6 +110,16 @@ export class VehicleTemplateController {
   }
 
   _syncSlotsWithCarCount() {
+    if (this.assignMode === 'series' && this.seriesMgr) {
+      const built = this.seriesMgr.buildSlotsFromForms();
+      this.slots = built;
+      this.carCount = Math.max(1, built.length);
+      if (this.activeSlotIndex >= built.length) {
+        this.activeSlotIndex = Math.max(0, built.length - 1);
+      }
+      return;
+    }
+
     const count = Math.max(1, Math.min(64, parseInt(this.carCount, 10) || 1));
     this.carCount = count;
     const selTpl = this._getSelectedTemplate();
@@ -169,6 +181,8 @@ export class VehicleTemplateController {
       this.sourceRowIndex = Math.max(0, Math.min((tpl.rows || 1) - 1, this.sourceRowIndex));
       if (this.assignMode === 'custom' && this.slots[this.activeSlotIndex]) {
         this.slots[this.activeSlotIndex] = { template: tpl, rowIndex: this.sourceRowIndex };
+      } else if (this.assignMode === 'series' && this.seriesMgr) {
+        this.seriesMgr.assignTemplateToActiveForm(tpl, this.sourceRowIndex);
       }
     }
 
@@ -216,7 +230,9 @@ export class VehicleTemplateController {
 
     const outNameInp = document.getElementById('inp-vt-out-name');
     if (outNameInp && !outNameInp.dataset.userEdited) {
-      outNameInp.value = suggestConsistBaseName(this.slots, layoutMode);
+      outNameInp.value = (this.assignMode === 'series' && this.seriesMgr && this.slots.length > 0)
+        ? this.seriesMgr.suggestBaseFilename(layoutMode)
+        : suggestConsistBaseName(this.slots, layoutMode);
     }
 
     const selTpl = this._getSelectedTemplate();
@@ -227,7 +243,8 @@ export class VehicleTemplateController {
     const outBadge = document.getElementById('lbl-vt-out-size');
     if (outBadge) {
       const modeLabel = layoutMode === 'standard' ? '標準配置' : '圧縮配置';
-      outBadge.textContent = `出力: ${metrics.width}×${metrics.height}px (${this.carCount}両・${modeLabel})`;
+      const countTag = this.assignMode === 'series' ? `${this.slots.length}行・形式候補` : `${this.carCount}両`;
+      outBadge.textContent = `出力: ${metrics.width}×${metrics.height}px (${countTag}・${modeLabel})`;
     }
 
     if (!this.slots.every(s => s.template?.img)) {
@@ -340,11 +357,26 @@ export class VehicleTemplateController {
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
     const openPaint = Boolean(document.getElementById('chk-vt-open-paint')?.checked);
 
+    // 形式入力・候補リストをベース読込リセット後に引き継ぐため退避する
+    const seriesInputName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
+    let nextSeriesState = this.seriesMgr ? normalizeVehicleSeriesState(this.seriesMgr.seriesState) : null;
+    if (nextSeriesState) {
+      if (seriesInputName) nextSeriesState.seriesName = seriesInputName;
+      nextSeriesState.forms = reindexEnabledForms(nextSeriesState.forms);
+    }
+
     this.app.applyBaseImage(out, outName, {
       resetMask: reset,
       resetDat: reset,
-      reason: `車両テンプレート引用 (${this.carCount}両)`
+      reason: `車両テンプレート引用 (${this.slots.length}行)`
     });
+
+    if (nextSeriesState && (nextSeriesState.seriesName || nextSeriesState.forms.length > 0)) {
+      this.app.vehicleSeriesState = nextSeriesState;
+      syncVehicleSeriesName(this.app, nextSeriesState.seriesName, nextSeriesState);
+      this.app.datGenerator?.applyVehicleSeriesContext?.(nextSeriesState);
+    }
+
     this.app.isDirty = true;
     this.app.zoomFit();
     this.app.render();
@@ -353,94 +385,5 @@ export class VehicleTemplateController {
     if (openPaint) {
       this.app.paintEditor.open('base');
     }
-  }
-
-  _bindEvents() {
-    const modal = document.getElementById('modal-vehicle-template');
-    if (!modal || modal.dataset.bound === '1') return;
-    modal.dataset.bound = '1';
-
-    document.getElementById('btn-vt-close').onclick = () => modal.close();
-    document.getElementById('btn-vt-cancel').onclick = () => modal.close();
-    document.getElementById('btn-vt-apply').onclick = () => this.applyToApp();
-
-    document.getElementById('btn-vt-add-file').onclick = async () => {
-      const files = this.pickFilesFn ? await this.pickFilesFn('.png,image/*') : [];
-      if (files && files.length > 0) await this.addLocalFiles(files);
-    };
-    document.getElementById('btn-vt-add-dir').onclick = async () => {
-      const files = await this.app?.storage?.pickLocalDirectory?.();
-      if (files && files.length > 0) await this.addLocalFiles(files);
-    };
-    document.getElementById('btn-vt-add-current').onclick = () => this.addCurrentBaseTemplate();
-
-    ['sel-vt-category', 'sel-vt-length'].forEach(id => {
-      document.getElementById(id)?.addEventListener('change', () => this.renderLibraryList());
-    });
-    document.getElementById('inp-vt-search')?.addEventListener('input', () => this.renderLibraryList());
-
-    const setCarCount = (val) => {
-      const n = Math.max(1, Math.min(64, parseInt(val, 10) || 1));
-      this.carCount = n;
-      const inp = document.getElementById('inp-vt-car-count');
-      if (inp) inp.value = String(n);
-      this.refreshConfigAndPreview();
-    };
-
-    document.getElementById('btn-vt-cars-dec').onclick = () => setCarCount(this.carCount - 1);
-    document.getElementById('btn-vt-cars-inc').onclick = () => setCarCount(this.carCount + 1);
-    document.getElementById('inp-vt-car-count').oninput = (e) => setCarCount(e.target.value);
-    document.querySelectorAll('.btn-vt-preset-cars').forEach(btn => {
-      btn.onclick = () => setCarCount(btn.dataset.cars);
-    });
-
-    document.querySelectorAll('input[name="vt-assign-mode"]').forEach(r => {
-      r.onchange = (e) => { this.assignMode = e.target.value; this.refreshConfigAndPreview(); };
-    });
-
-    document.getElementById('sel-vt-source-row').onchange = (e) => {
-      this.sourceRowIndex = parseInt(e.target.value, 10) || 0;
-      if (this.assignMode === 'custom' && this.slots[this.activeSlotIndex]) {
-        this.slots[this.activeSlotIndex] = { template: this._getSelectedTemplate(), rowIndex: this.sourceRowIndex };
-      }
-      this.refreshConfigAndPreview();
-    };
-
-    const assignRange = (predicate) => {
-      const tpl = this._getSelectedTemplate();
-      if (!tpl) return;
-      this.slots.forEach((_, i) => {
-        if (predicate(i, this.slots.length)) {
-          this.slots[i] = { template: tpl, rowIndex: this.sourceRowIndex };
-        }
-      });
-      this.refreshConfigAndPreview();
-    };
-    document.getElementById('btn-vt-apply-head').onclick = () => assignRange(i => i === 0);
-    document.getElementById('btn-vt-apply-mid').onclick = () => assignRange((i, n) => i > 0 && i < n - 1);
-    document.getElementById('btn-vt-apply-tail').onclick = () => assignRange((i, n) => i === n - 1);
-    document.getElementById('btn-vt-apply-all').onclick = () => assignRange(() => true);
-
-    ['sel-vt-layout', 'sel-vt-sep-color'].forEach(id => {
-      document.getElementById(id)?.addEventListener('change', () => this.refreshConfigAndPreview());
-    });
-    document.getElementById('inp-vt-out-name')?.addEventListener('input', (e) => {
-      e.target.dataset.userEdited = e.target.value.trim() ? '1' : '';
-    });
-
-    document.getElementById('btn-vt-zoom-out').onclick = () => {
-      this.zoomAutoFit = false;
-      this.previewZoom = Math.max(0.5, this.previewZoom / 1.25);
-      this._drawPreview();
-    };
-    document.getElementById('btn-vt-zoom-in').onclick = () => {
-      this.zoomAutoFit = false;
-      this.previewZoom = Math.min(8.0, this.previewZoom * 1.25);
-      this._drawPreview();
-    };
-    document.getElementById('btn-vt-zoom-fit').onclick = () => {
-      this.zoomAutoFit = true;
-      this._drawPreview();
-    };
   }
 }

@@ -80,6 +80,17 @@ export class MakeobjModalController {
         });
       }
     }
+    const vs = this.app?.vehicleSeriesState;
+    if (vs?.forms?.length) {
+      vs.forms.forEach((f) => {
+        const jn = String(f.jaName || f.formName || '').trim();
+        if (!jn || !f.enId) return;
+        const fullId = vs.seriesIdAscii ? `${vs.seriesIdAscii}_${f.enId}` : f.enId;
+        if (!map.has(fullId)) map.set(fullId, jn);
+        if (!map.has(`${fullId}_F`)) map.set(`${fullId}_F`, `${jn} (前向き/先頭)`);
+        if (!map.has(`${fullId}_R`)) map.set(`${fullId}_R`, `${jn} (後向き/後尾)`);
+      });
+    }
     const curTabEl = document.getElementById('txt-mk-jatab');
     if (curTabEl && curTabEl.value.trim()) {
       parseJaTabText(curTabEl.value).forEach((v, k) => {
@@ -148,6 +159,12 @@ export class MakeobjModalController {
     if (selPak && !selPak.dataset.userEdited) {
       const datSelPak = document.getElementById('sel-dat-makeobj-pak')?.value;
       selPak.value = datSelPak || this._guessInitialPakArg();
+    }
+    const inpHint = document.getElementById('inp-mk-ai-hint');
+    const vsName = this.app?.vehicleSeriesState?.seriesName;
+    if (inpHint && vsName && (!inpHint.value.trim() || inpHint.dataset.autoSeriesSynced === '1')) {
+      inpHint.value = vsName;
+      inpHint.dataset.autoSeriesSynced = '1';
     }
 
     this.rebuildJaTabFromDat();
