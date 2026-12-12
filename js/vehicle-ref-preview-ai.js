@@ -3,6 +3,13 @@
  */
 import { extractJsonText, requestDatFromGemini, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
 import { imageElementToDataUrl } from './vehicle-ref-preview-state.js';
+import {
+  buildNonOverlappingWindows,
+  sanitizeWindowsAgainstDoors,
+  renderSideDiagramToDataUrl
+} from './vehicle-ref-diagram-render.js';
+
+export { renderSideDiagramToDataUrl };
 
 /** Wikimedia Commons API (origin=*) で鉄道車両写真を検索し、サムネイル一覧を返す */
 export async function searchTrainPhotosWikimedia(query, limit = 12) {
@@ -22,9 +29,7 @@ export async function searchTrainPhotosWikimedia(query, limit = 12) {
   });
 
   const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`);
-  if (!resp.ok) {
-    throw new Error(`Wikimedia検索に失敗しました (HTTP ${resp.status})`);
-  }
+  if (!resp.ok) throw new Error(`Wikimedia検索に失敗しました (HTTP ${resp.status})`);
   const data = await resp.json();
   const pages = Object.values(data?.query?.pages || {});
   return pages
@@ -60,115 +65,6 @@ export function fetchCorsImageAsDataUrl(url) {
   });
 }
 
-/** 1両分の側面スペックJSONを分かりやすい側面リファレンス画像(DataURL)に描画する */
-export function renderSideDiagramToDataUrl(spec, sideLabel, carLabel) {
-  const W = 680;
-  const H = 176;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d');
-
-  // 背景とヘッダラベル
-  ctx.fillStyle = '#151922';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = sideLabel.includes('海') ? '#1e40af' : '#166534';
-  ctx.fillRect(10, 8, 56, 20);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText(sideLabel, 17, 22);
-
-  ctx.fillStyle = '#d1d5db';
-  ctx.font = '12px sans-serif';
-  const dirText = spec.facing === 'right' ? '← 後位 ｜ 先頭(前) →' : '← 先頭(前) ｜ 後位 →';
-  ctx.fillText(`${carLabel}   ${dirText}`, 74, 22);
-
-  // 車体矩形・屋根
-  const bx = 26;
-  const by = 48;
-  const bw = W - 52;
-  const bh = 88;
-
-  ctx.fillStyle = spec.roofColor || '#7a8088';
-  ctx.fillRect(bx, by - 9, bw, 9);
-
-  // 屋上機器（パンタグラフ・クーラー等）
-  (spec.roofEquip || []).forEach((eq) => {
-    const ex = bx + Math.round((eq.xPct ?? 0.5) * bw);
-    const ew = Math.max(18, Math.round((eq.wPct ?? 0.08) * bw));
-    if (eq.type === 'panto') {
-      ctx.strokeStyle = '#e5e7eb';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(ex - ew * 0.3, by - 9);
-      ctx.lineTo(ex, by - 22);
-      ctx.lineTo(ex + ew * 0.3, by - 9);
-      ctx.moveTo(ex - ew * 0.4, by - 22);
-      ctx.lineTo(ex + ew * 0.4, by - 22);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = eq.color || '#b4bcc6';
-      ctx.fillRect(ex - Math.round(ew / 2), by - 16, ew, 7);
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(ex - Math.round(ew / 2), by - 16, ew, 7);
-    }
-  });
-
-  // 車体ベース塗色
-  ctx.fillStyle = spec.bodyColor || '#c8ced4';
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(bx, by, bw, bh);
-
-  // 帯・塗分けライン
-  (spec.stripes || []).forEach((st) => {
-    const sy = by + Math.round((st.yPct ?? 0.55) * bh);
-    const sh = Math.max(3, Math.round((st.hPct ?? 0.12) * bh));
-    ctx.fillStyle = st.color || '#f15a22';
-    ctx.fillRect(bx, sy, bw, sh);
-  });
-
-  // 窓
-  (spec.windows || []).forEach((win) => {
-    const wx = bx + Math.round((win.xPct ?? 0.1) * bw);
-    const ww = Math.max(10, Math.round((win.wPct ?? 0.06) * bw));
-    const wy = by + Math.round((win.yPct ?? 0.18) * bh);
-    const wh = Math.max(12, Math.round((win.hPct ?? 0.34) * bh));
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(wx, wy, ww, wh);
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(wx, wy, ww, wh);
-  });
-
-  // 扉
-  (spec.doors || []).forEach((door) => {
-    const dx = bx + Math.round((door.xPct ?? 0.2) * bw);
-    const dw = Math.max(16, Math.round((door.wPct ?? 0.055) * bw));
-    ctx.fillStyle = door.color || '#94a3b8';
-    ctx.fillRect(dx, by + 6, dw, bh - 6);
-    ctx.strokeStyle = '#1e293b';
-    ctx.strokeRect(dx, by + 6, dw, bh - 6);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(dx + 3, by + 12, dw - 6, Math.round(bh * 0.35));
-  });
-
-  // 床下・台車目安
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(bx + 20, by + bh, 72, 16);
-  ctx.fillRect(bx + bw - 92, by + bh, 72, 16);
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(bx + 120, by + bh, bw - 240, 12);
-
-  // 特徴注記
-  ctx.fillStyle = '#fde68a';
-  ctx.font = '11px sans-serif';
-  ctx.fillText(String(spec.featuresText || '').slice(0, 72), 14, H - 8);
-  return c.toDataURL('image/png');
-}
-
 /** Gemini API に1両の海側/山側外観差・配置JSONを生成させて参考画像ペアを構築する */
 export async function generateAiSideReferencePair({
   apiKey,
@@ -180,10 +76,11 @@ export async function generateAiSideReferencePair({
 }) {
   const palDesc = (paletteColors || []).map(c => `${c.role || ''}:${c.hex}`).join(', ');
   const prompt = `あなたは日本の鉄道車両設計・外観資料の専門家です。
-次の車両1両について、「海側（進行左／3・4位等）」と「山側（進行右／1・2位等）」の側面レイアウト（帯・窓・扉・パンタ/クーラー・トイレ窓無・行先LED・機器差）を JSON で出力してください。
+次の車両1両について、「海側（左=先頭/前向き）」と「山側（右=先頭/前向き反転）」の側面レイアウトを JSON で出力してください。
+※ 窓(windows)は必ず隣接する扉(doors)の間隙にのみ配置し、扉範囲 [xPct .. xPct+wPct] と重ならないよう列挙してください。全扉・全窓を省略せず配列に入れてください。
 
 【系列名】${seriesName || form?.jaName || '鉄道車両'}
-【対象形式（1両）】${form?.formName || '車両'} (${form?.notes || ''})
+【対象形式（1両）】${form?.formName || '車両'} (役割:${form?.role || ''}, 区分:${form?.headPlacement || ''}, ${form?.notes || ''})
 【塗装情報】${liverySummary || palDesc || '実車仕様に準拠'}
 
 【出力JSONスキーマ（厳守・純粋なJSONのみ）】
@@ -192,21 +89,23 @@ export async function generateAiSideReferencePair({
   "mountainNote": "山側の外観特徴・海側との違い（日本語1文）",
   "sea": {
     "facing": "left",
+    "cabEnd": "front",
     "bodyColor": "#C8CED4",
     "roofColor": "#7B828A",
     "stripes": [{ "yPct": 0.56, "hPct": 0.14, "color": "#F15A22" }],
-    "doors": [{ "xPct": 0.16, "wPct": 0.055, "color": "#B0B8C0" }],
-    "windows": [{ "xPct": 0.24, "wPct": 0.12, "yPct": 0.18, "hPct": 0.34 }],
+    "doors": [{ "xPct": 0.18, "wPct": 0.055, "color": "#B0B8C0" }],
+    "windows": [{ "xPct": 0.25, "wPct": 0.12, "yPct": 0.19, "hPct": 0.34 }],
     "roofEquip": [{ "xPct": 0.5, "wPct": 0.18, "type": "ac" }],
     "featuresText": "海側: 特徴メモ"
   },
   "mountain": {
     "facing": "right",
+    "cabEnd": "front",
     "bodyColor": "#C8CED4",
     "roofColor": "#7B828A",
     "stripes": [{ "yPct": 0.56, "hPct": 0.14, "color": "#F15A22" }],
-    "doors": [{ "xPct": 0.16, "wPct": 0.055, "color": "#B0B8C0" }],
-    "windows": [{ "xPct": 0.24, "wPct": 0.12, "yPct": 0.18, "hPct": 0.34 }],
+    "doors": [{ "xPct": 0.18, "wPct": 0.055, "color": "#B0B8C0" }],
+    "windows": [{ "xPct": 0.25, "wPct": 0.12, "yPct": 0.19, "hPct": 0.34 }],
     "roofEquip": [{ "xPct": 0.5, "wPct": 0.18, "type": "ac" }],
     "featuresText": "山側: 特徴メモ"
   }
@@ -215,56 +114,119 @@ export async function generateAiSideReferencePair({
   const rawText = await requestDatFromGemini({ apiKey, model, prompt });
   const parsed = JSON.parse(extractJsonText(rawText));
   const label = form?.formName || seriesName || '車両';
-  const seaSpec = parsed.sea || {};
-  const mtnSpec = parsed.mountain || seaSpec;
+  const seaSpec = { ...(parsed.sea || {}), facing: 'left' };
+  const mtnSpec = { ...(parsed.mountain || seaSpec), facing: 'right' };
+  seaSpec.windows = sanitizeWindowsAgainstDoors(seaSpec.windows, seaSpec.doors);
+  mtnSpec.windows = sanitizeWindowsAgainstDoors(mtnSpec.windows, mtnSpec.doors);
+
   return {
     seaDataUrl: renderSideDiagramToDataUrl(seaSpec, '🌊 海側', label),
-    mountainDataUrl: renderSideDiagramToDataUrl({ ...mtnSpec, facing: mtnSpec.facing || 'right' }, '⛰️ 山側', label),
+    mountainDataUrl: renderSideDiagramToDataUrl(mtnSpec, '⛰️ 山側', label),
     seaNote: String(parsed.seaNote || seaSpec.featuresText || '').trim(),
     mountainNote: String(parsed.mountainNote || mtnSpec.featuresText || '').trim()
   };
 }
 
-/** 形式候補・パレット情報から既定の1両分 海側/山側 リファレンス画像を生成する */
+/** 形式候補・テンプレート種別・パレット情報から車種ごとの1両分 海側/山側 リファレンス画像を生成する */
 export function buildDefaultSidePairFromForm(seriesState, form, rowIdx = 0) {
   const pals = seriesState?.paletteColors || [];
   const findCol = (re, fb) => pals.find(c => re.test(`${c.role || ''} ${c.note || ''}`))?.hex || fb;
-  const bodyColor = findCol(/地色|車体|ベース|基本|銀|青|白|鋼/, pals[0]?.hex || '#C8CED4');
+  const bodyColor = findCol(/地色|車体|ベース|基本|銀|青|白|鋼|クリーム|朱/, pals[0]?.hex || '#C8CED4');
   const stripeColor = findCol(/帯|ライン|ストライプ|accent/, pals[1]?.hex || '#3B82F6');
   const roofColor = findCol(/屋根|ルーフ/, '#7B828A');
 
-  const doorM = String(form?.templateFile || '').match(/(\d+)door/i);
-  const doorCount = doorM ? Math.max(1, Math.min(5, parseInt(doorM[1], 10))) : (form?.role === 'loco' ? 2 : 3);
-  const doors = Array.from({ length: doorCount }, (_, i) => ({
-    xPct: (i + 0.7) / (doorCount + 0.4),
-    wPct: 0.055,
-    color: '#B0B8C0'
-  }));
-  const windows = Array.from({ length: Math.max(2, doorCount + 1) }, (_, i) => ({
-    xPct: (i + 0.25) / (doorCount + 1.2),
-    wPct: 0.11,
-    yPct: 0.2,
-    hPct: 0.34
-  }));
-  const hasPanto = /パンタ|panto|M車|電動/i.test(`${form?.formName || ''} ${form?.notes || ''}`) || form?.role === 'middle_motor' || form?.role === 'loco';
-  const roofEquip = hasPanto
-    ? [{ xPct: 0.22, wPct: 0.09, type: 'panto' }, { xPct: 0.56, wPct: 0.2, type: 'ac' }]
-    : [{ xPct: 0.5, wPct: 0.22, type: 'ac' }];
+  const tpl = String(form?.templateFile || '').toLowerCase();
+  const textAll = `${seriesState?.seriesName || ''} ${form?.formName || ''} ${form?.jaName || ''} ${form?.notes || ''}`;
+  const isBullet = tpl.includes('bullet') || /新幹線|shinkansen|はやぶさ|のぞみ|こだま|かがやき|こまち|つばさ/i.test(textAll);
+  const isDoubleDeck = tpl.includes('dd') || /2階|ダブルデッカ|サロE|スロ|二階/i.test(textAll);
+  const isLoco = form?.role === 'loco' || tpl.includes('loco');
+  const isExpress = tpl.includes('exp') || tpl.includes('1door') || isBullet ||
+    /特急|急行|express|limited|グリーン|ライナー|あずさ|ひたち|サンダーバード|しらさぎ|踊り子|しなの|485系|183系|185系|189系|251系|255系|E257系|E353系|E657系|681系|683系|381系|383系|キハ183|キハ281|キハ283|キハ261/i.test(textAll);
 
-  const seriesLabel = seriesState?.seriesName || '';
-  const formLabel = form?.formName || `${rowIdx + 1}両目`;
-  const title = `${seriesLabel} ${formLabel}`.trim();
-  const baseSeaNote = form?.seaNote || `${seriesState?.liverySummary || form?.notes || '実車写真のドラッグ/📂/🔍Wikimedia検索で差替可能'}`;
-  const baseMtnNote = form?.mountainNote || `${seriesState?.liverySummary || form?.notes || '山側固有装備(機器箱/窓位置等)を写真やAIで参照'}`;
+  // 運転台位置（先頭/後尾/両運転台/中間車）
+  let cabEnd = 'none';
+  if (isLoco || form?.headPlacement === 'double_cab') cabEnd = 'both';
+  else if (form?.headPlacement === 'rear_only') cabEnd = 'rear';
+  else if (form?.role === 'head' || form?.headPlacement === 'front_only' || form?.headPlacement === 'both') cabEnd = 'front';
 
-  const seaSpec = { facing: 'left', bodyColor, roofColor, stripes: [{ yPct: 0.56, hPct: 0.13, color: stripeColor }], doors, windows, roofEquip, featuresText: `海側: ${baseSeaNote}` };
-  const mtnSpec = { ...seaSpec, facing: 'right', featuresText: `山側: ${baseMtnNote}` };
+  const passStart = (cabEnd === 'front' || cabEnd === 'both') ? 0.105 : 0.02;
+  const passEnd = (cabEnd === 'rear' || cabEnd === 'both') ? 0.895 : 0.98;
+  const doorM = tpl.match(/(\d+)door/i);
+  const doorCount = isLoco ? 2 : (doorM ? Math.max(1, Math.min(4, parseInt(doorM[1], 10))) : (isBullet ? 2 : 3));
+  const doorW = isLoco ? 0.045 : (isBullet || isExpress ? 0.046 : 0.056);
+
+  // 乗客ドアを車体区間内に等間隔・非重畳で配置（特急型は車端部デッキ配置）
+  const doors = [];
+  if (doorCount === 1) {
+    const d1x = (cabEnd === 'front') ? (passEnd - 0.02 - doorW) : (passStart + 0.02);
+    doors.push({ xPct: d1x, wPct: doorW, color: '#A8B2BE' });
+  } else if ((isBullet || isExpress) && doorCount === 2) {
+    doors.push({ xPct: passStart + 0.015, wPct: doorW, color: '#A8B2BE' });
+    doors.push({ xPct: passEnd - 0.015 - doorW, wPct: doorW, color: '#A8B2BE' });
+  } else {
+    const span = passEnd - passStart;
+    for (let i = 0; i < doorCount; i++) {
+      const center = passStart + span * ((i + 0.5) / doorCount);
+      doors.push({ xPct: Math.max(passStart + 0.01, Math.min(passEnd - doorW - 0.01, center - doorW * 0.5)), wPct: doorW, color: '#A8B2BE' });
+    }
+  }
+
+  const style = isLoco ? 'loco' : (isBullet ? 'bullet' : (isExpress ? 'express' : (/curved/i.test(tpl) ? 'commuter' : 'suburban')));
+  const hasToilet = /トイレ|化粧室|WC|1号車|サハ|クハ/i.test(textAll) && (isBullet || isExpress || isDoubleDeck);
+
+  // 屋根上機器：2個パンタ・1個パンタ・パンタ無しを形式と注記で区別
+  const hasTwoPanto = /2基|2パン|ダブルパンタ|Wパンタ|両パン/i.test(textAll) || isLoco;
+  const hasOnePanto = !hasTwoPanto && (/パンタ|panto|クモハ|モハ|電動/i.test(textAll) || form?.role === 'middle_motor');
+  const roofEquip = [];
+  if (hasTwoPanto) {
+    roofEquip.push({ xPct: 0.19, wPct: 0.08, type: 'panto' }, { xPct: 0.50, wPct: 0.20, type: 'ac' }, { xPct: 0.81, wPct: 0.08, type: 'panto' });
+  } else if (hasOnePanto) {
+    roofEquip.push({ xPct: 0.22, wPct: 0.08, type: 'panto' }, { xPct: 0.56, wPct: 0.22, type: 'ac' });
+  } else if (cabEnd === 'front' || cabEnd === 'both') {
+    roofEquip.push({ xPct: 0.14, wPct: 0.02, type: 'antenna' }, { xPct: 0.54, wPct: 0.24, type: 'ac' });
+  } else {
+    roofEquip.push({ xPct: 0.34, wPct: 0.20, type: 'ac' }, { xPct: 0.68, wPct: 0.20, type: 'ac' });
+  }
+
+  // 海側・山側それぞれの窓・床下機器・表記バッジを構築（扉と絶対非重複）
+  const seaWindows = buildNonOverlappingWindows(doors, passStart, passEnd, { style, isDoubleDeck, toiletEnd: 'none' });
+  const mtnWindows = buildNonOverlappingWindows(doors, passStart, passEnd, { style, isDoubleDeck, toiletEnd: hasToilet ? 'rear' : 'none' });
+
+  const isMotor = Boolean(form?.isMotor || hasOnePanto || hasTwoPanto);
+  const seaUnderfloor = isMotor
+    ? [{ xPct: 0.24, wPct: 0.18, hPx: 14, color: '#1e293b' }, { xPct: 0.45, wPct: 0.22, hPx: 15, color: '#0f172a' }, { xPct: 0.70, wPct: 0.08, hPx: 11, color: '#334155' }]
+    : [{ xPct: 0.28, wPct: 0.12, hPx: 10, color: '#334155' }, { xPct: 0.54, wPct: 0.16, hPx: 12, color: '#1e293b' }];
+  const mtnUnderfloor = isMotor
+    ? [{ xPct: 0.23, wPct: 0.14, hPx: 13, color: '#334155' }, { xPct: 0.41, wPct: 0.24, hPx: 15, color: '#1e293b' }, { xPct: 0.68, wPct: 0.10, hPx: 12, color: '#0f172a' }]
+    : [{ xPct: 0.34, wPct: 0.18, hPx: 11, color: '#1e293b' }, { xPct: 0.62, wPct: 0.11, hPx: 10, color: '#334155' }];
+
+  const roleTag = isLoco ? '機関車' : (isDoubleDeck ? '2階建' : (isMotor ? (hasTwoPanto ? 'M車(2パンタ)' : 'M車(1パンタ)') : (cabEnd !== 'none' ? '先頭制御車' : '付随T車')));
+  const defaultSeaNote = form?.seaNote || `${roleTag}・${doorCount}扉 | ${seriesState?.liverySummary || form?.notes || '実車写真の📂読込・🔍Wikimedia検索で差替可'}`;
+  const defaultMtnNote = form?.mountainNote || `${roleTag}・山側表示 | ${hasToilet ? 'トイレ側窓無 ' : ''}${form?.notes || '床下・屋根機器の左右配置差を参照'}`;
+
+  const stripes = isDoubleDeck
+    ? [{ yPct: 0.43, hPct: 0.09, color: stripeColor }, { yPct: 0.86, hPct: 0.09, color: stripeColor }]
+    : [{ yPct: 0.57, hPct: 0.13, color: stripeColor }, ...(isLoco ? [{ yPct: 0.18, hPct: 0.06, color: stripeColor }] : [])];
+
+  const title = `${seriesState?.seriesName || ''} ${form?.formName || `${rowIdx + 1}両目`}`.trim();
+  const seaSpec = {
+    facing: 'left', cabEnd, bodyColor, roofColor, stripes, doors, windows: seaWindows, roofEquip,
+    underfloorBoxes: seaUnderfloor,
+    badges: [{ xPct: 0.47, wPct: 0.055, yPct: 0.07, hPct: 0.06, color: '#090d16' }],
+    featuresText: `海側: ${defaultSeaNote}`
+  };
+  const mtnSpec = {
+    facing: 'right', cabEnd, bodyColor, roofColor, stripes, doors, windows: mtnWindows, roofEquip,
+    underfloorBoxes: mtnUnderfloor,
+    badges: [{ xPct: 0.30, wPct: 0.045, yPct: 0.07, hPct: 0.06, color: '#090d16' }, { xPct: 0.78, wPct: 0.03, yPct: 0.72, hPct: 0.10, color: '#22c55e' }],
+    featuresText: `山側: ${defaultMtnNote}`
+  };
 
   return {
     seaDataUrl: renderSideDiagramToDataUrl(seaSpec, '🌊 海側', title),
     mountainDataUrl: renderSideDiagramToDataUrl(mtnSpec, '⛰️ 山側', title),
-    seaNote: baseSeaNote,
-    mountainNote: baseMtnNote
+    seaNote: defaultSeaNote,
+    mountainNote: defaultMtnNote
   };
 }
 

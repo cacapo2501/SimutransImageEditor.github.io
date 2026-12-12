@@ -81,13 +81,13 @@ export class VehicleRefPreviewManager {
     if (enabledForms.length > 0) {
       this.items = enabledForms.map((f, idx) => {
         const prev = prevByRow.get(idx);
-        const sameForm = prev && (!prev.enId || !f.enId || prev.enId === f.enId || prev.formName === f.formName);
+        const sameForm = prev && (!prev.enId || !f.enId || prev.enId === f.enId) && (!prev.formName || !f.formName || prev.formName === f.formName);
         return normalizeEntry({
           rowIndex: idx,
           formName: f.formName || f.jaName || `${idx + 1}両目`,
           enId: f.enId || '',
-          seaDataUrl: sameForm ? prev.seaDataUrl : (prev?.seaDataUrl || ''),
-          mountainDataUrl: sameForm ? prev.mountainDataUrl : (prev?.mountainDataUrl || ''),
+          seaDataUrl: sameForm ? prev.seaDataUrl : '',
+          mountainDataUrl: sameForm ? prev.mountainDataUrl : '',
           seaNote: (f.seaNote || (sameForm ? prev?.seaNote : '') || f.notes || ''),
           mountainNote: (f.mountainNote || (sameForm ? prev?.mountainNote : '') || f.notes || '')
         }, idx);

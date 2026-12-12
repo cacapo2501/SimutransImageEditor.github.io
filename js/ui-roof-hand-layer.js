@@ -1,6 +1,7 @@
 /**
  * サイドバー「屋根上機器 手書き別レイヤー（1車両分・8方向）」UIおよびイベント結線モジュール
  */
+import { renderRoofPantoTemplateHTML, bindRoofPantoTemplateEvents } from './ui-roof-panto-template.js';
 
 export function renderRoofHandLayerPanelHTML() {
   return `
@@ -41,6 +42,7 @@ export function renderRoofHandLayerPanelHTML() {
       <div class="btn-group mt-05">
         <button type="button" id="btn-roof-hand-save-comb-comp" class="btn-primary" title="結合ベース＋結合マスクで合成した最終画像を別途保存します">💾 結合完成PNG保存</button>
       </div>
+      ${renderRoofPantoTemplateHTML()}
     </fieldset>
   `;
 }
@@ -145,5 +147,6 @@ export function bindRoofHandLayerEvents(app) {
   on('btn-roof-hand-save-comb-mask', () => mgr.exportCombinedMaskPng());
   on('btn-roof-hand-save-comb-comp', () => mgr.exportCombinedCompositePng());
 
+  bindRoofPantoTemplateEvents(app);
   syncUI();
 }
