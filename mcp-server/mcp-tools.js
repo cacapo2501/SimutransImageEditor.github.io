@@ -22,11 +22,14 @@ export const MCP_TOOLS = [
   },
   {
     name: 'get_vehicle_layout_info',
-    description: '現在開いている車両画像の圧縮/標準レイアウト、行数、各方向(S,E,SE,SW,N,W,NW,NE)のピクセル矩形座標を取得します。',
+    description: '現在開いている車両画像の圧縮/標準レイアウト、各方向(S,E,SE,SW,N,W,NW,NE)の座標、およびベース画像の明るさ基準で検出した正面(F)/側面(S)/屋根(R)部位マップと各列底面Yを取得します。',
     inputSchema: {
       type: 'object',
       properties: {
-        overrideLen: { type: 'string', description: '車体長上書き ("auto" または "4"〜"10")' }
+        overrideLen: { type: 'string', description: '車体長上書き ("auto" または "4"〜"10")' },
+        includeRegionMap: { type: 'boolean', description: '明るさ基準の部位マップ・底面Y情報を含めるか（既定: true）' },
+        rowIndex: { type: 'number', description: '取得対象の行番号（省略時は全行）' },
+        includeAsciiMap: { type: 'boolean', description: '各方向のF/S/Rアスキーマップを含めるか（既定: true）' }
       },
       additionalProperties: false
     }
@@ -182,6 +185,99 @@ export const MCP_TOOLS = [
         pakFilename: { type: 'string' },
         datFilename: { type: 'string' },
         downloadInBrowser: { type: 'boolean' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'draw_vehicle_features',
+    description: 'ベース画像の明るさ基準部位(正面/側面/屋根)と側面底面位置を元に、窓(底面から4px・5px目)・扉(底面から1〜5px目)・帯/塗分けを8方向(または指定方向)へ一括描画します。ベース編集時は面向き窓色(#57656F/#4D4D4D)と壁差分陰影を自動適用し、マスク編集時は同色塗分けを行います。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', enum: ['base', 'mask'], description: '描画対象 ("base" または "mask")' },
+        rowIndex: { type: 'number', description: '描画対象の車両行インデックス（0始まり、既定: 0）' },
+        rowIndices: { type: 'array', items: { type: 'number' }, description: '複数行を同時指定する場合の行インデックス配列' },
+        directions: {
+          type: 'array',
+          items: { type: 'string', enum: ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'] },
+          description: '描画対象方向（省略時は全8方向）'
+        },
+        overrideLen: { type: 'string', description: '車体長上書き ("auto" または "4"〜"10")' },
+        sameColor: { type: 'boolean', description: '影変換せず指定色でそのまま塗るか（mask時は既定true）' },
+        shadowMode: { type: 'string', enum: ['wall_diff', 'direct'] },
+        shadowStrengthPct: { type: 'number' },
+        windowMode: { type: 'string', enum: ['region_force', 'swap', 'none'] },
+        referenceDir: { type: 'string', enum: ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'] },
+        windows: {
+          type: 'array',
+          description: '側面窓仕様配列（高さ既定: 底面から4,5px目）',
+          items: {
+            type: 'object',
+            properties: {
+              sideCols: { type: 'array', items: { type: 'number' } },
+              sideRatios: { type: 'array', items: { type: 'number' } },
+              sideColRange: { type: 'array', items: { type: 'number' } },
+              sideRangeRatio: { type: 'array', items: { type: 'number' } },
+              step: { type: 'number' },
+              colSpan: { type: 'number' },
+              allSideCols: { type: 'boolean' },
+              heightsFromBottom: { type: 'array', items: { type: 'number' }, description: '既定: [4, 5]' },
+              color: { type: 'string', description: '窓色 #HEX（既定: #4D4D4D、base時は面別に#57656F/#4D4D4D自動変換）' }
+            }
+          }
+        },
+        doors: {
+          type: 'array',
+          description: '側面扉仕様配列（高さ既定: 底面から1〜5px目）',
+          items: {
+            type: 'object',
+            properties: {
+              sideCols: { type: 'array', items: { type: 'number' } },
+              sideRatios: { type: 'array', items: { type: 'number' } },
+              sideColRange: { type: 'array', items: { type: 'number' } },
+              sideRangeRatio: { type: 'array', items: { type: 'number' } },
+              step: { type: 'number' },
+              colSpan: { type: 'number' },
+              heightsFromBottom: { type: 'array', items: { type: 'number' }, description: '既定: [1, 2, 3, 4, 5]' },
+              color: { type: 'string', description: '扉色 #HEX（既定: #595959）' },
+              topWindowColor: { type: 'string', description: '扉上部に窓を入れる場合の窓色 #HEX（4〜5px目等）' },
+              topWindowHeights: { type: 'array', items: { type: 'number' }, description: '既定: [4, 5]' }
+            }
+          }
+        },
+        frontWindows: {
+          type: 'array',
+          description: '正面窓仕様配列（高さ既定: 底面から4,5px目）',
+          items: {
+            type: 'object',
+            properties: {
+              cols: { type: 'array', items: { type: 'number' } },
+              colRatios: { type: 'array', items: { type: 'number' } },
+              heightsFromBottom: { type: 'array', items: { type: 'number' } },
+              color: { type: 'string' }
+            }
+          }
+        },
+        regionFills: {
+          type: 'array',
+          description: '正面/側面/屋根領域の塗分け・帯描画仕様配列',
+          items: {
+            type: 'object',
+            properties: {
+              region: { type: 'string', enum: ['front', 'side', 'roof'] },
+              color: { type: 'string' },
+              sideCols: { type: 'array', items: { type: 'number' } },
+              sideRatios: { type: 'array', items: { type: 'number' } },
+              sideColRange: { type: 'array', items: { type: 'number' } },
+              sideRangeRatio: { type: 'array', items: { type: 'number' } },
+              step: { type: 'number' },
+              colSpan: { type: 'number' },
+              heightsFromBottom: { type: 'array', items: { type: 'number' } }
+            },
+            required: ['region', 'color']
+          }
+        }
       },
       additionalProperties: false
     }

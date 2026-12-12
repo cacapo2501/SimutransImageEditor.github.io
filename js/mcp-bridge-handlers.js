@@ -18,6 +18,7 @@ import { parseAiDatResponse } from './dat-ai-service.js';
 import { collectJaTabEntries, buildJaTabText, parseDatObjectsSummary, deriveSinglePakFilename } from './ja-tab-helper.js';
 import { runMakeobjCompile } from './makeobj-service.js';
 import { parsePakArgSize } from './dat-icon-generator.js';
+import { getVehicleRegionsForMcp, drawVehicleFeaturesViaMcp } from './mcp-bridge-vehicle-draw.js';
 
 function canvasToBase64Png(canvas) {
   return canvas.toDataURL('image/png').split(',')[1] || '';
@@ -93,6 +94,9 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
 
     case 'get_vehicle_layout_info': {
       if (!app.baseImage) throw new Error('ベース画像が読み込まれていません。');
+      if (params.includeRegionMap !== false) {
+        return getVehicleRegionsForMcp(app, params);
+      }
       const layoutInfo = detectVehicleSheetLayout(
         app.baseW, app.baseH, app.baseName, params.overrideLen || 'auto'
       );
@@ -374,6 +378,9 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
         log: res.log
       };
     }
+
+    case 'draw_vehicle_features':
+      return await drawVehicleFeaturesViaMcp(app, params);
 
     default:
       throw new Error(`未対応のMCPメソッドです: ${method}`);
