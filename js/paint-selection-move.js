@@ -54,9 +54,10 @@ export class PaintSelectionMover {
     const prevData = pCtx.createImageData(w, h);
 
     const baseData = ed.ctx.getImageData(0, 0, w, h);
-    const fillRgb = ed.targetType === 'deftile'
+    const isRoofLayer = ed.targetType === 'roofBase' || ed.targetType === 'roofMask';
+    const fillRgb = isRoofLayer ? [0, 0, 0] : (ed.targetType === 'deftile'
       ? [0, 0, 0]
-      : (ed.targetType === 'aircraftPlan' ? [255, 255, 255] : [231, 255, 255]);
+      : (ed.targetType === 'aircraftPlan' ? [255, 255, 255] : [231, 255, 255]));
 
     for (let i = 0; i < w * h; i++) {
       if (this.origMask[i]) {
@@ -69,10 +70,10 @@ export class PaintSelectionMover {
         baseData.data[idx] = fillRgb[0];
         baseData.data[idx + 1] = fillRgb[1];
         baseData.data[idx + 2] = fillRgb[2];
-        // 32bit編集時（元ピクセルが透明だった場合など）は、ベース画像のアルファがあればそれを維持、なければ255
-        const baseA = (ed.app?.baseHasAlpha && ed.app?.baseAlpha && ed.app.baseAlpha.length === w * h)
-          ? ed.app.baseAlpha[i]
-          : 255;
+        // 屋上別レイヤーは透明クリア、32bit編集時はベース画像のアルファを維持、なければ255
+        const baseA = isRoofLayer
+          ? 0
+          : ((ed.app?.baseHasAlpha && ed.app?.baseAlpha && ed.app.baseAlpha.length === w * h) ? ed.app.baseAlpha[i] : 255);
         baseData.data[idx + 3] = baseA;
       }
     }

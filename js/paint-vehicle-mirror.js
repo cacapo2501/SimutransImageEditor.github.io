@@ -43,7 +43,7 @@ export class PaintVehicleMirrorManager {
   }
 
   _targetKey() {
-    return this.editor.targetType === 'mask' ? 'mask' : 'base';
+    return (this.editor.targetType === 'mask' || this.editor.targetType === 'roofMask') ? 'mask' : 'base';
   }
 
   isSameColorMode() {
@@ -73,7 +73,7 @@ export class PaintVehicleMirrorManager {
 
   getEffectiveShadowMode() {
     // マスク画像(塗分け)編集時は壁色差分ではなく同色コピーを既定にする
-    if (this.editor.targetType === 'mask') return 'direct';
+    if (this._targetKey() === 'mask') return 'direct';
     return this.shadowMode;
   }
 
@@ -103,11 +103,11 @@ export class PaintVehicleMirrorManager {
       return ed.ctx?.getImageData(0, 0, ed.width, ed.height)?.data || null;
     }
     const baseImg = ed.app?.baseImage;
-    if (baseImg && ed.app?.baseW === ed.width && ed.app?.baseH === ed.height) {
+    if (baseImg && ed.app?.baseW === ed.width && ed.app?.baseH >= ed.height) {
       if (this._baseCache.img !== baseImg || this._baseCache.w !== ed.width || this._baseCache.h !== ed.height) {
         const c = document.createElement('canvas');
         c.width = ed.width; c.height = ed.height;
-        c.getContext('2d').drawImage(baseImg, 0, 0);
+        c.getContext('2d').drawImage(baseImg, 0, 0, ed.width, ed.height, 0, 0, ed.width, ed.height);
         this._baseCache = { img: baseImg, w: ed.width, h: ed.height, data: c.getContext('2d').getImageData(0, 0, ed.width, ed.height).data };
       }
       return this._baseCache.data;
@@ -154,18 +154,19 @@ export class PaintVehicleMirrorManager {
       return true;
     }
 
+    const baseline = this.strokeBaseline || ed.ctx.getImageData(0, 0, ed.width, ed.height).data;
+    const rowMaps = this._getRowMaps(layout, this._getBaseRgbaData(baseline));
     const mapped = computeMirrorTargets(layout, x, y, this.mode, {
       width: ed.width,
       height: ed.height,
-      seNwFlip: this.seNwFlip
+      seNwFlip: this.seNwFlip,
+      rowMaps
     });
     if (!mapped) {
       writePixelToCtx(ed.ctx, x, y, rgba);
       return true;
     }
 
-    const baseline = this.strokeBaseline || ed.ctx.getImageData(0, 0, ed.width, ed.height).data;
-    const rowMaps = this._getRowMaps(layout, this._getBaseRgbaData(baseline));
     const rowIdx = Math.min(layout.rows - 1, Math.floor(y / layout.rowStep));
     const sameColor = this.isSameColorMode();
     const srcRegion = this._resolveRegion(rowMaps, layout, mapped.srcDir, rowIdx, mapped.lx, mapped.ly, mapped.srcSlot);
@@ -191,7 +192,7 @@ export class PaintVehicleMirrorManager {
         windowMode: this.windowMode,
         shadowMode: effShadow,
         shadowStrengthPct: this.shadowStrengthPct,
-        avoidSpecial: ed.targetType === 'base',
+        avoidSpecial: this._targetKey() === 'base',
         specialColors: ed.app?.specialColors,
         sameColor
       });
@@ -240,7 +241,8 @@ export class PaintVehicleMirrorManager {
       const mapped = computeMirrorTargets(layout, cp.x, cp.y, this.mode, {
         width: w,
         height: h,
-        seNwFlip: this.seNwFlip
+        seNwFlip: this.seNwFlip,
+        rowMaps
       });
       if (!mapped) continue;
 
@@ -272,7 +274,7 @@ export class PaintVehicleMirrorManager {
           windowMode: this.windowMode,
           shadowMode: effShadow,
           shadowStrengthPct: this.shadowStrengthPct,
-          avoidSpecial: ed.targetType === 'base',
+          avoidSpecial: this._targetKey() === 'base',
           specialColors: ed.app?.specialColors,
           sameColor
         });

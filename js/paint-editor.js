@@ -23,7 +23,7 @@ const SELECT_TOOLS = new Set(['rectSelect', 'polySelect', 'wand', 'colorSelect']
 export class PaintEditor {
   constructor(app) {
     this.app = app;
-    this.targetType = 'base'; // 'base' | 'mask' | 'deftile' | 'aircraftPlan'
+    this.targetType = 'base'; // 'base' | 'mask' | 'deftile' | 'aircraftPlan' | 'roofBase' | 'roofMask'
     this.width = 0;
     this.height = 0;
     this.initialized = false;
@@ -188,11 +188,12 @@ export class PaintEditor {
     if (!this._ensureInitialized()) return;
     this.targetType = targetType;
 
-    let srcImg = null;
-    if (targetType === 'base') srcImg = this.app.baseImage;
-    else if (targetType === 'mask') srcImg = this.app.maskImage;
-    else if (targetType === 'deftile') srcImg = this.app.deftileBuilder?.deftileCanvas;
-    else if (targetType === 'aircraftPlan') srcImg = this.app.aircraftCtrl?.planCanvas;
+    const srcMap = {
+      base: this.app.baseImage, mask: this.app.maskImage,
+      deftile: this.app.deftileBuilder?.deftileCanvas, aircraftPlan: this.app.aircraftCtrl?.planCanvas,
+      roofBase: this.app.roofHandLayer?.baseCanvas, roofMask: this.app.roofHandLayer?.maskCanvas
+    };
+    const srcImg = srcMap[targetType] || null;
 
     if (!srcImg) {
       alert('編集対象の画像が読み込まれていません。');
@@ -217,9 +218,9 @@ export class PaintEditor {
 
     // 32bit画像の場合は含まれる透明・半透明アルファ色を自動的にパレットへ追加
     let autoAlphaInfo = null;
-    if (targetType === 'base' || targetType === 'mask') {
-      const px = this.ctx.getImageData(0, 0, this.width, this.height).data;
-      autoAlphaInfo = this.app.paletteManager.autoRegisterAlphaColors(targetType, px);
+    if (targetType === 'base' || targetType === 'mask' || targetType === 'roofBase' || targetType === 'roofMask') {
+      const palKind = (targetType === 'roofMask' || targetType === 'mask') ? 'mask' : 'base';
+      autoAlphaInfo = this.app.paletteManager.autoRegisterAlphaColors(palKind, this.ctx.getImageData(0, 0, this.width, this.height).data);
     }
 
     this.selectionMask = null;
@@ -279,18 +280,11 @@ export class PaintEditor {
     outCanvas.height = this.height;
     outCanvas.getContext('2d').drawImage(this.canvas, 0, 0);
 
-    if (this.targetType === 'deftile') {
-      this.app.deftileBuilder.setDeftileCanvas(outCanvas);
-      this.modal.close();
-      return;
-    }
-    if (this.targetType === 'aircraftPlan') {
-      this.app.aircraftCtrl.setPlanCanvas(outCanvas);
-      this.modal.close();
-      return;
-    }
-
-    if (this.targetType === 'base') {
+    if (this.targetType === 'deftile') { this.app.deftileBuilder.setDeftileCanvas(outCanvas); this.modal.close(); return; }
+    if (this.targetType === 'aircraftPlan') { this.app.aircraftCtrl.setPlanCanvas(outCanvas); this.modal.close(); return; }
+    if (this.targetType === 'roofBase' || this.targetType === 'roofMask') {
+      this.app.roofHandLayer?.setCanvas(this.targetType === 'roofMask' ? 'mask' : 'base', outCanvas);
+    } else if (this.targetType === 'base') {
       this.app.applyBaseImage(outCanvas, this.app.baseName, { resetMask: false, resetDat: false, isTransform: true });
     } else {
       this.app.applyMaskImage(outCanvas, this.app.maskName);

@@ -98,6 +98,7 @@ export class ProjectIO {
       tile_cutter: app.tileCutter ? app.tileCutter.exportProjectState() : null,
       dat_generator: app.datGenerator ? app.datGenerator.exportProjectState() : null,
       vehicle_series: app.vehicleSeriesState || null,
+      roof_hand_layer: app.roofHandLayer ? app.roofHandLayer.toProjectDict() : null,
       layers: app.layers.map(l => ({
         name: l.name,
         layer_type: l.layerType,
@@ -224,6 +225,9 @@ export class ProjectIO {
     if (data.vehicle_series) {
       app.vehicleSeriesState = normalizeVehicleSeriesState(data.vehicle_series);
       syncVehicleSeriesName(app, app.vehicleSeriesState.seriesName, app.vehicleSeriesState);
+    }
+    if (app.roofHandLayer) {
+      await app.roofHandLayer.fromProjectDict(data.roof_hand_layer || null);
     }
     syncProjectEffectInputsFromApp(app);
     app.currentProjectName = file.name || null;

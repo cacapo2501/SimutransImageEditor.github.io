@@ -318,14 +318,14 @@ export function analyzeAllRegionsForRow(data, width, height, layoutInfo, rowInde
 }
 
 /**
- * 解析済みスロット内で前面側（赤側）から見た側面列インデックス一覧を返す
- * S/N/SWは左→右が正面→後位、E/W/NEは右→左が正面→後位
+ * 解析済みスロット内で前面側（車両先頭方向基準）から見た側面列インデックス一覧を返す
+ * S/W/SWは左→右、E/N/NEは右→左が前後基準（4方向時のN/W側面前後反転に対応）
  */
 export function getOrderedSideColsFromFront(slotAnalysis) {
   const cols = slotAnalysis?.sideCols || [];
   if (!cols.length) return [];
   const d = slotAnalysis.dir;
-  if (d === 'E' || d === 'W' || d === 'NE') return [...cols].reverse();
+  if (d === 'E' || d === 'N' || d === 'NE') return [...cols].reverse();
   return [...cols];
 }
 

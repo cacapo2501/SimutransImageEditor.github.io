@@ -31,10 +31,10 @@ export class PaintToolHandler {
       : rgbaToHex(p[0], p[1], p[2], allowAlpha ? p[3] : 255);
     ed.currentColor = hex;
     ed._updateCurrentColorUI();
-    if (ed.targetType === 'mask') {
+    if (ed.targetType === 'mask' || ed.targetType === 'roofMask') {
       ed.app.paletteManager.addColorToMaskPalette(hex);
       ed._renderPaletteUI();
-    } else if (ed.targetType === 'base' && p[3] < 255) {
+    } else if ((ed.targetType === 'base' || ed.targetType === 'roofBase') && p[3] < 255) {
       ed.app.paletteManager.addColorToBasePalette(hex);
       ed._renderPaletteUI();
     }

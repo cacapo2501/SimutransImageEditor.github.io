@@ -1,4 +1,5 @@
 import { renderSidebarToolAccordions } from './ui-sidebar-tools.js';
+import { renderRoofHandLayerPanelHTML } from './ui-roof-hand-layer.js';
 
 export function renderSidebarUI() {
   const sidebar = document.getElementById('sidebar');
@@ -80,6 +81,8 @@ export function renderSidebarUI() {
             </div>
             <div class="info-text" id="lbl-mask-info">マスク: 未読込 (0件)</div>
           </fieldset>
+
+          ${renderRoofHandLayerPanelHTML()}
 
           <div class="btn-group mt-05">
             <button id="btn-load-folder">📁 ローカルフォルダ</button>

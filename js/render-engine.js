@@ -3,11 +3,20 @@ import { applyProtectedBlur } from './transform.js';
 import { applyRandomWindowDarken } from './window-darken.js';
 
 export class RenderEngine {
-  static compute(app) {
+  static compute(app, { forceIncludeRoof = false } = {}) {
     if (!app.baseRgb) return null;
     const total = app.baseW * app.baseH;
     const activeMaskId = app.maskMgr?.getActive()?.id ?? null;
-    const maskRgb = (app.maskRgb && app.maskRgb.length >= total * 3) ? app.maskRgb : null;
+    const roofOv = (app.roofHandLayer && (forceIncludeRoof ? app.roofHandLayer.hasDrawnPixels('any') : app.roofHandLayer.isActive()))
+      ? app.roofHandLayer.buildRenderInputOverride({ forceIncludeRoof })
+      : null;
+    const baseRgb = roofOv ? roofOv.baseRgb : app.baseRgb;
+    const baseAlpha = roofOv ? roofOv.baseAlpha : app.baseAlpha;
+    const isBgMask = roofOv ? roofOv.isBgMask : app.isBgMask;
+    const editableMask = roofOv ? roofOv.editableMask : app.editableMask;
+    const isBaseSpecialColor = roofOv ? roofOv.isBaseSpecialColor : app.isBaseSpecialColor;
+    const rawMaskRgb = roofOv ? roofOv.maskRgb : app.maskRgb;
+    const maskRgb = (rawMaskRgb && rawMaskRgb.length >= total * 3) ? rawMaskRgb : null;
     let multAccum = new Float32Array(total).fill(1.0);
 
     // 1. 乗算テクスチャ積算（現在のマスク画像で有効なレイヤーのみ）
@@ -59,17 +68,17 @@ export class RenderEngine {
 
     // 2. ベース画像合成
     for (let i = 0; i < total; i++) {
-      outAlpha[i] = app.baseAlpha[i] / 255.0;
+      outAlpha[i] = baseAlpha[i] / 255.0;
 
-      if ((app.isBaseSpecialColor && app.isBaseSpecialColor[i]) || (app.isBgMask && app.isBgMask[i])) {
-        outRgb[i * 3] = app.baseRgb[i * 3] / 255.0;
-        outRgb[i * 3 + 1] = app.baseRgb[i * 3 + 1] / 255.0;
-        outRgb[i * 3 + 2] = app.baseRgb[i * 3 + 2] / 255.0;
+      if ((isBaseSpecialColor && isBaseSpecialColor[i]) || (isBgMask && isBgMask[i])) {
+        outRgb[i * 3] = baseRgb[i * 3] / 255.0;
+        outRgb[i * 3 + 1] = baseRgb[i * 3 + 1] / 255.0;
+        outRgb[i * 3 + 2] = baseRgb[i * 3 + 2] / 255.0;
         continue;
       }
 
-      if (app.editableMask[i]) {
-        const bg = app.baseRgb[i * 3] / 255.0;
+      if (editableMask[i]) {
+        const bg = baseRgb[i * 3] / 255.0;
         const mVal = multAccum[i];
         let cfg = globalCfg;
         let mInt = -1;
@@ -102,18 +111,18 @@ export class RenderEngine {
         outRgb[i * 3 + 1] = tg;
         outRgb[i * 3 + 2] = tb;
       } else {
-        outRgb[i * 3] = app.baseRgb[i * 3] / 255.0;
-        outRgb[i * 3 + 1] = app.baseRgb[i * 3 + 1] / 255.0;
-        outRgb[i * 3 + 2] = app.baseRgb[i * 3 + 2] / 255.0;
+        outRgb[i * 3] = baseRgb[i * 3] / 255.0;
+        outRgb[i * 3 + 1] = baseRgb[i * 3 + 1] / 255.0;
+        outRgb[i * 3 + 2] = baseRgb[i * 3 + 2] / 255.0;
       }
     }
 
     // 3. ハイライトブレンド
     for (let i = 0; i < total; i++) {
-      if (!app.editableMask[i]) continue;
-      if ((app.isBaseSpecialColor && app.isBaseSpecialColor[i]) || (app.isBgMask && app.isBgMask[i])) continue;
+      if (!editableMask[i]) continue;
+      if ((isBaseSpecialColor && isBaseSpecialColor[i]) || (isBgMask && isBgMask[i])) continue;
 
-      const bg = app.baseRgb[i * 3] / 255.0;
+      const bg = baseRgb[i * 3] / 255.0;
       let cfg = globalCfg;
       if (maskRgb) {
         const mInt = (maskRgb[i * 3] << 16) | (maskRgb[i * 3 + 1] << 8) | maskRgb[i * 3 + 2];
@@ -140,11 +149,11 @@ export class RenderEngine {
         const sData = layer.getWarpedStructure(app.baseW, app.baseH, maskRgb);
         if (!sData) return;
         for (let i = 0; i < total; i++) {
-          if (app.isBaseSpecialColor && app.isBaseSpecialColor[i]) continue;
+          if (isBaseSpecialColor && isBaseSpecialColor[i]) continue;
 
           const sa = sData[i * 4 + 3];
           if (sa > 0.001) {
-            if (app.isBgMask[i] && structureAppliedMask[i] === 0) {
+            if (isBgMask[i] && structureAppliedMask[i] === 0) {
               outRgb[i * 3] = sData[i * 4];
               outRgb[i * 3 + 1] = sData[i * 4 + 1];
               outRgb[i * 3 + 2] = sData[i * 4 + 2];
@@ -169,9 +178,9 @@ export class RenderEngine {
       if (app.specialColors) app.specialColors.forEach(hex => specialInts.add(hexToInt(hex)));
 
       for (let i = 0; i < total; i++) {
-        if (app.isBaseSpecialColor && app.isBaseSpecialColor[i]) {
+        if (isBaseSpecialColor && isBaseSpecialColor[i]) {
           invalid[i] = 1;
-        } else if (app.isBgMask[i] && structureAppliedMask[i] === 0) {
+        } else if (isBgMask[i] && structureAppliedMask[i] === 0) {
           invalid[i] = 1;
         } else if (specialInts.size > 0) {
           const r = Math.round(outRgb[i * 3] * 255);
@@ -186,8 +195,8 @@ export class RenderEngine {
 
     // 6. ピクセルアルファ設定
     for (let i = 0; i < total; i++) {
-      if (app.isBaseSpecialColor && app.isBaseSpecialColor[i]) continue;
-      if (app.isBgMask && app.isBgMask[i] && structureAppliedMask[i] === 0) continue;
+      if (isBaseSpecialColor && isBaseSpecialColor[i]) continue;
+      if (isBgMask && isBgMask[i] && structureAppliedMask[i] === 0) continue;
 
       let cfg = globalCfg;
       if (maskRgb) {
@@ -211,7 +220,7 @@ export class RenderEngine {
       if (hasAlpha) {
         res[i * 4 + 3] = structureAppliedMask[i]
           ? Math.round(outAlpha[i] * 255)
-          : (allAlphaFull ? app.baseAlpha[i] : Math.round(outAlpha[i] * 255));
+          : (allAlphaFull ? baseAlpha[i] : Math.round(outAlpha[i] * 255));
       } else {
         res[i * 4 + 3] = allAlphaFull ? 255 : Math.round(outAlpha[i] * 255);
       }

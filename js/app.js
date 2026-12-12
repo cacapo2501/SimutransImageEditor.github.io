@@ -16,6 +16,8 @@ import { BaseMergeController } from './base-merge.js';
 import { VehicleLayoutController } from './vehicle-layout.js';
 import { VehicleTemplateController } from './vehicle-template-controller.js';
 import { RoofEquipmentController } from './roof-equipment-controller.js';
+import { RoofHandLayerManager } from './roof-hand-layer.js';
+import { bindRoofHandLayerEvents } from './ui-roof-hand-layer.js';
 import { AircraftMapperController } from './aircraft-mapper.js';
 import { GradientGeneratorController } from './gradient-generator.js';
 import { CityCarLayoutController } from './citycar-layout.js';
@@ -32,7 +34,7 @@ import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.18.0';
+export const APP_VERSION = '5.19.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -105,6 +107,7 @@ class AdvancedMultiplyApp {
     this.vehicleCtrl = new VehicleLayoutController(this);
     this.vehicleTemplateCtrl = new VehicleTemplateController(this, safePickFiles);
     this.roofEquipCtrl = new RoofEquipmentController(this, safePickFile);
+    this.roofHandLayer = new RoofHandLayerManager(this, safePickFile);
     this.aircraftCtrl = new AircraftMapperController(this, safePickFile);
     this.gradientCtrl = new GradientGeneratorController(this);
     this.citycarCtrl = new CityCarLayoutController(this);
@@ -114,16 +117,12 @@ class AdvancedMultiplyApp {
 
     this._bindBaseNameEvents(); this._bindZoomAndGuideEvents();
     this.maskMgr.bindEvents(); this.batchExporter.bindEvents();
-    this.imageIOCtrl.bindAll();
-    this.baseMergeCtrl.bindEvents();
-    this.layerManager.bindEvents();
-    this.toneTintCtrl.bindEvents();
-    this.vehicleCtrl.bindEvents();
-    this.aircraftCtrl.bindEvents();
-    this.gradientCtrl.bindEvents();
-    this.citycarCtrl.bindEvents();
-    this.tileCutter.bindEvents();
-    this.datGenerator.bindEvents();
+    this.imageIOCtrl.bindAll(); this.baseMergeCtrl.bindEvents();
+    this.layerManager.bindEvents(); this.toneTintCtrl.bindEvents();
+    this.vehicleCtrl.bindEvents(); this.aircraftCtrl.bindEvents();
+    this.gradientCtrl.bindEvents(); this.citycarCtrl.bindEvents();
+    this.tileCutter.bindEvents(); this.datGenerator.bindEvents();
+    bindRoofHandLayerEvents(this);
     this.imageIOCtrl.loadDefaultSpecialColors();
     document.getElementById('app-version')?.replaceChildren(document.createTextNode(`v${APP_VERSION}`));
     initMakeobjStatus();
@@ -202,6 +201,7 @@ class AdvancedMultiplyApp {
     if (this.vehicleCtrl) this.vehicleCtrl.syncLengthFromFilename(name);
     MaskGenerator.analyzeBaseImage(this, img, name);
     this.setBaseName(name, { updateInput: true });
+    this.roofHandLayer?.ensureInitialized({ resizeToBase: true }); this.roofHandLayer?.onChanged?.();
 
     if (!this.maskImage && !skipAutoMask) {
       const autoName = (name || 'base.png').replace(/\.png$/i, '_paint.png');

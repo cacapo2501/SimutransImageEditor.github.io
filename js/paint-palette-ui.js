@@ -1,7 +1,13 @@
 import { rgbToHsv, normalizeColorHex, parseHexColor, colorHexToCss } from './color-utils.js';
 
 export function isAlphaSupportedTarget(targetType) {
-  return targetType === 'base' || targetType === 'mask';
+  return targetType === 'base' || targetType === 'mask' || targetType === 'roofBase' || targetType === 'roofMask';
+}
+
+function normalizePaletteTarget(targetType) {
+  if (targetType === 'roofBase') return 'base';
+  if (targetType === 'roofMask') return 'mask';
+  return targetType;
 }
 
 export function getAircraftTotalHeightMeters() {
@@ -43,7 +49,8 @@ const DEFAULT_AIRCRAFT_PALETTE = [
 
 export function getCurrentPaletteColors(editor) {
   const pm = editor.app.paletteManager;
-  if (editor.targetType === 'aircraftPlan') {
+  const kind = normalizePaletteTarget(editor.targetType);
+  if (kind === 'aircraftPlan') {
     const ac = editor.app.aircraftCtrl;
     if (ac) {
       if (!ac.planPalette || ac.planPalette.length === 0) {
@@ -53,7 +60,7 @@ export function getCurrentPaletteColors(editor) {
     }
     return [...DEFAULT_AIRCRAFT_PALETTE];
   }
-  if (editor.targetType === 'deftile') {
+  if (kind === 'deftile') {
     if (editor.customDeftilePalette && editor.customDeftilePalette.length > 0) {
       return [...editor.customDeftilePalette];
     }
@@ -66,7 +73,7 @@ export function getCurrentPaletteColors(editor) {
     }
     return cols.reverse();
   }
-  if (editor.targetType === 'base') {
+  if (kind === 'base') {
     if (pm.basePalette.length === 0) pm.generateBasePalette();
     const cols = [...pm.basePalette];
     if (editor.app.specialColors && editor.app.specialColors.size > 0) {
@@ -82,9 +89,10 @@ export function addColorToCurrentPalette(editor, hex) {
   const up = normalizeColorHex(hex);
   if (!up) return false;
   const pm = editor.app.paletteManager;
+  const kind = normalizePaletteTarget(editor.targetType);
   let added = false;
 
-  if (editor.targetType === 'aircraftPlan') {
+  if (kind === 'aircraftPlan') {
     const ac = editor.app.aircraftCtrl;
     const rgb6 = up.slice(0, 7);
     if (ac) {
@@ -95,7 +103,7 @@ export function addColorToCurrentPalette(editor, hex) {
       }
     }
     editor.currentColor = rgb6;
-  } else if (editor.targetType === 'deftile') {
+  } else if (kind === 'deftile') {
     const rgb6 = up.slice(0, 7);
     if (!editor.customDeftilePalette || editor.customDeftilePalette.length === 0) {
       editor.customDeftilePalette = getCurrentPaletteColors(editor);
@@ -105,7 +113,7 @@ export function addColorToCurrentPalette(editor, hex) {
       added = true;
     }
     editor.currentColor = rgb6;
-  } else if (editor.targetType === 'mask') {
+  } else if (kind === 'mask') {
     added = pm.addColorToMaskPalette(up);
     editor.currentColor = up;
   } else {
@@ -121,16 +129,17 @@ export function addColorToCurrentPalette(editor, hex) {
 export function removeColorFromCurrentPalette(editor, hex) {
   const up = normalizeColorHex(hex) || String(hex || '').trim().toUpperCase();
   const pm = editor.app.paletteManager;
-  if (editor.targetType === 'mask') {
+  const kind = normalizePaletteTarget(editor.targetType);
+  if (kind === 'mask') {
     pm.removeColorFromMaskPalette(up);
-  } else if (editor.targetType === 'base') {
+  } else if (kind === 'base') {
     pm.removeColorFromBasePalette(up);
-  } else if (editor.targetType === 'deftile') {
+  } else if (kind === 'deftile') {
     if (!editor.customDeftilePalette || editor.customDeftilePalette.length === 0) {
       editor.customDeftilePalette = getCurrentPaletteColors(editor);
     }
     editor.customDeftilePalette = editor.customDeftilePalette.filter(c => c !== up);
-  } else if (editor.targetType === 'aircraftPlan' && editor.app.aircraftCtrl) {
+  } else if (kind === 'aircraftPlan' && editor.app.aircraftCtrl) {
     editor.app.aircraftCtrl.planPalette = (editor.app.aircraftCtrl.planPalette || []).filter(c => c !== up);
   }
   renderEditorPaletteUI(editor);
@@ -143,15 +152,16 @@ export function renderEditorPaletteUI(editor) {
   container.innerHTML = '';
 
   const pm = editor.app.paletteManager;
+  const kind = normalizePaletteTarget(editor.targetType);
   const baseTools = document.getElementById('base-palette-tools');
   const maskTools = document.getElementById('mask-palette-tools');
   const aircraftTools = document.getElementById('aircraft-palette-tools');
 
-  if (baseTools) baseTools.style.display = editor.targetType === 'base' ? 'block' : 'none';
-  if (maskTools) maskTools.style.display = editor.targetType === 'mask' ? 'block' : 'none';
+  if (baseTools) baseTools.style.display = kind === 'base' ? 'block' : 'none';
+  if (maskTools) maskTools.style.display = kind === 'mask' ? 'block' : 'none';
   if (aircraftTools) {
-    aircraftTools.style.display = editor.targetType === 'aircraftPlan' ? 'block' : 'none';
-    if (editor.targetType === 'aircraftPlan') syncAircraftRampUI();
+    aircraftTools.style.display = kind === 'aircraftPlan' ? 'block' : 'none';
+    if (kind === 'aircraftPlan') syncAircraftRampUI();
   }
 
   const colors = getCurrentPaletteColors(editor);
@@ -159,7 +169,7 @@ export function renderEditorPaletteUI(editor) {
 
   const maxFloors = editor.app.deftileBuilder?.getOptions().maxFloors || 4;
   const totalHeightM = parseFloat(document.getElementById('inp-aircraft-height')?.value) || 12.5;
-  const editableLimit = editor.targetType === 'base' ? pm.basePalette.length : colors.length;
+  const editableLimit = kind === 'base' ? pm.basePalette.length : colors.length;
 
   colors.forEach((hex, idx) => {
     const [r, g, b, a] = parseHexColor(hex);
@@ -199,15 +209,15 @@ export function renderEditorPaletteUI(editor) {
       const picked = await editor.app.colorPicker.open(hex, { enableAlpha: allowAlpha });
       if (!picked) return;
       const up = normalizeColorHex(picked) || picked.toUpperCase();
-      if (editor.targetType === 'aircraftPlan') {
+      if (kind === 'aircraftPlan') {
         const ac = editor.app.aircraftCtrl;
         if (ac && ac.planPalette) ac.planPalette[idx] = up;
-      } else if (editor.targetType === 'deftile') {
+      } else if (kind === 'deftile') {
         const list = getCurrentPaletteColors(editor);
         list[idx] = up;
         editor.customDeftilePalette = list;
       } else {
-        pm.updatePaletteColorAt(editor.targetType, idx, up);
+        pm.updatePaletteColorAt(kind, idx, up);
       }
       editor.currentColor = up;
       renderEditorPaletteUI(editor);

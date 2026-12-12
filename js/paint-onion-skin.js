@@ -211,6 +211,20 @@ export class PaintOnionSkinManager {
     this.selectedId = id;
   }
 
+  // プログラム生成のキャンバス（屋上ベース下絵等）をオニオンスキンとして追加する
+  addSkinFromCanvas(canvas, name, { opacity = 0.45, transE7ffff = true } = {}) {
+    if (!canvas) return null;
+    this._addSkinFromImage(canvas, name);
+    const added = this.skins[this.skins.length - 1];
+    if (added) {
+      added.opacity = opacity;
+      added.transE7ffff = Boolean(transE7ffff);
+    }
+    this.renderUI();
+    this.editor?._drawOverlay?.();
+    return added;
+  }
+
   removeSkin(id) {
     this.skins = this.skins.filter(s => s.id !== id);
     if (this.selectedId === id) {

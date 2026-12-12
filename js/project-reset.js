@@ -104,6 +104,7 @@ export function resetFullProjectState(app, {
   // 2. レイヤーをすべて消去
   app.layers = [];
   app.activeIdx = -1;
+  app.roofHandLayer?.reset?.();
 
   // 3. マスク画像・マスク乗算色・個別トーン設定を消去
   if (app.maskMgr) {

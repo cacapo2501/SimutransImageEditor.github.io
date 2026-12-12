@@ -109,8 +109,40 @@ function isHorizontalMirrorPair(dirA, dirB) {
   return false;
 }
 
+// 斜め面(S/E/N/W)の側面X範囲と列別底面Yを取得（明るさマップ優先＋幾何フォールバック）
+function getDiagSideSpanAndBottom(dir, slot, rowMap) {
+  const a = rowMap?.get(dir);
+  const frontW = Math.max(2, Math.round(slot.w * 0.28));
+  const fallbackMin = (dir === 'S' || dir === 'N') ? frontW : 0;
+  const fallbackMax = (dir === 'S' || dir === 'N') ? (slot.w - 1) : Math.max(0, slot.w - 1 - frontW);
+  const hasReal = a && Array.isArray(a.sideCols) && a.sideCols.length >= 2;
+  const minX = hasReal ? a.sideCols[0] : fallbackMin;
+  const maxX = hasReal ? a.sideCols[a.sideCols.length - 1] : fallbackMax;
+  const baseBot = (slot.bodyH || slot.h) - 2;
+
+  const getBot = (col) => {
+    if (a?.bottomYByCol && a.bottomYByCol[col] >= 0) return a.bottomYByCol[col];
+    const distFromFront = (dir === 'S' || dir === 'N') ? Math.max(0, col - minX) : Math.max(0, maxX - col);
+    return baseBot - Math.floor(distFromFront / 2);
+  };
+  return { minX, maxX, span: Math.max(1, maxX - minX + 1), getBot };
+}
+
+// 4方向同時編集・側面編集時の前後反転(S/EとN/Wで前後対向)座標を算出する
+function computeFourWaySideReversedCoord(srcDir, dstDir, lx, ly, srcSlot, dstSlot, rowMap) {
+  const srcSpan = getDiagSideSpanAndBottom(srcDir, srcSlot, rowMap);
+  const dstSpan = getDiagSideSpanAndBottom(dstDir, dstSlot, rowMap);
+  // S/W は左→右が正面基準、E/N は右→左が正面基準（4方向時は N, W が前後反転）
+  const u = (srcDir === 'S' || srcDir === 'W') ? (lx - srcSpan.minX) : (srcSpan.maxX - lx);
+  const uRatio = srcSpan.span > 1 ? Math.max(0, Math.min(1, u / (srcSpan.span - 1))) : 0;
+  const dstOff = dstSpan.span > 1 ? Math.round(uRatio * (dstSpan.span - 1)) : 0;
+  const txLx = (dstDir === 'S' || dstDir === 'W') ? (dstSpan.minX + dstOff) : (dstSpan.maxX - dstOff);
+  const deltaY = dstSpan.getBot(txLx) - srcSpan.getBot(lx);
+  return { txLx, targetLy: ly + deltaY };
+}
+
 // 座標 (px, py) がどの方向スロット・行に属するか特定し、同時編集先ピクセル一覧を返す
-export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, seNwFlip = false } = {}) {
+export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, seNwFlip = false, rowMaps = null } = {}) {
   if (!layoutInfo || !mode || mode === 'off') return null;
   const group = VEHICLE_MIRROR_GROUPS[mode];
   if (!group || group.length < 2) return null;
@@ -149,21 +181,41 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
   }
   if (!srcSlot) return null;
 
+  const rowMap = rowMaps?.get(row) || null;
+  const gridReg = rowMap?.get(srcSlot.dir)?.regionGrid?.[ly]?.[lx];
+  const effSrcRegion = (gridReg && gridReg !== 'none')
+    ? gridReg
+    : classifyVehicleRegion(srcSlot.dir, lx, ly, srcSlot, layoutInfo.len);
+  const useSideReverse = mode === 'S-E-N-W' && effSrcRegion === 'side';
+
   const targets = [];
   for (const dstDir of group) {
     if (dstDir === srcSlot.dir) continue;
     const dstSlot = layoutInfo.rects.find(r => r.dir === dstDir);
     if (!dstSlot) continue;
 
+    let txLx;
+    let targetLy;
     const flipH = (dstDir === 'SE' || dstDir === 'NW')
       ? Boolean(seNwFlip)
       : isHorizontalMirrorPair(srcSlot.dir, dstDir);
-    const tx = dstSlot.x + (flipH ? (dstSlot.w - 1 - lx) : lx);
+
+    if (useSideReverse) {
+      ({ txLx, targetLy } = computeFourWaySideReversedCoord(
+        srcSlot.dir, dstDir, lx, ly, srcSlot, dstSlot, rowMap
+      ));
+    } else {
+      txLx = flipH ? (dstSlot.w - 1 - lx) : lx;
+      targetLy = ly;
+    }
+
+    const tx = dstSlot.x + txLx;
     const ty = layoutInfo.layout === 'compressed'
-      ? (rowTop + ly)
-      : (rowTop + dstSlot.y + ly);
+      ? (rowTop + targetLy)
+      : (rowTop + dstSlot.y + targetLy);
 
     if (tx < 0 || tx >= width || ty < 0 || ty >= height) continue;
+    if (layoutInfo.layout === 'compressed' && (targetLy < 0 || targetLy >= dstSlot.h)) continue;
     if (layoutInfo.layout === 'standard') {
       const dstLocalY = ty - rowTop;
       if (dstLocalY < 0 || dstLocalY >= 64) continue;
@@ -174,8 +226,8 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
       dir: dstDir,
       x: tx,
       y: ty,
-      lx: flipH ? (dstSlot.w - 1 - lx) : lx,
-      ly,
+      lx: txLx,
+      ly: targetLy,
       flipH,
       swapWindowColors,
       srcSlot,
