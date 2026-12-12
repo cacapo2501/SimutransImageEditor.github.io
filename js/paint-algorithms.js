@@ -225,57 +225,11 @@ export function renderTextPixels(width, height, text, fontSize, x, y, drawPixelF
   }
 }
 
-// 高視認性の選択範囲ハッチ・境界スタイルを返す（背景が#E7FFFFや黒でも判別可能）
-export function getSelectionOverlayStyle(x, y, isEdge) {
-  if (isEdge) {
-    return ((x + y) & 1) === 0 ? 'rgba(0, 0, 0, 0.92)' : 'rgba(255, 235, 0, 0.95)';
-  }
-  const mod = (x + y) & 3;
-  if (mod === 0) return 'rgba(0, 0, 0, 0.36)';
-  if (mod === 2) return 'rgba(255, 235, 0, 0.34)';
-  return 'rgba(255, 0, 140, 0.16)';
-}
-
-// 矩形範囲の選択プレビューを高視認性ハッチで描画
-export function drawRectSelectionOverlay(oCtx, x0, y0, x1, y1) {
-  let lastStyle = '';
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const isEdge = x === x0 || x === x1 || y === y0 || y === y1;
-      const style = getSelectionOverlayStyle(x, y, isEdge);
-      if (style !== lastStyle) {
-        oCtx.fillStyle = style;
-        lastStyle = style;
-      }
-      oCtx.fillRect(x, y, 1, 1);
-    }
-  }
-}
-
-// 選択範囲ハイライトと境界エッジ描画
-export function drawSelectionOverlay(oCtx, width, height, selectionMask) {
-  if (!selectionMask) return;
-  let lastStyle = '';
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = y * width + x;
-      if (!selectionMask[idx]) continue;
-
-      const isEdge =
-        x === 0 || !selectionMask[idx - 1] ||
-        x === width - 1 || !selectionMask[idx + 1] ||
-        y === 0 || !selectionMask[idx - width] ||
-        y === height - 1 || !selectionMask[idx + width];
-
-      const style = getSelectionOverlayStyle(x, y, isEdge);
-      if (style !== lastStyle) {
-        oCtx.fillStyle = style;
-        lastStyle = style;
-      }
-      oCtx.fillRect(x, y, 1, 1);
-    }
-  }
-}
+export {
+  getSelectionOverlayStyle,
+  drawRectSelectionOverlay,
+  drawSelectionOverlay
+} from './paint-selection-overlay.js';
 
 // Simutrans標準アイソメトリックタイル (Tw x Th, 実効高 = Th - 1, 上下端1行=4px) の境界座標キャッシュ
 let cachedIsoKey = '';

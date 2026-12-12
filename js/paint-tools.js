@@ -263,8 +263,8 @@ export class PaintToolHandler {
     }
 
     if (ed.polyPoints.length > 0) {
-      oCtx.lineWidth = 1 / Math.max(1, ed.zoomLevel * 0.5);
-      oCtx.strokeStyle = '#00FF66';
+      oCtx.lineWidth = 1.6 / Math.max(1, ed.zoomLevel * 0.5);
+      oCtx.strokeStyle = '#FF22AA';
       oCtx.beginPath();
       oCtx.moveTo(ed.polyPoints[0][0] + 0.5, ed.polyPoints[0][1] + 0.5);
       for (let i = 1; i < ed.polyPoints.length; i++) {
@@ -275,7 +275,7 @@ export class PaintToolHandler {
 
       if (curPos && ed.polyPoints.length >= 2) {
         oCtx.setLineDash([1, 1]);
-        oCtx.strokeStyle = 'rgba(0, 255, 102, 0.55)';
+        oCtx.strokeStyle = 'rgba(255, 240, 0, 0.88)';
         oCtx.beginPath();
         oCtx.moveTo(curPos[0] + 0.5, curPos[1] + 0.5);
         oCtx.lineTo(ed.polyPoints[0][0] + 0.5, ed.polyPoints[0][1] + 0.5);
@@ -284,7 +284,7 @@ export class PaintToolHandler {
       }
 
       ed.polyPoints.forEach(([vx, vy], idx) => {
-        oCtx.fillStyle = idx === 0 ? '#00FF66' : '#FFFF00';
+        oCtx.fillStyle = idx === 0 ? '#00FF88' : '#FFE600';
         oCtx.fillRect(vx, vy, 1, 1);
       });
     }
