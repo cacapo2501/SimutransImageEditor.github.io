@@ -2,12 +2,33 @@ import { hexToInt, hexToRgb } from './color-utils.js';
 import { applyProtectedBlur } from './transform.js';
 import { applyRandomWindowDarken } from './window-darken.js';
 
+function compositeOverlayBuffer(outRgb, outAlpha, structureAppliedMask, sData, total, isBgMask, isBaseSpecialColor) {
+  if (!sData) return;
+  for (let i = 0; i < total; i++) {
+    if (isBaseSpecialColor && isBaseSpecialColor[i]) continue;
+    const sa = sData[i * 4 + 3];
+    if (sa <= 0.001) continue;
+    if (isBgMask[i] && structureAppliedMask[i] === 0) {
+      outRgb[i * 3] = sData[i * 4];
+      outRgb[i * 3 + 1] = sData[i * 4 + 1];
+      outRgb[i * 3 + 2] = sData[i * 4 + 2];
+      outAlpha[i] = sa;
+    } else {
+      outRgb[i * 3] = outRgb[i * 3] * (1.0 - sa) + sData[i * 4] * sa;
+      outRgb[i * 3 + 1] = outRgb[i * 3 + 1] * (1.0 - sa) + sData[i * 4 + 1] * sa;
+      outRgb[i * 3 + 2] = outRgb[i * 3 + 2] * (1.0 - sa) + sData[i * 4 + 2] * sa;
+      outAlpha[i] = Math.min(1.0, outAlpha[i] + sa * (1.0 - outAlpha[i]));
+    }
+    structureAppliedMask[i] = 1;
+  }
+}
+
 export class RenderEngine {
-  static compute(app, { forceIncludeRoof = false } = {}) {
+  static compute(app, { forceIncludeRoof = false, skipBlur = false, skipRoofLayers = false } = {}) {
     if (!app.baseRgb) return null;
     const total = app.baseW * app.baseH;
     const activeMaskId = app.maskMgr?.getActive()?.id ?? null;
-    const roofOv = (app.roofHandLayer && (forceIncludeRoof ? app.roofHandLayer.hasDrawnPixels('any') : app.roofHandLayer.isActive()))
+    const roofOv = (!skipRoofLayers && app.roofHandLayer && (forceIncludeRoof ? app.roofHandLayer.hasDrawnPixels('any') : app.roofHandLayer.isActive()))
       ? app.roofHandLayer.buildRenderInputOverride({ forceIncludeRoof })
       : null;
     const baseRgb = roofOv ? roofOv.baseRgb : app.baseRgb;
@@ -142,37 +163,21 @@ export class RenderEngine {
       }
     }
 
-    // 4. ストラクチャー上乗せ（現在のマスク画像で有効なレイヤーのみ）
+    // 4. ストラクチャー上乗せ・3D屋上機器合成（ベース＋マスク後に合成し、ぼかしの前段に配置）
     const structureAppliedMask = new Uint8Array(total);
     app.layers.forEach(layer => {
+      if (skipRoofLayers && String(layer.name || '').startsWith('roof_equip_')) return;
       if (layer.visible && layer.layerType === 'structure' && layer.isActiveForMask(activeMaskId)) {
         const sData = layer.getWarpedStructure(app.baseW, app.baseH, maskRgb);
-        if (!sData) return;
-        for (let i = 0; i < total; i++) {
-          if (isBaseSpecialColor && isBaseSpecialColor[i]) continue;
-
-          const sa = sData[i * 4 + 3];
-          if (sa > 0.001) {
-            if (isBgMask[i] && structureAppliedMask[i] === 0) {
-              outRgb[i * 3] = sData[i * 4];
-              outRgb[i * 3 + 1] = sData[i * 4 + 1];
-              outRgb[i * 3 + 2] = sData[i * 4 + 2];
-              outAlpha[i] = sa;
-              structureAppliedMask[i] = 1;
-            } else {
-              outRgb[i * 3] = outRgb[i * 3] * (1.0 - sa) + sData[i * 4] * sa;
-              outRgb[i * 3 + 1] = outRgb[i * 3 + 1] * (1.0 - sa) + sData[i * 4 + 1] * sa;
-              outRgb[i * 3 + 2] = outRgb[i * 3 + 2] * (1.0 - sa) + sData[i * 4 + 2] * sa;
-              outAlpha[i] = Math.min(1.0, outAlpha[i] + sa * (1.0 - outAlpha[i]));
-              structureAppliedMask[i] = 1;
-            }
-          }
-        }
+        compositeOverlayBuffer(outRgb, outAlpha, structureAppliedMask, sData, total, isBgMask, isBaseSpecialColor);
       }
     });
+    if (roofOv?.postMaskOverlayRgba) {
+      compositeOverlayBuffer(outRgb, outAlpha, structureAppliedMask, roofOv.postMaskOverlayRgba, total, isBgMask, isBaseSpecialColor);
+    }
 
     // 5. SpecialColor保護ぼかし
-    if (app.enableBlur && app.blurRadius > 0.001) {
+    if (!skipBlur && app.enableBlur && app.blurRadius > 0.001) {
       const invalid = new Uint8Array(total);
       const specialInts = new Set();
       if (app.specialColors) app.specialColors.forEach(hex => specialInts.add(hexToInt(hex)));

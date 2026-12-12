@@ -3,6 +3,10 @@ import { loadImageAsync } from './project-io.js';
 import { Layer } from './layer.js';
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
 import {
+  buildBaseMaskUnderlayCanvas,
+  applyProtectedBlurToCanvas
+} from './roof-equipment-preview.js';
+import {
   renderRoofEquipment8Dirs,
   renderMultiRowRoofEquipment8Dirs,
   compositeRoofOnBaseCanvas
@@ -230,7 +234,13 @@ export function drawRoofPreviewCanvas({
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, outW, outH);
 
-  const srcUnderlay = baseImg || underlayImg;
+  let srcUnderlay = baseImg || underlayImg;
+  const app = state?.app;
+  if (showUnderlay && baseImg && app?.baseRgb) {
+    // 順序1: ベース画像＋マスク画像（ぼかし前・既存屋上レイヤー除外）を先に合成
+    srcUnderlay = buildBaseMaskUnderlayCanvas(app) || srcUnderlay;
+  }
+
   if (showUnderlay && srcUnderlay) {
     drawUnderlayForPreview(ctx, srcUnderlay, {
       length,
@@ -242,12 +252,18 @@ export function drawRoofPreviewCanvas({
       previewAllRows: isMulti,
       rowCount: rows.length
     });
+    // 順序2: 屋上機器の合成
     const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, {
       targetRow: isMulti ? -1 : 0,
       length,
       layoutMode: renderOpts.layoutMode
     });
     if (merged) ctx.drawImage(merged, 0, 0);
+
+    // 順序3: SpecialColor・背景色を保護したぼかしを最後に適用
+    if (baseImg && app?.enableBlur && app.blurRadius > 0.001) {
+      applyProtectedBlurToCanvas(prevCanvas, app.blurRadius, app.specialColors);
+    }
   } else {
     if (renderOpts.bgMode === 'transparent') {
       // 透過アルファ出力時は #BBBBBB をプレビュー基準背景色として敷いて視認性を確保する

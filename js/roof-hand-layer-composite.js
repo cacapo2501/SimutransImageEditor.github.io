@@ -140,6 +140,7 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
   const maskRgb = app.maskRgb && app.maskRgb.length >= total * 3
     ? new Uint8ClampedArray(app.maskRgb)
     : (rm ? new Uint8ClampedArray(total * 3) : null);
+  let postMaskOverlayRgba = null;
 
   const specialInts = new Set();
   app.specialColors?.forEach(hex => {
@@ -155,8 +156,11 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
       for (let rx = 0; rx < Math.min(mgr.width, w); rx++) {
         const si = (ry * mgr.width + rx) * 4;
         const pIdx = ty * w + rx;
+        const hasRoofBase = Boolean(rb && !isRoofTransparentOrKey(rb[si], rb[si + 1], rb[si + 2], rb[si + 3]));
+        const hasRoofMask = Boolean(rm && !isRoofTransparentOrKey(rm[si], rm[si + 1], rm[si + 2], rm[si + 3]));
 
-        if (rb && !isRoofTransparentOrKey(rb[si], rb[si + 1], rb[si + 2], rb[si + 3])) {
+        if (hasRoofBase && hasRoofMask) {
+          // 屋上マスクも描かれている場合は、ベース＋マスク色適用として事前合成
           const sa = rb[si + 3] / 255.0;
           let nr, ng, nb, na;
           if (sa >= 0.999 || isBgMask[pIdx]) {
@@ -172,9 +176,16 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
           isBgMask[pIdx] = 0;
           isBaseSpecialColor[pIdx] = specialInts.has((nr << 16) | (ng << 8) | nb) ? 1 : 0;
           editableMask[pIdx] = (nr === ng && ng === nb && !isBaseSpecialColor[pIdx]) ? 1 : 0;
+        } else if (hasRoofBase) {
+          // 3D結果取込など屋上マスク無しの屋上機器は「ベース＋マスク画像」の後に合成し、その後にぼかしを通す
+          if (!postMaskOverlayRgba) postMaskOverlayRgba = new Float32Array(total * 4);
+          postMaskOverlayRgba[pIdx * 4] = rb[si] / 255.0;
+          postMaskOverlayRgba[pIdx * 4 + 1] = rb[si + 1] / 255.0;
+          postMaskOverlayRgba[pIdx * 4 + 2] = rb[si + 2] / 255.0;
+          postMaskOverlayRgba[pIdx * 4 + 3] = rb[si + 3] / 255.0;
         }
 
-        if (maskRgb && rm && !isRoofTransparentOrKey(rm[si], rm[si + 1], rm[si + 2], rm[si + 3])) {
+        if (maskRgb && hasRoofMask) {
           maskRgb[pIdx * 3] = rm[si];
           maskRgb[pIdx * 3 + 1] = rm[si + 1];
           maskRgb[pIdx * 3 + 2] = rm[si + 2];
@@ -182,7 +193,7 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
       }
     }
   }
-  return { baseRgb, baseAlpha, maskRgb, isBgMask, editableMask, isBaseSpecialColor };
+  return { baseRgb, baseAlpha, maskRgb, isBgMask, editableMask, isBaseSpecialColor, postMaskOverlayRgba };
 }
 
 export function exportCombinedCompositeHelper(mgr) {
