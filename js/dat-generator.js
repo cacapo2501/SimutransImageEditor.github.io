@@ -16,6 +16,7 @@ import { renderDatAuxPanels } from './dat-factory-fields.js';
 import { buildCompositeImagePrefix } from './composite-naming.js';
 import { MakeobjDatBridge } from './makeobj-dat-bridge.js';
 import { MakeobjModalController } from './makeobj-modal-controller.js';
+import { runAutoExpandForDat } from './dat-auto-expand.js';
 
 export class DatGeneratorController {
   constructor(app, pickFileFn) {
@@ -139,6 +140,7 @@ export class DatGeneratorController {
     if (initialObjType && DAT_OBJECT_TEMPLATES[initialObjType]) {
       this.currentObjType = initialObjType;
     }
+    runAutoExpandForDat(this, this.currentObjType); // 車両・CityCarの圧縮配置を標準配置へ自動変換
 
     this.syncImagePrefixWithApp();
     const defaultObjName = DAT_OBJECT_TEMPLATES[this.currentObjType]?.defaults?.name;

@@ -7,6 +7,7 @@ import {
 } from './ui-dat-ai.js';
 import { ProjectIO } from './project-io.js';
 import { bindPatternFileButtons } from './dat-image-pattern-io.js';
+import { runAutoExpandForDat } from './dat-auto-expand.js';
 
 function buildImageFormatOptions() {
   return IMAGE_FORMAT_OPTIONS.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
@@ -236,6 +237,11 @@ export function bindDatModalEvents(gen, { DAT_OBJECT_TEMPLATES, BUILDING_PRESETS
   document.getElementById('sel-dat-obj-type').onchange = (e) => {
     const prevDefault = DAT_OBJECT_TEMPLATES[gen.currentObjType]?.defaults?.name;
     gen.currentObjType = e.target.value;
+    // 種別を車両またはCityCarへ切り替えた際も圧縮配置であれば標準配置へ自動変換する
+    const expandRes = runAutoExpandForDat(gen, gen.currentObjType);
+    if (expandRes.converted && expandRes.objType === 'vehicle' && expandRes.len) {
+      gen._getObjState('vehicle').length = String(expandRes.len);
+    }
     if (!gen.common.name || gen.common.name === prevDefault) {
       gen.common.name = gen._deriveAddonNameFromApp(gen.currentObjType);
     }
