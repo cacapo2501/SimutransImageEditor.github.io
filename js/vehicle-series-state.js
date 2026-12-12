@@ -79,21 +79,26 @@ export function normalizeCandidateForm(f, idx = 0) {
   const role = ['head', 'middle_motor', 'middle_trailer', 'loco', 'special'].includes(f?.role)
     ? f.role
     : 'middle_trailer';
+  const isCabRole = role === 'head' || role === 'loco';
   const defaultPlacement = (role === 'head') ? 'front_only' : (role === 'loco' ? 'double_cab' : 'none');
-  const headPlacement = ['none', 'front_only', 'rear_only', 'both', 'double_cab'].includes(f?.headPlacement)
+  const rawPlacement = ['none', 'front_only', 'rear_only', 'both', 'double_cab'].includes(f?.headPlacement)
     ? f.headPlacement
     : defaultPlacement;
-  const isCab = headPlacement !== 'none' || role === 'head' || role === 'loco';
+  // 先頭車(head)・機関車(loco)のみ運転台配置・OTRP反転を許可し、中間車への誤チェックを防止
+  const headPlacement = isCabRole ? (rawPlacement === 'none' ? defaultPlacement : rawPlacement) : 'none';
+  const otrpReverse = isCabRole ? (f?.otrpReverse !== undefined ? Boolean(f.otrpReverse) : true) : false;
 
+  const rowIndex = Number.isFinite(Number(f?.rowIndex)) ? Math.max(0, parseInt(f.rowIndex, 10)) : idx;
   return {
-    rowIndex: Number.isFinite(Number(f?.rowIndex)) ? Math.max(0, parseInt(f.rowIndex, 10)) : idx,
+    rowIndex,
+    reverseRowIndex: otrpReverse ? (rowIndex + 1) : rowIndex,
     enabled: f?.enabled !== undefined ? Boolean(f.enabled) : true,
     formName: String(f?.formName || f?.name || `形式${idx + 1}`).trim(),
     enId: sanitizeAsciiId(f?.enId || '') || `Car_${idx + 1}`,
     jaName: String(f?.jaName || f?.formName || `車両${idx + 1}`).trim(),
     role,
     headPlacement,
-    otrpReverse: f?.otrpReverse !== undefined ? Boolean(f.otrpReverse) : isCab,
+    otrpReverse,
     length: Math.max(1, Math.min(32, parseInt(f?.length, 10) || 8)),
     templateFile: String(f?.templateFile || '').trim(),
     templateId: String(f?.templateId || '').trim(),
@@ -112,30 +117,47 @@ export function normalizeCandidateForm(f, idx = 0) {
   };
 }
 
-// 有効な形式候補の rowIndex を 0..N-1 で再採番する
+// 有効な形式候補の rowIndex / reverseRowIndex を順方向・逆方向(2行)を考慮して再採番する
 export function reindexEnabledForms(forms) {
   let row = 0;
   return (forms || []).map((f) => {
     const next = { ...f };
     if (next.enabled !== false) {
-      next.rowIndex = row++;
+      next.rowIndex = row;
+      next.reverseRowIndex = next.otrpReverse ? (row + 1) : row;
+      row += next.otrpReverse ? 2 : 1;
     }
     return next;
   });
 }
 
+// OTRP反転有効な1形式を「順方向＋逆方向」の2行スロットへ展開して返す
+export function getExpandedRowEntries(forms) {
+  const out = [];
+  let row = 0;
+  for (const f of (forms || [])) {
+    if (f?.enabled === false) continue;
+    out.push({ rowIndex: row, form: f, isReverseRow: false, labelSuffix: f.otrpReverse ? '(順方向)' : '' });
+    row++;
+    if (f.otrpReverse) {
+      out.push({ rowIndex: row, form: f, isReverseRow: true, labelSuffix: '(逆方向/OTRP)' });
+      row++;
+    }
+  }
+  return out;
+}
+
 // ペイント・プレビュー上の Y 座標に対応する形式名ラベルを解決する
 export function resolveRowFormLabelAtY(state, py, totalHeight = 0) {
-  const forms = (state?.forms || []).filter(f => f.enabled !== false);
-  if (forms.length === 0 || py < 0 || (totalHeight > 0 && py >= totalHeight)) return '';
+  const expanded = getExpandedRowEntries(state?.forms || []);
+  if (expanded.length === 0 || py < 0 || (totalHeight > 0 && py >= totalHeight)) return '';
   if (totalHeight <= 0) return '';
 
-  // 標準配置 (64px単位) か圧縮配置かを幅・高さから推定して行インデックスを算出
-  const unitApprox = totalHeight / forms.length;
+  const unitApprox = totalHeight / expanded.length;
   if (unitApprox <= 1) return '';
-  const rowIdx = Math.min(forms.length - 1, Math.max(0, Math.floor(py / unitApprox)));
-  const f = forms[rowIdx];
-  return f ? `${rowIdx}行目: ${f.formName}` : '';
+  const rowIdx = Math.min(expanded.length - 1, Math.max(0, Math.floor(py / unitApprox)));
+  const e = expanded[rowIdx];
+  return e ? `${rowIdx}行目: ${e.form.formName}${e.labelSuffix}` : '';
 }
 
 // 形式名が入力・更新された際に各モジュールへ安全に引き継ぐ
@@ -176,7 +198,7 @@ export function syncVehicleSeriesName(app, seriesName, extra = {}) {
 
 // 形式候補リストから dat 生成器用の車両エントリ配列と連結 constraint を構築する
 export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined', copyright = '' } = {}) {
-  const enabledForms = (state?.forms || []).filter(f => f.enabled !== false);
+  const enabledForms = reindexEnabledForms(state?.forms || []).filter(f => f.enabled !== false);
   if (enabledForms.length === 0) return [];
 
   const prefixId = sanitizeAsciiId(state.seriesIdAscii || '');
@@ -190,39 +212,56 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
   // 先に各形式から生成されるオブジェクトの役割と名前を確定する
   const specs = [];
   enabledForms.forEach((form, idx) => {
-    const rowStr = String(Number.isFinite(form.rowIndex) ? form.rowIndex : idx);
+    const fwdRow = Number.isFinite(form.rowIndex) ? form.rowIndex : idx;
+    const revRow = form.otrpReverse ? (fwdRow + 1) : fwdRow;
+    const rowStr = String(fwdRow);
+    const revRowStr = String(revRow);
     const fullId = makeFullId(form.enId);
     const baseJa = form.jaName || (state.seriesName ? `${state.seriesName} ${form.formName}` : form.formName);
 
     if (form.headPlacement === 'both') {
-      // 1形式が前後両方に付く場合は、同一テンプレート行を参照する前向き(_F)と後向き(_R)を両方生成
+      // OTRP反転時は2行（順=fwdRow / 逆=revRow）を使用し、_Fと_Rで順逆をクロス参照する
       specs.push({
-        form, rowStr, fullId: `${fullId}_F`, jaName: `${baseJa} (前向き/先頭)`,
-        flipDirections: false, canBeFront: true, canBeRear: false
+        form, rowStr, revRowStr, fullId: `${fullId}_F`, jaName: `${baseJa} (前向き/先頭)`,
+        flipDirections: false, reverseFlipDir: !form.otrpReverse,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: true, canBeRear: false
       });
       specs.push({
-        form, rowStr, fullId: `${fullId}_R`, jaName: `${baseJa} (後向き/後尾)`,
-        flipDirections: true, canBeFront: false, canBeRear: true
+        form,
+        rowStr: form.otrpReverse ? revRowStr : rowStr,
+        revRowStr: form.otrpReverse ? rowStr : rowStr,
+        fullId: `${fullId}_R`, jaName: `${baseJa} (後向き/後尾)`,
+        flipDirections: !form.otrpReverse, reverseFlipDir: false,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: false, canBeRear: true
       });
     } else if (form.headPlacement === 'double_cab' || form.role === 'loco') {
       specs.push({
-        form, rowStr, fullId, jaName: baseJa,
-        flipDirections: false, canBeFront: true, canBeRear: true
+        form, rowStr, revRowStr, fullId, jaName: baseJa,
+        flipDirections: false, reverseFlipDir: !form.otrpReverse,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: true, canBeRear: true
       });
     } else if (form.headPlacement === 'front_only') {
       specs.push({
-        form, rowStr, fullId, jaName: baseJa,
-        flipDirections: false, canBeFront: true, canBeRear: false
+        form, rowStr, revRowStr, fullId, jaName: baseJa,
+        flipDirections: false, reverseFlipDir: !form.otrpReverse,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: true, canBeRear: false
       });
     } else if (form.headPlacement === 'rear_only') {
       specs.push({
-        form, rowStr, fullId, jaName: baseJa,
-        flipDirections: false, canBeFront: false, canBeRear: true
+        form, rowStr, revRowStr, fullId, jaName: baseJa,
+        flipDirections: false, reverseFlipDir: !form.otrpReverse,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: false, canBeRear: true
       });
     } else {
       specs.push({
-        form, rowStr, fullId, jaName: baseJa,
-        flipDirections: false, canBeFront: false, canBeRear: false
+        form, rowStr, revRowStr: rowStr, fullId, jaName: baseJa,
+        flipDirections: false, reverseFlipDir: false, reverseRowMode: 'same_row',
+        canBeFront: false, canBeRear: false
       });
     }
   });
@@ -303,9 +342,9 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
         constraintsPrev: dedup(prevList),
         constraintsNext: dedup(nextList),
         hasFreightImage: false,
-        reverseRowMode: 'same_row',
-        reverseRow: sp.rowStr,
-        reverseFlipDir: true
+        reverseRowMode: sp.reverseRowMode || 'same_row',
+        reverseRow: sp.revRowStr ?? sp.rowStr,
+        reverseFlipDir: Boolean(sp.reverseFlipDir)
       }
     };
   });

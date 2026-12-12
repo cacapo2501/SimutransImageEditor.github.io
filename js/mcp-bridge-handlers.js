@@ -10,6 +10,7 @@ import {
 import {
   normalizeVehicleSeriesState,
   reindexEnabledForms,
+  getExpandedRowEntries,
   syncVehicleSeriesName
 } from './vehicle-series-state.js';
 import { matchTemplateForCandidate } from './vehicle-series-ai.js';
@@ -136,17 +137,19 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
         return f;
       }));
 
-      const enabled = seriesState.forms.filter(f => f.enabled !== false);
-      if (enabled.length === 0) throw new Error('有効な形式候補が0件です。');
+      const expanded = getExpandedRowEntries(seriesState.forms);
+      if (expanded.length === 0) throw new Error('有効な形式候補が0件です。');
 
       const slots = [];
-      for (const f of enabled) {
+      for (const entry of expanded) {
+        const f = entry.form;
         const tpl = vt.templates.find(t => t.id === f.templateId) || matchTemplateForCandidate(f, vt.templates);
         if (!tpl) throw new Error(`テンプレートが見つかりません: ${f.formName}`);
         await vt._ensureTemplateLoaded(tpl);
         slots.push({
           template: tpl,
           rowIndex: Math.max(0, Math.min((tpl.rows || 1) - 1, f.templateRowIndex || 0)),
+          isReverseRow: entry.isReverseRow,
           form: f
         });
       }
@@ -156,13 +159,13 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       if (!canvas) throw new Error('車両テンプレート画像の構築に失敗しました。');
 
       const outName = seriesState.seriesIdAscii
-        ? `${seriesState.seriesIdAscii}_${enabled.length}rows_${layoutMode === 'standard' ? 's' : 'c'}${enabled[0].length}def.png`
+        ? `${seriesState.seriesIdAscii}_${slots.length}rows_${layoutMode === 'standard' ? 's' : 'c'}${slots[0].form.length}def.png`
         : suggestConsistBaseName(slots, layoutMode);
 
       app.applyBaseImage(canvas, outName, {
         resetMask: true,
         resetDat: true,
-        reason: `MCP車両形式生成 (${enabled.length}行)`
+        reason: `MCP車両形式生成 (${slots.length}行)`
       });
       app.vehicleSeriesState = seriesState;
       syncVehicleSeriesName(app, seriesState.seriesName, seriesState);
@@ -177,7 +180,7 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
         baseName: app.baseName,
         width: app.baseW,
         height: app.baseH,
-        rows: enabled.length,
+        rows: slots.length,
         seriesName: seriesState.seriesName
       };
     }

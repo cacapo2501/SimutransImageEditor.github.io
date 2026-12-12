@@ -5,6 +5,52 @@ import {
   expandVehicleCanvas,
   parseVehicleLength
 } from './vehicle-layout.js';
+import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
+
+const DIR_180_SWAP = { S: 'N', E: 'W', SE: 'NW', SW: 'NE', N: 'S', W: 'E', NW: 'SE', NE: 'SW' };
+
+// 1行分キャンバスの8方向スロットを180°逆向き配置(S↔N, E↔W, SE↔NW, SW↔NE)に組み替える
+export function reverseSingleCarDirections180(unitCanvas, targetLayout = 'compressed', createCanvas = null) {
+  if (!unitCanvas) return null;
+  const makeCanvas = createCanvas || ((w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  });
+  const w = unitCanvas.width;
+  const h = unitCanvas.height;
+  const layout = detectVehicleSheetLayout(w, h, '', 'auto');
+  const out = makeCanvas(w, h);
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = targetLayout === 'standard' ? '#E7FFFF' : '#000000';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!layout) {
+    // 未知フォーマットでは8分割幅として180°スワップ
+    const slotW = Math.floor(w / 8);
+    if (slotW >= 1) {
+      for (let i = 0; i < 8; i++) {
+        ctx.drawImage(unitCanvas, ((i + 4) % 8) * slotW, 0, slotW, h, i * slotW, 0, slotW, h);
+      }
+    } else {
+      ctx.drawImage(unitCanvas, 0, 0);
+    }
+    return out;
+  }
+
+  for (const dstSlot of layout.rects) {
+    const revDir = DIR_180_SWAP[dstSlot.dir] || dstSlot.dir;
+    const srcSlot = layout.rects.find(r => r.dir === revDir) || dstSlot;
+    ctx.drawImage(
+      unitCanvas,
+      srcSlot.x, srcSlot.y, Math.min(srcSlot.w, dstSlot.w), Math.min(srcSlot.h, dstSlot.h),
+      dstSlot.x, dstSlot.y, Math.min(srcSlot.w, dstSlot.w), Math.min(srcSlot.h, dstSlot.h)
+    );
+  }
+  return out;
+}
 
 // ファイル名から車体長ヒント (1〜32) を推定する（見つからない場合は null）
 export function inferVehicleLengthFromName(filename) {
@@ -217,9 +263,10 @@ export function buildConsistBaseCanvas(slots, {
   const list = Array.isArray(slots) ? slots.filter(s => s && s.template && s.template.img) : [];
   if (list.length === 0) return null;
 
-  const unitCanvases = list.map((slot) =>
-    extractSingleCarCanvas(slot.template, slot.rowIndex || 0, layoutMode, makeCanvas)
-  );
+  const unitCanvases = list.map((slot) => {
+    const uc = extractSingleCarCanvas(slot.template, slot.rowIndex || 0, layoutMode, makeCanvas);
+    return (uc && slot.isReverseRow) ? reverseSingleCarDirections180(uc, layoutMode, makeCanvas) : uc;
+  });
   if (unitCanvases.some(c => !c)) return null;
 
   if (layoutMode === 'standard') {

@@ -20,10 +20,10 @@ export function renderSeriesCandidateRows({
   if (!box || !listEl) return;
 
   const list = forms || [];
-  const enabledForms = list.filter(f => f.enabled !== false);
+  const totalTemplateRows = list.reduce((acc, f) => acc + (f.enabled !== false ? (f.otrpReverse ? 2 : 1) : 0), 0);
   box.style.display = (list.length > 0 || assignMode === 'series') ? 'flex' : 'none';
   if (countEl) {
-    countEl.textContent = `テンプレート行数: ${enabledForms.length}行 (候補 ${list.length}件)`;
+    countEl.textContent = `テンプレート行数: ${totalTemplateRows}行 (候補 ${list.length}形式)`;
   }
 
   listEl.innerHTML = '';
@@ -32,27 +32,31 @@ export function renderSeriesCandidateRows({
     return;
   }
 
-  let enabledIdx = 0;
+  let rowCursor = 0;
   list.forEach((form, idx) => {
     const isEnabled = form.enabled !== false;
-    const mySlotIdx = isEnabled ? enabledIdx++ : -1;
-    const isActive = isEnabled && assignMode === 'series' && mySlotIdx === activeSlotIndex;
+    const rowSpan = isEnabled ? (form.otrpReverse ? 2 : 1) : 0;
+    const mySlotIdx = isEnabled ? rowCursor : -1;
+    if (isEnabled) rowCursor += rowSpan;
+    const isActive = isEnabled && assignMode === 'series' && activeSlotIndex >= mySlotIdx && activeSlotIndex < (mySlotIdx + rowSpan);
     const rowEl = document.createElement('div');
     rowEl.className = `vt-series-row${isActive ? ' active' : ''}${!isEnabled ? ' disabled' : ''}`;
 
-    const rowBadge = isEnabled ? `${mySlotIdx}行目` : '除外';
+    const rowBadge = !isEnabled
+      ? '除外'
+      : (form.otrpReverse ? `${mySlotIdx}〜${mySlotIdx + 1}行` : `${mySlotIdx}行目`);
     const tplName = form.templateFile || '自動/選択中';
     const placementOpts = Object.entries(HEAD_PLACEMENT_LABELS)
       .map(([val, lbl]) => `<option value="${val}"${form.headPlacement === val ? ' selected' : ''}>${lbl}</option>`)
       .join('');
 
     rowEl.innerHTML = `
-      <input type="checkbox" class="vt-sr-chk" ${isEnabled ? 'checked' : ''} title="テンプレート画像にこの行を含める">
-      <span class="vt-sr-badge">${rowBadge}</span>
+      <input type="checkbox" class="vt-sr-chk" ${isEnabled ? 'checked' : ''} title="テンプレート画像にこの形式を含める">
+      <span class="vt-sr-badge" title="${form.otrpReverse ? '順方向＋逆方向の2行を出力します' : '1行を出力します'}">${rowBadge}</span>
       <input type="text" class="vt-sr-name" value="${form.formName.replace(/"/g, '&quot;')}" title="描くべき形式名">
       <select class="vt-sr-placement" title="先頭/中間/前後両対応の区分">${placementOpts}</select>
-      <label class="vt-sr-otrp" title="OTRP Reverse.pak 反転対応を基本有効にする">
-        <input type="checkbox" class="vt-sr-otrp-chk" ${form.otrpReverse ? 'checked' : ''}> OTRP反転
+      <label class="vt-sr-otrp" title="ON時は1形式で2行(順方向・逆方向)のテンプレートを用意しOTRP反転対応します（先頭車・機関車用）">
+        <input type="checkbox" class="vt-sr-otrp-chk" ${form.otrpReverse ? 'checked' : ''}> OTRP2行
       </label>
       <span class="vt-sr-tpl" title="${tplName} (${form.notes || ''})">${tplName}</span>
       <button type="button" class="btn-sm vt-sr-up" title="上へ">▲</button>

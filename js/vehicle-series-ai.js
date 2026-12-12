@@ -34,9 +34,10 @@ ${seriesName}
 1. "forms" 配列には、編成中で外観・屋根機器・パンタグラフ・運転台・窓/扉配置が異なるため【テンプレート画像として描き分けるべき形式】のみを 1行＝1オブジェクト として列挙してください。
    - 編成内に同一外観・同一仕様の中間車が複数両含まれる場合（例: 10両編成中の同仕様サハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
 2. 先頭車両・運転台付き車両・機関車の反転対応ルール:
-   - 先頭車両は【OTRP の反転対応（Reverse / 同一行180°反転）】を基本とします（${otrpDefault ? 'otrpReverse = true を基本に設定' : '必要に応じて otrpReverse を設定'}）。
+   - 先頭車両・機関車のみ【OTRP の反転対応（1形式で順方向と逆方向の2行テンプレート）】を基本とします（${otrpDefault ? 'role が "head" または "loco" のみ otrpReverse = true を基本に設定' : '必要に応じて head/loco に otrpReverse を設定'}）。
+   - **【厳守】中間車 ("middle_motor", "middle_trailer", "special") は OTRP 反転を行わないため、必ず otrpReverse = false、headPlacement = "none" にしてください。**
    - ${bothEndsDefault
-     ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、テンプレート画像の行を前後で2行に分けず【1行だけ】出力し、"headPlacement" を片運転台前後両用なら "both"、両運転台なら "double_cab" にしてください。'
+     ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、形式候補行を前後で2件に分けず【1形式】だけ出力し、"headPlacement" を片運転台前後両用なら "both"、両運転台なら "double_cab" にしてください（OTRP有効時はテンプレート画像上では順・逆の2行が生成されます）。'
      : '先頭車と後尾車は実車形式に応じて適切に設定してください。'}
    - 一方、実車で前後で形式や車体・屋根機器が異なる場合（例: トイレ有無や乗務員室/設備が異なる クハE233 と クハE232、クロハ と クモハ 等）は、それぞれ別行（"front_only" と "rear_only"）として出力してください（ただし片方が前後両方に付く場合は "both" にする）。
 3. 各形式の "role" と "headPlacement" の選択基準:
@@ -135,8 +136,11 @@ export function parseVehicleSeriesResponse(
 
   const forms = reindexEnabledForms(rawForms.map((rf, idx) => {
     const norm = normalizeCandidateForm(rf, idx);
-    const isCab = norm.role === 'head' || norm.role === 'loco' || norm.headPlacement !== 'none';
-    if (otrpDefault && isCab && rf.otrpReverse === undefined) {
+    const isCab = (norm.role === 'head' || norm.role === 'loco') && norm.headPlacement !== 'none';
+    if (!isCab) {
+      norm.headPlacement = 'none';
+      norm.otrpReverse = false;
+    } else if (otrpDefault && rf.otrpReverse === undefined) {
       norm.otrpReverse = true;
     }
     if (!bothEndsDefault && norm.headPlacement === 'both') {

@@ -3,6 +3,7 @@
  * 各両（テンプレート行）ごとに海側・山側のDataURL画像を保持し、プロジェクト保存/復元と同期する。
  */
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
+import { getExpandedRowEntries } from './vehicle-series-state.js';
 
 const MAX_REF_WIDTH = 960;
 const MAX_REF_HEIGHT = 480;
@@ -76,15 +77,18 @@ export class VehicleRefPreviewManager {
   syncRowsFromApp() {
     const app = this.app;
     const prevByRow = new Map(this.items.map(it => [it.rowIndex, it]));
-    const enabledForms = (app?.vehicleSeriesState?.forms || []).filter(f => f.enabled !== false);
+    const expanded = getExpandedRowEntries(app?.vehicleSeriesState?.forms || []);
 
-    if (enabledForms.length > 0) {
-      this.items = enabledForms.map((f, idx) => {
+    if (expanded.length > 0) {
+      this.items = expanded.map((entry) => {
+        const f = entry.form;
+        const idx = entry.rowIndex;
+        const displayTitle = `${f.formName || f.jaName || `${idx + 1}両目`}${entry.labelSuffix}`;
         const prev = prevByRow.get(idx);
-        const sameForm = prev && (!prev.enId || !f.enId || prev.enId === f.enId) && (!prev.formName || !f.formName || prev.formName === f.formName);
+        const sameForm = prev && (!prev.enId || !f.enId || prev.enId === f.enId) && (!prev.formName || prev.formName.startsWith(f.formName || ''));
         return normalizeEntry({
           rowIndex: idx,
-          formName: f.formName || f.jaName || `${idx + 1}両目`,
+          formName: displayTitle,
           enId: f.enId || '',
           seaDataUrl: sameForm ? prev.seaDataUrl : '',
           mountainDataUrl: sameForm ? prev.mountainDataUrl : '',

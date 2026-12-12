@@ -81,20 +81,21 @@ export function buildSeriesContextPromptSection(seriesState) {
   ].filter(Boolean);
 
   if (forms.length > 0) {
-    lines.push(`- 作成済みテンプレート画像の行数: 全 ${forms.length} 行 (startRow: 0〜${forms.length - 1})`);
+    const totalRows = forms.reduce((acc, f) => acc + (f.otrpReverse ? 2 : 1), 0);
+    lines.push(`- 作成済みテンプレート画像の行数: 全 ${totalRows} 行 (startRow: 0〜${totalRows - 1})`);
     forms.forEach((f, idx) => {
       const r = Number.isFinite(f.rowIndex) ? f.rowIndex : idx;
       const pLabel = HEAD_PLACEMENT_LABELS[f.headPlacement] || f.headPlacement;
-      const otrpText = f.otrpReverse ? 'OTRP反転対応' : '通常';
+      const otrpText = f.otrpReverse ? `OTRP反転対応(順=${r}行目, 逆=${r + 1}行目)` : '通常(1行)';
       lines.push(
         `  - startRow="${r}": ${f.formName} (推奨name末尾="${f.enId}", jaName="${f.jaName}", 区分=${pLabel}, ${otrpText}${f.notes ? `, 備考:${f.notes}` : ''})`
       );
     });
     lines.push(
       '- 【画像行・反転引継ルール】:',
-      '  1. 各車両の common.startRow は必ず上記テンプレート行 (0〜' + (forms.length - 1) + ') に対応させてください。',
-      '  2. 先頭車両は OTRP 反転対応 (common.imageFormat="auto" でアプリ側が vehicle_otrp_reverse を自動適用) を基本とします。',
-      '  3. 区分が「先頭(前後1形式両対応)」(headPlacement="both") の形式は、テンプレート上は1行のみです。series/自由連結モードでは同一 startRow を参照する前向き (flipDirections: false, constraintsPrev に "none") と後向き (flipDirections: true, constraintsNext に "none") の両方を出力し、consistモードでは先頭車は flipDirections: false、後尾車は flipDirections: true で同じ startRow を参照してください。'
+      '  1. 各車両の common.startRow は必ず上記テンプレート行 (0〜' + (totalRows - 1) + ') に対応させてください。',
+      '  2. OTRP反転有効の先頭車両は 1形式で2行（順方向 startRow=r, 逆方向 reverseRow=r+1, reverseRowMode="custom_row", reverseFlipDir=false）の画像が用意されています。中間車には Reverse を付けないでください。',
+      '  3. 区分が「先頭(前後1形式両対応)」(headPlacement="both") は前向き(_F: startRow=r, reverseRow=r+1) と後向き(_R: startRow=r+1, reverseRow=r) の両方を出力してください。'
     );
   }
 

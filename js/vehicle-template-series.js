@@ -10,6 +10,7 @@ import {
   normalizeCandidateForm,
   normalizeVehicleSeriesState,
   reindexEnabledForms,
+  getExpandedRowEntries,
   syncVehicleSeriesName,
   sanitizeAsciiId
 } from './vehicle-series-state.js';
@@ -76,17 +77,21 @@ export class VehicleTemplateSeriesManager {
     el.style.color = isError ? '#ff8888' : '#9cdcfe';
   }
 
-  // 有効な形式候補からテンプレートスロット配列を構築する
+  // 有効な形式候補からテンプレートスロット配列を構築（OTRP反転時は1形式で順方向・逆方向の2行を生成）
   buildSlotsFromForms() {
-    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
+    const expanded = getExpandedRowEntries(this.seriesState.forms);
     const templates = this.ctrl.templates || [];
-    return enabled.map((f) => {
+    return expanded.map((entry) => {
+      const f = entry.form;
       let tpl = templates.find(t => t.id === f.templateId);
       if (!tpl) tpl = matchTemplateForCandidate(f, templates) || this.ctrl._getSelectedTemplate();
       if (tpl) f.templateId = tpl.id;
+      const baseTplRow = Math.max(0, Math.min((tpl?.rows || 1) - 1, f.templateRowIndex || 0));
       return {
         template: tpl,
-        rowIndex: Math.max(0, Math.min((tpl?.rows || 1) - 1, f.templateRowIndex || 0)),
+        rowIndex: baseTplRow,
+        isReverseRow: entry.isReverseRow,
+        labelSuffix: entry.labelSuffix,
         form: f
       };
     });
@@ -94,8 +99,8 @@ export class VehicleTemplateSeriesManager {
 
   // 左ペインで選択されたテンプレートを、現在アクティブな形式候補行にも紐付ける
   assignTemplateToActiveForm(tpl, rowIndex = 0) {
-    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
-    const target = enabled[this.ctrl.activeSlotIndex];
+    const activeSlot = this.ctrl.slots?.[this.ctrl.activeSlotIndex];
+    const target = activeSlot?.form || this.seriesState.forms.find(f => f.enabled !== false && f.rowIndex === this.ctrl.activeSlotIndex);
     if (!target || !tpl) return;
     target.templateId = tpl.id;
     target.templateFile = tpl.name;
@@ -134,17 +139,17 @@ export class VehicleTemplateSeriesManager {
   // 候補リストを確定し、モーダル内の編成モードを「形式候補」へ切り替える
   applyCandidatesToSlots({ switchToSeriesMode = true } = {}) {
     this._commitStateToApp();
-    const enabled = this.seriesState.forms.filter(f => f.enabled !== false);
-    if (switchToSeriesMode && enabled.length > 0) {
+    const slots = this.buildSlotsFromForms();
+    if (switchToSeriesMode && slots.length > 0) {
       this.ctrl.assignMode = 'series';
       const radio = document.querySelector('input[name="vt-assign-mode"][value="series"]');
       if (radio) radio.checked = true;
-      this.ctrl.carCount = enabled.length;
+      this.ctrl.carCount = slots.length;
       const inpCount = document.getElementById('inp-vt-car-count');
-      if (inpCount) inpCount.value = String(enabled.length);
+      if (inpCount) inpCount.value = String(slots.length);
     }
     const outNameInp = document.getElementById('inp-vt-out-name');
-    if (outNameInp && !outNameInp.dataset.userEdited && enabled.length > 0) {
+    if (outNameInp && !outNameInp.dataset.userEdited && slots.length > 0) {
       const layoutMode = document.getElementById('sel-vt-layout')?.value || 'compressed';
       outNameInp.value = this.suggestBaseFilename(layoutMode);
     }
@@ -190,13 +195,13 @@ export class VehicleTemplateSeriesManager {
           form.otrpReverse = false;
         } else {
           if (form.role !== 'loco') form.role = 'head';
-          form.otrpReverse = true;
+          form.otrpReverse = document.getElementById('chk-vt-series-otrp')?.checked !== false;
         }
         this.applyCandidatesToSlots({ switchToSeriesMode: false });
       },
       onToggleOtrp: (form, checked) => {
         form.otrpReverse = checked;
-        this._commitStateToApp();
+        this.applyCandidatesToSlots({ switchToSeriesMode: false });
       },
       onMoveRow: (idx, delta) => {
         const next = idx + delta;
@@ -298,10 +303,19 @@ export class VehicleTemplateSeriesManager {
       syncVehicleSeriesName(this.ctrl.app, this.seriesState.seriesName);
     });
     ['chk-vt-series-otrp', 'chk-vt-series-both-ends'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('change', () => {
+      document.getElementById(id)?.addEventListener('change', (e) => {
         this.seriesState.otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
         this.seriesState.bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
-        this._commitStateToApp();
+        if (id === 'chk-vt-series-otrp') {
+          // 先頭車(head/loco)のみ一括切替し、中間車にはチェックを付けない
+          (this.seriesState.forms || []).forEach((f) => {
+            if (f.role === 'head' || f.role === 'loco') f.otrpReverse = this.seriesState.otrpDefault;
+            else f.otrpReverse = false;
+          });
+          this.applyCandidatesToSlots({ switchToSeriesMode: false });
+        } else {
+          this._commitStateToApp();
+        }
       });
     });
 

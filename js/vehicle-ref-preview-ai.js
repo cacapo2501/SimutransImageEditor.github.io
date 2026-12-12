@@ -3,6 +3,7 @@
  */
 import { extractJsonText, requestDatFromGemini, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
 import { imageElementToDataUrl } from './vehicle-ref-preview-state.js';
+import { getExpandedRowEntries } from './vehicle-series-state.js';
 import {
   buildNonOverlappingWindows,
   sanitizeWindowsAgainstDoors,
@@ -236,18 +237,20 @@ export function seedDefaultPreviewsFromSeries(refMgr, { overwrite = false } = {}
   if (!refMgr || !refMgr.app) return 0;
   refMgr.syncRowsFromApp();
   const seriesState = refMgr.app.vehicleSeriesState;
-  const enabledForms = (seriesState?.forms || []).filter(f => f.enabled !== false);
-  if (!enabledForms.length) return 0;
+  const expanded = getExpandedRowEntries(seriesState?.forms || []);
+  if (!expanded.length) return 0;
 
   let seeded = 0;
-  enabledForms.forEach((form, idx) => {
+  expanded.forEach((entry) => {
+    const idx = entry.rowIndex;
     const item = refMgr.ensureItem(idx);
     if (!overwrite && item.seaDataUrl && item.mountainDataUrl) return;
-    const pair = buildDefaultSidePairFromForm(seriesState, form, idx);
-    if (overwrite || !item.seaDataUrl) item.seaDataUrl = pair.seaDataUrl;
-    if (overwrite || !item.mountainDataUrl) item.mountainDataUrl = pair.mountainDataUrl;
-    if (!item.seaNote) item.seaNote = pair.seaNote;
-    if (!item.mountainNote) item.mountainNote = pair.mountainNote;
+    const pair = buildDefaultSidePairFromForm(seriesState, entry.form, idx);
+    // OTRP逆方向行は順方向と逆の案内（先頭向き反転目安）を維持
+    if (overwrite || !item.seaDataUrl) item.seaDataUrl = entry.isReverseRow ? pair.mountainDataUrl : pair.seaDataUrl;
+    if (overwrite || !item.mountainDataUrl) item.mountainDataUrl = entry.isReverseRow ? pair.seaDataUrl : pair.mountainDataUrl;
+    if (!item.seaNote) item.seaNote = entry.isReverseRow ? `[逆方向/OTRP] ${pair.seaNote}` : pair.seaNote;
+    if (!item.mountainNote) item.mountainNote = entry.isReverseRow ? `[逆方向/OTRP] ${pair.mountainNote}` : pair.mountainNote;
     seeded++;
   });
   if (seeded > 0) refMgr.onChanged?.();
