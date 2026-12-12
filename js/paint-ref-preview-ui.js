@@ -1,19 +1,17 @@
 /**
- * ペイントエディタ内の「海側・山側 1両ずつ参考画像プレビュー＆スクロール連動」UI制御
+ * ペイントエディタ内の「文字のみ 車両仕様メモプレビュー＆スクロール連動」UI制御
+ * 画像埋め込みは一切行わず、ドア・トイレ・パンタグラフ・窓配置・妻面窓および
+ * 判明している場合のみの海側/山側メモを表示・編集する。
  */
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
-import { fileOrBlobToRefDataUrl } from './vehicle-ref-preview-state.js';
-import {
-  searchTrainPhotosWikimedia,
-  fetchCorsImageAsDataUrl
-} from './vehicle-ref-preview-ai.js';
+import { isBlankOrUnknownSideNote } from './vehicle-ref-preview-state.js';
 
 export class PaintRefPreviewController {
   constructor(editor) {
     this.editor = editor;
     this._ignoreScrollUntil = 0;
     this._bound = false;
-    this._activeWikiTarget = null; // { rowIndex, side }
+    this._editingRows = new Set();
   }
 
   get mgr() {
@@ -29,21 +27,15 @@ export class PaintRefPreviewController {
     pane.innerHTML = `
       <div class="paint-ref-header">
         <div class="paint-ref-header-top">
-          <span class="paint-ref-header-title">🚆 海側・山側 参考画像 (1両ずつ)</span>
-          <button type="button" id="btn-ref-close-pane" class="btn-sm" style="margin-left:auto;" title="参考画像パネルを隠す">✕</button>
+          <span class="paint-ref-header-title">📝 車両仕様メモ (1両ずつ)</span>
+          <button type="button" id="btn-ref-close-pane" class="btn-sm" style="margin-left:auto;" title="仕様メモパネルを隠す">✕</button>
         </div>
         <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap;">
-          <label style="font-size:11px; cursor:pointer;" title="ペイントキャンバスの上下スクロールと参考車両カードを連動させます">
+          <label style="font-size:11px; cursor:pointer;" title="ペイントキャンバスの上下スクロールと仕様メモカードを連動させます">
             <input type="checkbox" id="chk-paint-ref-sync-scroll" checked> 🔗 スクロール連動
           </label>
-          <span style="font-size:10px; color:#9ca3af; margin-left:auto;">📂画像 / 📋貼付 / 🔍実車検索</span>
+          <span style="font-size:10px; color:#9ca3af; margin-left:auto;">文字仕様のみ</span>
         </div>
-        <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap; margin-top:3px;">
-          <label style="font-size:11px; cursor:pointer;" title="オンにすると、プロジェクト保存時に海側・山側の参考プレビュー画像をJSONに含めず軽量保存します">
-            <input type="checkbox" id="chk-paint-ref-exclude-save"> 保存時にプレビュー画像を取り込まない
-          </label>
-        </div>
-        <div id="paint-ref-wiki-picker" class="paint-ref-wiki-box" style="display:none;"></div>
       </div>
       <div id="paint-ref-list" class="paint-ref-list"></div>
     `;
@@ -58,15 +50,6 @@ export class PaintRefPreviewController {
         this.mgr.syncScroll = e.target.checked;
         this.editor?.app?.markDirty?.();
         if (this.mgr.syncScroll) this.syncFromCanvasTransform();
-      };
-    }
-    const chkExcludeSave = document.getElementById('chk-paint-ref-exclude-save');
-    if (chkExcludeSave) {
-      chkExcludeSave.onchange = (e) => {
-        if (!this.mgr) return;
-        this.mgr.excludeImagesOnSave = Boolean(e.target.checked);
-        const sideChk = document.getElementById('chk-save-exclude-ref-preview');
-        if (sideChk) sideChk.checked = this.mgr.excludeImagesOnSave;
       };
     }
     document.getElementById('paint-ref-list')?.addEventListener('scroll', () => this._onRefListScroll());
@@ -123,7 +106,7 @@ export class PaintRefPreviewController {
     return { rows, rowStep: step, rowHeight: step };
   }
 
-  /** キャンバス(panY/zoomLevel)移動時に参考画像リストのスクロールと強調を連動させる */
+  /** キャンバス(panY/zoomLevel)移動時に仕様リストのスクロールと強調を連動させる */
   syncFromCanvasTransform() {
     const ed = this.editor;
     const mgr = this.mgr;
@@ -157,7 +140,7 @@ export class PaintRefPreviewController {
     }
   }
 
-  /** 参考画像リストの手動スクロール時にキャンバス上下位置(panY)を連動させる */
+  /** 仕様リストの手動スクロール時にキャンバス上下位置(panY)を連動させる */
   _onRefListScroll() {
     if (performance.now() < this._ignoreScrollUntil) return;
     const ed = this.editor;
@@ -197,10 +180,8 @@ export class PaintRefPreviewController {
     const mgr = this.mgr;
     const list = document.getElementById('paint-ref-list');
     const chkSync = document.getElementById('chk-paint-ref-sync-scroll');
-    const chkExcludeSave = document.getElementById('chk-paint-ref-exclude-save');
     if (!mgr || !list) return;
     if (chkSync) chkSync.checked = Boolean(mgr.syncScroll);
-    if (chkExcludeSave) chkExcludeSave.checked = Boolean(mgr.excludeImagesOnSave);
     this._applyPaneVisibility(mgr.visible);
 
     list.innerHTML = '';
@@ -213,156 +194,97 @@ export class PaintRefPreviewController {
       const card = document.createElement('div');
       card.className = 'paint-ref-card';
       card.dataset.refRow = String(item.rowIndex);
+      const isEditing = this._editingRows.has(item.rowIndex);
 
       const head = document.createElement('div');
       head.className = 'paint-ref-card-head';
       head.innerHTML = `
         <span class="paint-ref-card-title">${item.rowIndex + 1}両目 (${item.rowIndex}行目): ${this._esc(item.formName)}</span>
+        <button type="button" class="btn-sm btn-card-edit" title="仕様テキストを編集">${isEditing ? '閉じる' : '✏️'}</button>
       `;
-      head.onclick = () => this.jumpToRow(item.rowIndex);
+      head.onclick = (e) => {
+        if (e.target.closest('.btn-card-edit')) return;
+        this.jumpToRow(item.rowIndex);
+      };
+      head.querySelector('.btn-card-edit').onclick = () => {
+        if (this._editingRows.has(item.rowIndex)) this._editingRows.delete(item.rowIndex);
+        else this._editingRows.add(item.rowIndex);
+        this.render();
+      };
       card.appendChild(head);
-
-      const sidesWrap = document.createElement('div');
-      sidesWrap.className = 'paint-ref-sides';
-      sidesWrap.appendChild(this._buildSideSlot(item, 'sea'));
-      sidesWrap.appendChild(this._buildSideSlot(item, 'mountain'));
-      card.appendChild(sidesWrap);
+      card.appendChild(isEditing ? this._buildEditForm(item) : this._buildTextSpecs(item));
       list.appendChild(card);
     });
     this.syncFromCanvasTransform();
   }
 
-  _buildSideSlot(item, side) {
-    const isSea = side === 'sea';
-    const dataUrl = isSea ? item.seaDataUrl : item.mountainDataUrl;
-    const note = isSea ? item.seaNote : item.mountainNote;
-    const slot = document.createElement('div');
-    slot.className = 'paint-ref-slot';
+  _buildTextSpecs(item) {
+    const wrap = document.createElement('div');
+    wrap.className = 'paint-ref-specs';
+    const rows = [
+      ['ドア位置・枚数', item.doorSpec],
+      ['トイレ有無・位置', item.toiletSpec],
+      ['パンタグラフ位置', item.pantoSpec],
+      ['窓配置', item.windowSpec],
+      ['妻面の窓有無', item.endWindowSpec]
+    ];
+    // 海側・山側は記載がある場合のみ表示（わからなければ表示なし）
+    if (!isBlankOrUnknownSideNote(item.seaNote)) rows.push(['海側', item.seaNote, 'sea']);
+    if (!isBlankOrUnknownSideNote(item.mountainNote)) rows.push(['山側', item.mountainNote, 'mtn']);
 
-    slot.innerHTML = `
-      <div class="paint-ref-slot-bar">
-        <span class="${isSea ? 'paint-ref-badge-sea' : 'paint-ref-badge-mtn'}">${isSea ? '🌊 海側' : '⛰️ 山側'}</span>
-        <div style="display:flex; gap:3px;">
-          <button type="button" class="btn-sm act-pick" title="画像ファイルを選択">📂</button>
-          <button type="button" class="btn-sm act-paste" title="クリップボードから画像を貼り付け">📋</button>
-          <button type="button" class="btn-sm act-wiki" title="Wikimedia Commonsで実車写真を検索">🔍</button>
-          <button type="button" class="btn-sm act-clear" title="クリア">✕</button>
-        </div>
-      </div>
-      <div class="paint-ref-img-box" title="${dataUrl ? 'クリックで拡大表示 / ファイルドロップで差替' : 'クリックして画像選択 / 画像をドラッグ&ドロップ'}">
-        ${dataUrl
-          ? `<img src="${dataUrl}" alt="${isSea ? '海側' : '山側'}">`
-          : '<div class="paint-ref-empty">実車写真未設定（📂選択 / 📋貼付 / D&amp;D / 🔍Wikimedia検索）</div>'}
-      </div>
-      ${note ? `<div class="paint-ref-note">${this._esc(note)}</div>` : ''}
-    `;
-
-    const pickFile = async () => {
-      const f = await this.editor.app?.imageIOCtrl?.pickFileFn?.('image/*');
-      if (!f) return;
-      const dUrl = await fileOrBlobToRefDataUrl(f);
-      this.mgr.setSideImage(item.rowIndex, side, dUrl);
-    };
-
-    slot.querySelector('.act-pick').onclick = pickFile;
-    slot.querySelector('.act-paste').onclick = () => this._pasteFromClipboard(item.rowIndex, side);
-    slot.querySelector('.act-wiki').onclick = () => this._openWikiSearch(item, side);
-    slot.querySelector('.act-clear').onclick = () => this.mgr.clearSideImage(item.rowIndex, side);
-    slot.querySelector('.paint-ref-img-box').onclick = () => {
-      if (dataUrl) this._openLightbox(dataUrl, `${item.formName} (${isSea ? '海側' : '山側'})`);
-      else pickFile();
-    };
-
-    slot.ondragover = (e) => { e.preventDefault(); slot.classList.add('drag-over'); };
-    slot.ondragleave = () => slot.classList.remove('drag-over');
-    slot.ondrop = async (e) => {
-      e.preventDefault();
-      slot.classList.remove('drag-over');
-      const file = e.dataTransfer?.files?.[0];
-      if (!file || !file.type.startsWith('image/')) return;
-      const dUrl = await fileOrBlobToRefDataUrl(file);
-      this.mgr.setSideImage(item.rowIndex, side, dUrl);
-    };
-    return slot;
+    rows.forEach(([label, val, kind]) => {
+      const row = document.createElement('div');
+      row.className = 'paint-ref-spec-row';
+      const badgeCls = kind === 'sea' ? 'paint-ref-badge-sea' : (kind === 'mtn' ? 'paint-ref-badge-mtn' : 'paint-ref-spec-key');
+      row.innerHTML = `
+        <span class="${badgeCls}">${this._esc(label)}</span>
+        <span class="paint-ref-spec-val">${this._esc(val || '未記載')}</span>
+      `;
+      wrap.appendChild(row);
+    });
+    return wrap;
   }
 
-  async _pasteFromClipboard(rowIndex, side) {
-    try {
-      const items = await navigator.clipboard.read();
-      for (const ci of items) {
-        const imgType = ci.types.find(t => t.startsWith('image/'));
-        if (imgType) {
-          const blob = await ci.getType(imgType);
-          const dUrl = await fileOrBlobToRefDataUrl(blob);
-          this.mgr.setSideImage(rowIndex, side, dUrl);
-          return;
-        }
-      }
-      alert('クリップボードに画像が見つかりませんでした。画像をコピーしてから実行してください。');
-    } catch (err) {
-      alert('クリップボード読込が許可されていないか画像がありません。ファイルドロップまたは📂をご利用ください。');
-    }
-  }
+  _buildEditForm(item) {
+    const form = document.createElement('div');
+    form.className = 'paint-ref-edit-form';
+    const defs = [
+      ['doorSpec', 'ドア位置・枚数', '例: 片側3扉 (均等配置)'],
+      ['toiletSpec', 'トイレ有無・位置', '例: なし / 後位車端部'],
+      ['pantoSpec', 'パンタグラフ位置', '例: 1基 (前位寄り)'],
+      ['windowSpec', '窓配置', '例: d1D3D3D2 (下降窓)'],
+      ['endWindowSpec', '妻面の窓有無', '例: 貫通扉窓あり・妻窓なし'],
+      ['seaNote', '海側(不明時は空欄)', 'わかっている場合のみ記載'],
+      ['mountainNote', '山側(不明時は空欄)', 'わかっている場合のみ記載']
+    ];
+    defs.forEach(([key, label, ph]) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'paint-ref-edit-field';
+      lbl.innerHTML = `<span>${this._esc(label)}</span><input type="text" data-key="${key}" value="${this._esc(item[key] || '')}" placeholder="${this._esc(ph)}">`;
+      form.appendChild(lbl);
+    });
 
-  async _openWikiSearch(item, side) {
-    const picker = document.getElementById('paint-ref-wiki-picker');
-    if (!picker) return;
-    this._activeWikiTarget = { rowIndex: item.rowIndex, side };
-    const series = this.editor.app?.vehicleSeriesState?.seriesName || '';
-    const defaultQuery = `${series} ${item.formName}`.trim();
-
-    picker.style.display = 'flex';
-    picker.innerHTML = `
-      <div class="row" style="gap:4px;">
-        <input type="text" id="inp-ref-wiki-q" value="${this._esc(defaultQuery)}" style="flex:1; font-size:11px; padding:2px 5px;">
-        <button type="button" id="btn-ref-wiki-go" class="btn-sm btn-primary">検索</button>
-        <button type="button" id="btn-ref-wiki-x" class="btn-sm">✕</button>
-      </div>
-      <div id="paint-ref-wiki-results" class="paint-ref-wiki-grid">
-        <div class="info-text">検索中...</div>
-      </div>
+    const actions = document.createElement('div');
+    actions.className = 'row';
+    actions.style.cssText = 'gap:4px; justify-content:flex-end; margin-top:4px;';
+    actions.innerHTML = `
+      <button type="button" class="btn-sm btn-primary act-save">✓ 保存</button>
+      <button type="button" class="btn-sm act-cancel">キャンセル</button>
     `;
-    document.getElementById('btn-ref-wiki-x').onclick = () => { picker.style.display = 'none'; };
-    const runSearch = async () => {
-      const q = document.getElementById('inp-ref-wiki-q')?.value || defaultQuery;
-      const resBox = document.getElementById('paint-ref-wiki-results');
-      if (resBox) resBox.innerHTML = '<div class="info-text">🔍 Wikimedia Commons 検索中...</div>';
-      try {
-        const hits = await searchTrainPhotosWikimedia(q, 10);
-        if (!resBox) return;
-        resBox.innerHTML = hits.length ? '' : '<div class="info-text">候補が見つかりませんでした。形式名や英数字で再検索してください。</div>';
-        hits.forEach((h) => {
-          const el = document.createElement('div');
-          el.className = 'paint-ref-wiki-item';
-          el.innerHTML = `<img src="${h.thumbUrl}" alt=""><span style="font-size:9px; color:#ccc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this._esc(h.title)}</span>`;
-          el.onclick = async () => {
-            try {
-              const dUrl = await fetchCorsImageAsDataUrl(h.thumbUrl);
-              this.mgr.setSideImage(this._activeWikiTarget.rowIndex, this._activeWikiTarget.side, dUrl);
-              picker.style.display = 'none';
-            } catch (err) {
-              alert(err.message || String(err));
-            }
-          };
-          resBox.appendChild(el);
-        });
-      } catch (err) {
-        if (resBox) resBox.innerHTML = `<div class="info-text" style="color:#ff8888;">${this._esc(err.message)}</div>`;
-      }
+    actions.querySelector('.act-save').onclick = () => {
+      const patch = {};
+      form.querySelectorAll('input[data-key]').forEach((inp) => {
+        patch[inp.dataset.key] = inp.value;
+      });
+      this._editingRows.delete(item.rowIndex);
+      this.mgr.updateRowSpecs(item.rowIndex, patch);
     };
-    document.getElementById('btn-ref-wiki-go').onclick = runSearch;
-    await runSearch();
-  }
-
-  _openLightbox(dataUrl, title) {
-    const box = document.createElement('div');
-    box.className = 'paint-ref-lightbox';
-    box.innerHTML = `
-      <div style="color:#fff; font-size:13px; font-weight:bold;">${this._esc(title)} (クリックで閉じる)</div>
-      <img src="${dataUrl}">
-    `;
-    box.onclick = () => box.remove();
-    document.body.appendChild(box);
+    actions.querySelector('.act-cancel').onclick = () => {
+      this._editingRows.delete(item.rowIndex);
+      this.render();
+    };
+    form.appendChild(actions);
+    return form;
   }
 
   _esc(s) {

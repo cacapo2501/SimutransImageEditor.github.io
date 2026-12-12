@@ -43,8 +43,6 @@ export function syncProjectEffectInputsFromApp(app) {
 
   setChk('chk-enable-tint', app.enableMaskTint);
   setChk('chk-pixel-snap', app.pixelSnap);
-  setChk('chk-save-exclude-ref-preview', Boolean(app.vehicleRefPreview?.excludeImagesOnSave));
-  setChk('chk-paint-ref-exclude-save', Boolean(app.vehicleRefPreview?.excludeImagesOnSave));
 
   const wd = app.windowDarken || createDefaultWindowDarken();
   setChk('chk-window-darken', wd.enabled);

@@ -20,7 +20,7 @@ export function renderPaintModalUI() {
               <button type="button" id="btn-paint-toggle-tools" class="paint-toggle-btn active" title="描画・選択ツール行の表示/折りたたみを切り替えます">🛠️ ツール ▾</button>
               <button type="button" id="btn-paint-toggle-extra" class="paint-toggle-btn" title="補助線・タイル菱形・スナップ・上方リピート等の詳細パネルを開閉します">🔧 ガイド・設定 ▸</button>
               <button type="button" id="btn-paint-toggle-sidebar" class="paint-toggle-btn active" title="左側パレット・カラー編集ペインの表示/非表示を切り替えます">🎨 パレット</button>
-              <button type="button" id="btn-paint-toggle-ref-preview" class="paint-toggle-btn" style="display:none;" title="車両別の海側・山側 参考画像プレビューパネルの表示/非表示を切り替えます">🖼️ 参考画像(海/山)</button>
+              <button type="button" id="btn-paint-toggle-ref-preview" class="paint-toggle-btn" style="display:none;" title="車両別の仕様メモ（ドア・トイレ・パンタ・窓・妻面窓）の表示/非表示を切り替えます">📝 車両仕様メモ</button>
             </div>
             <div class="paint-tool-group ml-auto">
               <span id="paint-lbl-zoom" class="val-badge">100%</span>
