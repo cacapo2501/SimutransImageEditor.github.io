@@ -52,6 +52,7 @@ export class PaintEditor {
     this.currentColor = '#FFFFFF';
     this.currentTool = 'pencil';
     this.previousTool = 'pencil';
+    this.lastSelectTool = 'rectSelect';
     this.selectionMode = 'replace';
     this.zoomLevel = 8.0;
     this.panX = 40;
@@ -138,7 +139,10 @@ export class PaintEditor {
   }
 
   selectTool(toolName) {
-    if (this.clipMgr && this.clipMgr.floatingLayer) this.clipMgr.commitFloatingLayer();
+    if (this.clipMgr && this.clipMgr.floatingLayer) this.clipMgr.commitFloatingLayer({ restoreSelectTool: false });
+    if (SELECT_TOOLS.has(toolName)) {
+      this.lastSelectTool = toolName;
+    }
     if (toolName === 'picker' && this.currentTool !== 'picker') {
       this.previousTool = this.currentTool;
     } else if (toolName !== 'picker') {

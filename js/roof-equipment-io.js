@@ -8,7 +8,7 @@ import {
   compositeRoofOnBaseCanvas
 } from './roof-equipment-renderer.js';
 
-// 20 × (10*length) 平面エディタキャンバスを描画する
+// 12 × (4*length) 平面エディタキャンバスを描画する
 export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   if (!canvas || !state) return;
   const { gridW, gridH, heightMap, colorMap, pantographs, selectedPantoId, rectPreview, selection, floatingDrag } = state;
@@ -123,7 +123,7 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   (pantographs || []).forEach((p, idx) => {
     const scale = Number(p.scale) || 1.0;
     const isDia = p.type === 'diamond';
-    const lenRatio = (isDia ? 0.21 : 0.15) * scale * (80 / Math.max(40, gridH));
+    const lenRatio = (isDia ? 0.21 : 0.15) * scale * (32 / Math.max(16, gridH));
     const cx = (0.5 + (Number(p.uNorm) || 0)) * gridW * cellSize;
     const cy = (0.5 - (Number(p.vNorm) || 0)) * gridH * cellSize;
     const isSel = p.id === selectedPantoId;

@@ -93,10 +93,10 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0
     };
   }
 
-  // SW / NE (屋根中心 y=5.8、側面壁への垂れ下がりと上空飛び出しを抑えた奥行き傾斜)
-  const cx = rx + (rw - 1) * 0.5;
+  // SW / NE (屋根中心 y=5.8、連続ピクセル中心 rw*0.5 基準で左右1px余白に一致させる)
+  const cx = rx + rw * 0.5;
   const cy = ry + 5.8 + baseOffset;
-  const roofLenH = Math.max(4.0, rw - 3.0);
+  const roofLenH = Math.max(4.0, rw - 2.0);
   const sign = dirName === 'SW' ? 1.0 : -1.0;
   return {
     x: cx + sign * (-v * roofLenH),

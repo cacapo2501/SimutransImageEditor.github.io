@@ -103,7 +103,7 @@ export class PaintClipboardManager {
     if (!this.clipboard) {
       return alert('コピーされた画像がありません。先に範囲を選択してコピーしてください。');
     }
-    if (this.floatingLayer) this.commitFloatingLayer();
+    if (this.floatingLayer) this.commitFloatingLayer({ restoreSelectTool: false });
 
     this._switchToPasteMoveTool();
 
@@ -133,7 +133,7 @@ export class PaintClipboardManager {
 
   _placeImportedCanvas(srcCanvas, name, pos = null) {
     const ed = this.editor;
-    if (this.floatingLayer) this.commitFloatingLayer();
+    if (this.floatingLayer) this.commitFloatingLayer({ restoreSelectTool: false });
 
     this._switchToPasteMoveTool();
 
@@ -292,7 +292,7 @@ export class PaintClipboardManager {
     this._placeImportedCanvas(this.lastImportedCanvas, this.lastImportedName, this.lastImportedPos);
   }
 
-  commitFloatingLayer() {
+  commitFloatingLayer({ restoreSelectTool = true } = {}) {
     if (!this.floatingLayer) return;
     const ed = this.editor;
     if (this.floatingLayer.isImported) {
@@ -312,7 +312,11 @@ export class PaintClipboardManager {
 
     this.floatingLayer = null;
     this._updateFloatingBarUI();
-    ed._drawOverlay();
+    if (restoreSelectTool && ed.currentTool === 'moveSel') {
+      ed.selectTool(ed.lastSelectTool || 'rectSelect');
+    } else {
+      ed._drawOverlay();
+    }
     ed._showHint('貼り付けを確定しました');
   }
 
@@ -345,7 +349,7 @@ export class PaintClipboardManager {
       return true;
     }
     this.commitFloatingLayer();
-    return false;
+    return true;
   }
 
   handlePointerMove(px, py) {

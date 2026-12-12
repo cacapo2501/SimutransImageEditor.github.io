@@ -30,8 +30,8 @@ export class RoofEquipmentController {
     this.initialized = false;
 
     this.length = 8;
-    this.gridW = 20;
-    this.gridH = 80;
+    this.gridW = 12;
+    this.gridH = 32;
     this.pantoSeq = 1;
     this.rowConfigs = [
       createEmptyRowConfig(this.length, [this._createDefaultPanto('diamond', true, 0.25)])
@@ -44,7 +44,7 @@ export class RoofEquipmentController {
     this.brushHeight = 128;
     this.brushColor = '#D0D6DC';
     this.mirrorX = false;
-    this.cellSize = 9;
+    this.cellSize = 14;
     this.isDrawing = false;
     this.drawButton = 0;
     this.rectStart = null;
@@ -222,7 +222,7 @@ export class RoofEquipmentController {
     if (!snap) return;
     if (snap.length !== this.length) {
       this.length = snap.length;
-      this.gridH = 10 * this.length;
+      this.gridH = 4 * this.length;
       const selLen = document.getElementById('sel-re-length');
       if (selLen) selLen.value = String(this.length);
     }

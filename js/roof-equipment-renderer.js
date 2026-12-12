@@ -39,8 +39,8 @@ function defaultMakeCanvas(w, h) {
 
 // 高さマップ・色マップ＋パンタグラフ配列を 1行分の 8方向画像キャンバスへレンダリングする（屋根自体は描かない）
 export function renderRoofEquipment8Dirs({
-  gridW = 20,
-  gridH = 80,
+  gridW = 12,
+  gridH = 32,
   heightMap,
   colorMap,
   pantographs = []
@@ -218,7 +218,7 @@ export function renderRoofEquipment8Dirs({
 export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, createCanvas = null) {
   const rows = Array.isArray(rowConfigs) ? rowConfigs : [];
   if (rows.length <= 1) {
-    return renderRoofEquipment8Dirs(rows[0] || { gridW: 20, gridH: 80, pantographs: [] }, rawOpts, createCanvas);
+    return renderRoofEquipment8Dirs(rows[0] || { gridW: 12, gridH: 32, pantographs: [] }, rawOpts, createCanvas);
   }
 
   const makeCanvas = createCanvas || defaultMakeCanvas;

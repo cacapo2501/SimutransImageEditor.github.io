@@ -21,8 +21,8 @@ export function renderRoofEquipmentModalUI() {
     <dialog id="modal-roof-equipment">
       <div class="re-container">
         <header class="re-header">
-          <h3>🔌 3D鉄道車両 屋上機器作成ツール (幅20 × 奥行10×length / 最大高4px)</h3>
-          <span id="lbl-re-grid-size" class="val-badge">マップ: 20×80px</span>
+          <h3>🔌 3D鉄道車両 屋上機器作成ツール (幅12 × 奥行4×length / 最大高4px)</h3>
+          <span id="lbl-re-grid-size" class="val-badge">マップ: 12×32px</span>
           <button type="button" id="btn-re-close" style="margin-left:auto;">✕ 閉じる</button>
         </header>
 
@@ -42,28 +42,28 @@ export function renderRoofEquipmentModalUI() {
         </div>
 
         <div class="re-body">
-          <!-- 左ペイン：DEFTILE風 20×10*len 平面マップ＆色セット編集 -->
+          <!-- 左ペイン：DEFTILE風 12×4*len 平面マップ＆色セット編集 -->
           <aside class="re-left-pane">
             <fieldset class="sub-panel">
               <legend>1. マップ寸法・外部入出力</legend>
               <div class="row" style="gap:6px;">
                 <label style="min-width:64px;">車体長:</label>
                 <select id="sel-re-length" style="flex:1;">
-                  <option value="4">4 (20×40)</option>
-                  <option value="5">5 (20×50)</option>
-                  <option value="6">6 (20×60)</option>
-                  <option value="7">7 (20×70)</option>
-                  <option value="8" selected>8 標準 (20×80)</option>
-                  <option value="9">9 (20×90)</option>
-                  <option value="10">A / 10 (20×100)</option>
-                  <option value="11">11 (20×110)</option>
-                  <option value="12">12 (20×120)</option>
+                  <option value="4">4 (12×16)</option>
+                  <option value="5">5 (12×20)</option>
+                  <option value="6">6 (12×24)</option>
+                  <option value="7">7 (12×28)</option>
+                  <option value="8" selected>8 標準 (12×32)</option>
+                  <option value="9">9 (12×36)</option>
+                  <option value="10">A / 10 (12×40)</option>
+                  <option value="11">11 (12×44)</option>
+                  <option value="12">12 (12×48)</option>
                 </select>
                 <button type="button" id="btn-re-clear-map" title="平面マップを空にします">🗑️ 全消去</button>
               </div>
               <div class="btn-group mt-05">
-                <button type="button" id="btn-re-load-height" title="グレースケール高さPNG (20×10*len) を読み込みます">📂 高さPNG</button>
-                <button type="button" id="btn-re-load-color" title="色PNG (20×10*len) を読み込みます">🎨 色PNG</button>
+                <button type="button" id="btn-re-load-height" title="グレースケール高さPNG (12×4*len) を読み込みます">📂 高さPNG</button>
+                <button type="button" id="btn-re-load-color" title="色PNG (12×4*len) を読み込みます">🎨 色PNG</button>
                 <button type="button" id="btn-re-save-maps" title="高さマップと色マップをPNGとして保存します">💾 マップ保存</button>
               </div>
             </fieldset>
@@ -129,13 +129,13 @@ export function renderRoofEquipmentModalUI() {
             </fieldset>
           </aside>
 
-          <!-- 中央ペイン：20×10*len 平面マップ専用エディタ -->
+          <!-- 中央ペイン：12×4*len 平面マップ専用エディタ -->
           <section class="re-map-pane">
             <div class="re-map-toolbar">
               <span>上=前(Front) / 下=後(Rear)</span>
               <div class="btn-group" style="margin-left:auto;">
                 <button type="button" id="btn-re-cell-out" title="平面マップ表示を縮小">－</button>
-                <span id="lbl-re-cell-size" class="val-badge">9px</span>
+                <span id="lbl-re-cell-size" class="val-badge">14px</span>
                 <button type="button" id="btn-re-cell-in" title="平面マップ表示を拡大">＋</button>
               </div>
             </div>

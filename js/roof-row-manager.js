@@ -2,11 +2,14 @@
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
 import { PANTOGRAPH_TYPES } from './roof-pantograph-templates.js';
 
+export const ROOF_GRID_WIDTH = 12;
+export const ROOF_GRID_ROWS_PER_LEN = 4;
+
 // 空の1行分屋上機器構成を生成する
 export function createEmptyRowConfig(length = 8, pantographs = []) {
   const len = Math.max(4, Math.min(12, parseInt(length, 10) || 8));
-  const gridW = 20;
-  const gridH = 10 * len;
+  const gridW = ROOF_GRID_WIDTH;
+  const gridH = ROOF_GRID_ROWS_PER_LEN * len;
   const pList = Array.isArray(pantographs) ? pantographs : [];
   return {
     length: len,
@@ -23,8 +26,8 @@ export function createEmptyRowConfig(length = 8, pantographs = []) {
 // 別行の構成（高さマップ・色マップ・パンタグラフ）をディープコピーする
 export function cloneRowConfig(src, allocPantoId) {
   const len = src?.length || 8;
-  const gridW = src?.gridW || 20;
-  const gridH = src?.gridH || (10 * len);
+  const gridW = src?.gridW || ROOF_GRID_WIDTH;
+  const gridH = src?.gridH || (ROOF_GRID_ROWS_PER_LEN * len);
   const pList = (src?.pantographs || []).map(p => ({
     ...p,
     id: allocPantoId ? allocPantoId() : `${p.id}_c`,
@@ -45,9 +48,9 @@ export function cloneRowConfig(src, allocPantoId) {
 // 1行分の構成を新しい車体長(length)へリサイズする
 export function resizeRowConfigLength(cfg, nextLen) {
   const len = Math.max(4, Math.min(12, parseInt(nextLen, 10) || 8));
-  const gridW = cfg.gridW || 20;
-  const prevH = cfg.gridH || (10 * (cfg.length || 8));
-  const nextH = 10 * len;
+  const gridW = cfg.gridW || ROOF_GRID_WIDTH;
+  const prevH = cfg.gridH || (ROOF_GRID_ROWS_PER_LEN * (cfg.length || 8));
+  const nextH = ROOF_GRID_ROWS_PER_LEN * len;
   if (cfg.length === len && cfg.heightMap.length === gridW * nextH) return;
 
   const nh = new Uint8Array(gridW * nextH);
