@@ -77,6 +77,12 @@ export class ProjectIO {
       tone_overrides: Array.from(item.toneOverrides.entries())
     }));
 
+    const chkExcludeRef = typeof document !== 'undefined' ? document.getElementById('chk-save-exclude-ref-preview') : null;
+    const excludeRefImages = chkExcludeRef ? Boolean(chkExcludeRef.checked) : Boolean(app.vehicleRefPreview?.excludeImagesOnSave);
+    if (app.vehicleRefPreview) {
+      app.vehicleRefPreview.excludeImagesOnSave = excludeRefImages;
+    }
+
     const projData = {
       version: '4.0',
       base_name: app.baseName,
@@ -98,7 +104,7 @@ export class ProjectIO {
       tile_cutter: app.tileCutter ? app.tileCutter.exportProjectState() : null,
       dat_generator: app.datGenerator ? app.datGenerator.exportProjectState() : null,
       vehicle_series: app.vehicleSeriesState || null,
-      vehicle_ref_previews: app.vehicleRefPreview ? app.vehicleRefPreview.toProjectDict() : null,
+      vehicle_ref_previews: app.vehicleRefPreview ? app.vehicleRefPreview.toProjectDict({ excludeImages: excludeRefImages }) : null,
       roof_hand_layer: app.roofHandLayer ? app.roofHandLayer.toProjectDict() : null,
       layers: app.layers.map(l => ({
         name: l.name,

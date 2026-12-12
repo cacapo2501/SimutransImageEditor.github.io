@@ -93,6 +93,9 @@ export function renderSidebarUI() {
             <button id="btn-save-proj-as">別名保存</button>
             <button id="btn-load-proj">再開 (読込)</button>
           </div>
+          <label class="mt-05" title="オンにすると、プロジェクト保存時に海側・山側の参考プレビュー画像データを保存JSONへ含めず軽量保存します">
+            <input type="checkbox" id="chk-save-exclude-ref-preview"> 保存時にプレビュー画像を取り込まない
+          </label>
         </div>
       </details>
 

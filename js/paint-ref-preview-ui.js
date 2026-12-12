@@ -38,6 +38,11 @@ export class PaintRefPreviewController {
           </label>
           <span style="font-size:10px; color:#9ca3af; margin-left:auto;">📂画像 / 📋貼付 / 🔍実車検索</span>
         </div>
+        <div class="row" style="gap:6px; align-items:center; flex-wrap:wrap; margin-top:3px;">
+          <label style="font-size:11px; cursor:pointer;" title="オンにすると、プロジェクト保存時に海側・山側の参考プレビュー画像をJSONに含めず軽量保存します">
+            <input type="checkbox" id="chk-paint-ref-exclude-save"> 保存時にプレビュー画像を取り込まない
+          </label>
+        </div>
         <div id="paint-ref-wiki-picker" class="paint-ref-wiki-box" style="display:none;"></div>
       </div>
       <div id="paint-ref-list" class="paint-ref-list"></div>
@@ -53,6 +58,15 @@ export class PaintRefPreviewController {
         this.mgr.syncScroll = e.target.checked;
         this.editor?.app?.markDirty?.();
         if (this.mgr.syncScroll) this.syncFromCanvasTransform();
+      };
+    }
+    const chkExcludeSave = document.getElementById('chk-paint-ref-exclude-save');
+    if (chkExcludeSave) {
+      chkExcludeSave.onchange = (e) => {
+        if (!this.mgr) return;
+        this.mgr.excludeImagesOnSave = Boolean(e.target.checked);
+        const sideChk = document.getElementById('chk-save-exclude-ref-preview');
+        if (sideChk) sideChk.checked = this.mgr.excludeImagesOnSave;
       };
     }
     document.getElementById('paint-ref-list')?.addEventListener('scroll', () => this._onRefListScroll());
@@ -183,8 +197,10 @@ export class PaintRefPreviewController {
     const mgr = this.mgr;
     const list = document.getElementById('paint-ref-list');
     const chkSync = document.getElementById('chk-paint-ref-sync-scroll');
+    const chkExcludeSave = document.getElementById('chk-paint-ref-exclude-save');
     if (!mgr || !list) return;
     if (chkSync) chkSync.checked = Boolean(mgr.syncScroll);
+    if (chkExcludeSave) chkExcludeSave.checked = Boolean(mgr.excludeImagesOnSave);
     this._applyPaneVisibility(mgr.visible);
 
     list.innerHTML = '';

@@ -311,6 +311,15 @@ export class ImageIOController {
       const f = await this.pickFileFn('.json');
       if (f) ProjectIO.load(app, f);
     };
+    const chkExcludeRef = document.getElementById('chk-save-exclude-ref-preview');
+    if (chkExcludeRef) {
+      chkExcludeRef.onchange = (e) => {
+        if (!app.vehicleRefPreview) return;
+        app.vehicleRefPreview.excludeImagesOnSave = Boolean(e.target.checked);
+        const refChk = document.getElementById('chk-paint-ref-exclude-save');
+        if (refChk) refChk.checked = app.vehicleRefPreview.excludeImagesOnSave;
+      };
+    }
     document.getElementById('btn-save-png').onclick = () => ProjectIO.exportPng(app);
 
     const btnResetProj = document.getElementById('btn-reset-project');

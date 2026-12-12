@@ -69,6 +69,7 @@ export class VehicleRefPreviewManager {
     this.visible = true;
     this.userToggledVisibility = false;
     this.syncScroll = true;
+    this.excludeImagesOnSave = false;
     this.items = []; // { rowIndex, formName, enId, seaDataUrl, mountainDataUrl, seaNote, mountainNote }
     this.onChanged = null;
   }
@@ -173,23 +174,27 @@ export class VehicleRefPreviewManager {
     this.visible = true;
     this.userToggledVisibility = false;
     this.syncScroll = true;
+    this.excludeImagesOnSave = false;
     this.items = [];
     this.onChanged?.();
   }
 
-  toProjectDict() {
-    const hasData = this.items.some(it => it.seaDataUrl || it.mountainDataUrl || it.seaNote || it.mountainNote);
-    if (!hasData && !this.userToggledVisibility && this.syncScroll) return null;
+  toProjectDict({ excludeImages = null } = {}) {
+    const omitImg = excludeImages !== null ? Boolean(excludeImages) : Boolean(this.excludeImagesOnSave);
+    const hasImageData = !omitImg && this.items.some(it => it.seaDataUrl || it.mountainDataUrl);
+    const hasMeta = this.items.some(it => it.seaNote || it.mountainNote);
+    if (!hasImageData && !hasMeta && !this.userToggledVisibility && this.syncScroll && !omitImg) return null;
     return {
       visible: Boolean(this.visible),
       user_toggled_visibility: Boolean(this.userToggledVisibility),
       sync_scroll: Boolean(this.syncScroll),
+      exclude_images_on_save: omitImg,
       items: this.items.map(it => ({
         row_index: it.rowIndex,
         form_name: it.formName,
         en_id: it.enId,
-        sea_data_url: it.seaDataUrl,
-        mountain_data_url: it.mountainDataUrl,
+        sea_data_url: omitImg ? '' : it.seaDataUrl,
+        mountain_data_url: omitImg ? '' : it.mountainDataUrl,
         sea_note: it.seaNote,
         mountain_note: it.mountainNote
       }))
@@ -205,6 +210,7 @@ export class VehicleRefPreviewManager {
     this.visible = data.visible !== undefined ? Boolean(data.visible) : true;
     this.userToggledVisibility = Boolean(data.user_toggled_visibility);
     this.syncScroll = data.sync_scroll !== undefined ? Boolean(data.sync_scroll) : true;
+    this.excludeImagesOnSave = Boolean(data.exclude_images_on_save);
     const rawItems = Array.isArray(data.items) ? data.items : [];
     this.items = rawItems.map((it, i) => normalizeEntry({
       rowIndex: it.row_index ?? i,
