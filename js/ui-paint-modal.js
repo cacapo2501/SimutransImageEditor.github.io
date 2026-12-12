@@ -231,7 +231,7 @@ export function renderPaintModalUI() {
                 </div>
                 <div class="row mt-05">
                   <span>段階:</span>
-                  <input type="number" id="inp-gray-steps" value="16" min="2" max="64" style="width:50px; background:#1e1e1e; border:1px solid #444; color:#eee; padding:2px;">
+                  <input type="number" id="inp-gray-steps" value="32" min="2" max="64" style="width:50px; background:#1e1e1e; border:1px solid #444; color:#eee; padding:2px;">
                 </div>
                 <button id="btn-gen-base-palette" class="w-100 mt-05">パレット再生成 (SpecialColor回避)</button>
               </div>

@@ -158,6 +158,14 @@ export function renderEditorPaletteUI(editor) {
   const aircraftTools = document.getElementById('aircraft-palette-tools');
 
   if (baseTools) baseTools.style.display = kind === 'base' ? 'block' : 'none';
+  if (kind === 'base') {
+    const inpMax = document.getElementById('inp-gray-max');
+    const inpMin = document.getElementById('inp-gray-min');
+    const inpSteps = document.getElementById('inp-gray-steps');
+    if (inpMax) inpMax.value = pm.basePaletteConfig?.brightestHex || '#FEFEFE';
+    if (inpMin) inpMin.value = pm.basePaletteConfig?.darkestHex || '#404040';
+    if (inpSteps) inpSteps.value = String(pm.basePaletteConfig?.steps || 32);
+  }
   if (maskTools) maskTools.style.display = kind === 'mask' ? 'block' : 'none';
   if (aircraftTools) {
     aircraftTools.style.display = kind === 'aircraftPlan' ? 'block' : 'none';

@@ -228,7 +228,7 @@ export function bindPaletteControls(editor) {
     const pm = editor.app.paletteManager;
     pm.basePaletteConfig.brightestHex = document.getElementById('inp-gray-max').value.trim() || '#FEFEFE';
     pm.basePaletteConfig.darkestHex = document.getElementById('inp-gray-min').value.trim() || '#404040';
-    pm.basePaletteConfig.steps = parseInt(document.getElementById('inp-gray-steps').value, 10) || 16;
+    pm.basePaletteConfig.steps = parseInt(document.getElementById('inp-gray-steps').value, 10) || 32;
     pm.generateBasePalette({ keepAlphaColors: true });
     editor.customDeftilePalette = null;
     editor._renderPaletteUI();

@@ -126,7 +126,10 @@ export function resetFullProjectState(app, {
   app.enableBlur = true;
   app.blurRadius = 0.0;
   app.pixelSnap = true;
-  app.paletteManager?.generateBasePalette?.({ keepAlphaColors: false });
+  if (app.paletteManager) {
+    app.paletteManager.basePaletteConfig = { brightestHex: '#FEFEFE', darkestHex: '#404040', steps: 32 };
+    app.paletteManager.generateBasePalette({ keepAlphaColors: false });
+  }
   if (app.toneTintCtrl) {
     app.toneTintCtrl.selectedMaskTint = null;
   }

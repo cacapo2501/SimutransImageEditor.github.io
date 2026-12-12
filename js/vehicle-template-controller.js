@@ -1,12 +1,18 @@
 // 車両テンプレートライブラリ読込・任意両数編成生成・状態管理コントローラ
-import { loadImageAsync } from './project-io.js';
 import { renderVehicleTemplateModalUI } from './ui-vehicle-template-modal.js';
-import { getBuiltinVehicleTemplates, describeVehicleTemplate } from './vehicle-template-catalog.js';
-import { analyzeVehicleTemplateLayout, computeConsistOutputMetrics, buildConsistBaseCanvas, suggestConsistBaseName } from './vehicle-template-builder.js';
-import { drawTemplateCardThumbnail, renderTemplateLibraryList, renderCustomSlotList, drawConsistPreview } from './vehicle-template-view.js';
+import { getBuiltinVehicleTemplates } from './vehicle-template-catalog.js';
+import { computeConsistOutputMetrics, buildConsistBaseCanvas, suggestConsistBaseName } from './vehicle-template-builder.js';
+import { renderTemplateLibraryList, renderCustomSlotList, drawConsistPreview } from './vehicle-template-view.js';
 import { VehicleTemplateSeriesManager } from './vehicle-template-series.js';
 import { bindVehicleTemplateModalEvents } from './vehicle-template-events.js';
 import { normalizeVehicleSeriesState, reindexEnabledForms, syncVehicleSeriesName } from './vehicle-series-state.js';
+import { buildDefaultBasePalette } from './palette-manager.js';
+import {
+  ensureTemplateLoaded,
+  preloadBuiltinThumbnails,
+  addLocalTemplateFiles,
+  addCurrentBaseAsTemplate
+} from './vehicle-template-custom-loader.js';
 
 export class VehicleTemplateController {
   constructor(app, pickFilesFn = null) {
@@ -17,7 +23,7 @@ export class VehicleTemplateController {
     this.selectedTemplateId = this.templates.find(t => t.name === 'zairai_len80_3door.png')?.id || this.templates[0]?.id || null;
 
     this.carCount = 4;
-    this.assignMode = 'uniform'; // 'uniform' | 'custom'
+    this.assignMode = 'uniform'; // 'uniform' | 'custom' | 'series'
     this.sourceRowIndex = 0;
     this.activeSlotIndex = 0;
     this.slots = [];
@@ -50,6 +56,7 @@ export class VehicleTemplateController {
       this.assignMode = 'series';
       const radio = document.querySelector('input[name="vt-assign-mode"][value="series"]');
       if (radio) radio.checked = true;
+      this.seriesMgr.applyCandidatesToSlots({ switchToSeriesMode: false });
     }
 
     this.renderLibraryList();
@@ -58,7 +65,7 @@ export class VehicleTemplateController {
     if (typeof modal.showModal === 'function') modal.showModal();
     else modal.setAttribute('open', '');
 
-    this._preloadBuiltinThumbnails();
+    preloadBuiltinThumbnails(this);
   }
 
   _getTemplateById(id) {
@@ -69,44 +76,8 @@ export class VehicleTemplateController {
     return this._getTemplateById(this.selectedTemplateId) || this.templates[0] || null;
   }
 
-  // 画像ロードが完了していないテンプレートを遅延読み込みする
-  async _ensureTemplateLoaded(tpl) {
-    if (!tpl || tpl.img) return tpl;
-    if (tpl._loadingPromise) return tpl._loadingPromise;
-    if (!tpl.url) return tpl;
-
-    tpl._loadingPromise = loadImageAsync(tpl.url)
-      .then((img) => {
-        tpl.img = img;
-        const meta = analyzeVehicleTemplateLayout(
-          img.naturalWidth || img.width,
-          img.naturalHeight || img.height,
-          tpl.name,
-          tpl.length
-        );
-        tpl.width = meta.width;
-        tpl.height = meta.height;
-        tpl.unitH = meta.unitH;
-        tpl.rows = meta.rows;
-        tpl.length = meta.length;
-        return tpl;
-      })
-      .catch(() => tpl)
-      .finally(() => {
-        tpl._loadingPromise = null;
-      });
-    return tpl._loadingPromise;
-  }
-
-  async _preloadBuiltinThumbnails() {
-    for (const tpl of this.templates) {
-      if (tpl.img) continue;
-      await this._ensureTemplateLoaded(tpl);
-      drawTemplateCardThumbnail(tpl);
-      if (this.slots.some(s => s.template?.id === tpl.id)) {
-        this.refreshConfigAndPreview();
-      }
-    }
+  _ensureTemplateLoaded(tpl) {
+    return ensureTemplateLoaded(tpl);
   }
 
   _syncSlotsWithCarCount() {
@@ -174,7 +145,7 @@ export class VehicleTemplateController {
     this.selectedTemplateId = tplId;
     const tpl = this._getSelectedTemplate();
     if (tpl && !tpl.img) {
-      await this._ensureTemplateLoaded(tpl);
+      await ensureTemplateLoaded(tpl);
     }
 
     if (tpl) {
@@ -203,6 +174,17 @@ export class VehicleTemplateController {
     ).join('');
     this.sourceRowIndex = Math.max(0, Math.min(rows - 1, this.sourceRowIndex));
     sel.value = String(this.sourceRowIndex);
+  }
+
+  _buildConsistOutput(layoutMode, sepColor) {
+    const defaultPalette = this.app?.paletteManager?.getDefaultBasePalette?.()
+      || buildDefaultBasePalette(this.app?.specialColors);
+    return buildConsistBaseCanvas(this.slots, {
+      layoutMode,
+      separatorColor: sepColor,
+      quantizePalette: defaultPalette,
+      specialColors: this.app?.specialColors
+    });
   }
 
   refreshConfigAndPreview() {
@@ -235,9 +217,23 @@ export class VehicleTemplateController {
         : suggestConsistBaseName(this.slots, layoutMode);
     }
 
-    const selTpl = this._getSelectedTemplate();
+    const activeSlot = this.slots[this.activeSlotIndex] || this.slots[0];
+    if (this.assignMode === 'series' && activeSlot?.template && this.selectedTemplateId !== activeSlot.template.id) {
+      this.selectedTemplateId = activeSlot.template.id;
+      this.sourceRowIndex = activeSlot.rowIndex || 0;
+      this.renderLibraryList();
+    }
+
+    const selTpl = (this.assignMode === 'series' && activeSlot?.template)
+      ? activeSlot.template
+      : this._getSelectedTemplate();
     const selInfo = document.getElementById('lbl-vt-selected-info');
-    if (selInfo && selTpl) selInfo.textContent = `選択中: ${selTpl.name}`;
+    if (selInfo && selTpl) {
+      const formSuffix = (this.assignMode === 'series' && activeSlot?.form?.formName)
+        ? ` (${activeSlot.form.formName})`
+        : '';
+      selInfo.textContent = `選択中: ${selTpl.name}${formSuffix}`;
+    }
 
     const metrics = computeConsistOutputMetrics(this.slots, { layoutMode });
     const outBadge = document.getElementById('lbl-vt-out-size');
@@ -250,13 +246,13 @@ export class VehicleTemplateController {
     if (!this.slots.every(s => s.template?.img)) {
       this.slots.forEach(s => {
         if (s.template && !s.template.img) {
-          this._ensureTemplateLoaded(s.template).then(() => this.refreshConfigAndPreview());
+          ensureTemplateLoaded(s.template).then(() => this.refreshConfigAndPreview());
         }
       });
       return;
     }
 
-    this.previewCanvas = buildConsistBaseCanvas(this.slots, { layoutMode, separatorColor: sepColor });
+    this.previewCanvas = this._buildConsistOutput(layoutMode, sepColor);
     this._drawPreview();
   }
 
@@ -268,74 +264,12 @@ export class VehicleTemplateController {
     });
   }
 
-  async addLocalFiles(files) {
-    const list = Array.from(files || []).filter(f => /\.(png|bmp|gif|webp)$/i.test(f.name) || f.type?.startsWith('image/'));
-    if (list.length === 0) return;
-
-    let firstAddedId = null;
-    for (const file of list) {
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await loadImageAsync(url);
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        const meta = analyzeVehicleTemplateLayout(w, h, file.name);
-        const id = `custom:${this.customCountSeq++}:${file.name}`;
-        this.templates.unshift({
-          id,
-          sourceType: 'custom',
-          url: null,
-          name: file.name,
-          displayLabel: `引用 / ${describeVehicleTemplate(file.name)}`,
-          category: 'custom',
-          length: meta.length,
-          width: meta.width,
-          height: meta.height,
-          unitH: meta.unitH,
-          rows: meta.rows,
-          img
-        });
-        if (!firstAddedId) firstAddedId = id;
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    if (firstAddedId) {
-      const catSel = document.getElementById('sel-vt-category');
-      if (catSel && catSel.value !== 'all' && catSel.value !== 'custom') catSel.value = 'all';
-      await this.selectTemplate(firstAddedId);
-    } else {
-      this.renderLibraryList();
-    }
+  addLocalFiles(files) {
+    return addLocalTemplateFiles(this, files);
   }
 
   addCurrentBaseTemplate() {
-    const app = this.app;
-    if (!app?.baseImage) {
-      alert('現在開いているベース画像がありません。');
-      return;
-    }
-    const w = app.baseW || app.baseImage.naturalWidth || app.baseImage.width;
-    const h = app.baseH || app.baseImage.naturalHeight || app.baseImage.height;
-    const name = app.baseName || 'current_base.png';
-    const meta = analyzeVehicleTemplateLayout(w, h, name);
-    const id = `custom:${this.customCountSeq++}:${name}`;
-    this.templates.unshift({
-      id,
-      sourceType: 'custom',
-      url: null,
-      name,
-      displayLabel: '現在のベース画像',
-      category: 'custom',
-      length: meta.length,
-      width: meta.width,
-      height: meta.height,
-      unitH: meta.unitH,
-      rows: meta.rows,
-      img: app.baseImage
-    });
-    this.selectTemplate(id);
+    addCurrentBaseAsTemplate(this);
   }
 
   async applyToApp() {
@@ -343,10 +277,10 @@ export class VehicleTemplateController {
     const sepColor = document.getElementById('sel-vt-sep-color')?.value || '#000000';
 
     for (const s of this.slots) {
-      if (s.template && !s.template.img) await this._ensureTemplateLoaded(s.template);
+      if (s.template && !s.template.img) await ensureTemplateLoaded(s.template);
     }
 
-    const out = buildConsistBaseCanvas(this.slots, { layoutMode, separatorColor: sepColor });
+    const out = this._buildConsistOutput(layoutMode, sepColor);
     if (!out) {
       alert('テンプレート画像がまだ読み込まれていません。');
       return;
@@ -357,7 +291,6 @@ export class VehicleTemplateController {
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
     const openPaint = Boolean(document.getElementById('chk-vt-open-paint')?.checked);
 
-    // 形式入力・候補リストをベース読込リセット後に引き継ぐため退避する
     const seriesInputName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
     let nextSeriesState = this.seriesMgr ? normalizeVehicleSeriesState(this.seriesMgr.seriesState) : null;
     if (nextSeriesState) {

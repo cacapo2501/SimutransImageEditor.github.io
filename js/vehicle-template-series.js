@@ -148,6 +148,19 @@ export class VehicleTemplateSeriesManager {
       const inpCount = document.getElementById('inp-vt-car-count');
       if (inpCount) inpCount.value = String(slots.length);
     }
+    if (slots.length > 0) {
+      if (switchToSeriesMode) {
+        this.ctrl.activeSlotIndex = 0;
+      } else {
+        this.ctrl.activeSlotIndex = Math.max(0, Math.min(slots.length - 1, this.ctrl.activeSlotIndex || 0));
+      }
+      const activeSlot = slots[this.ctrl.activeSlotIndex] || slots[0];
+      if (activeSlot?.template) {
+        this.ctrl.selectedTemplateId = activeSlot.template.id;
+        this.ctrl.sourceRowIndex = activeSlot.rowIndex || 0;
+      }
+      this.ctrl.renderLibraryList();
+    }
     const outNameInp = document.getElementById('inp-vt-out-name');
     if (outNameInp && !outNameInp.dataset.userEdited && slots.length > 0) {
       const layoutMode = document.getElementById('sel-vt-layout')?.value || 'compressed';

@@ -63,6 +63,7 @@ export function renderTemplateLibraryList({
     card.onclick = () => onSelect(tpl.id);
     listEl.appendChild(card);
     if (tpl.img) drawTemplateCardThumbnail(tpl);
+    if (tpl.id === selectedTemplateId) card.scrollIntoView?.({ block: 'nearest' });
   });
 }
 

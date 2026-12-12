@@ -15,6 +15,7 @@ import {
 } from './vehicle-series-state.js';
 import { matchTemplateForCandidate } from './vehicle-series-ai.js';
 import { buildConsistBaseCanvas, suggestConsistBaseName } from './vehicle-template-builder.js';
+import { buildDefaultBasePalette } from './palette-manager.js';
 import { parseAiDatResponse } from './dat-ai-service.js';
 import { collectJaTabEntries, buildJaTabText, parseDatObjectsSummary, deriveSinglePakFilename } from './ja-tab-helper.js';
 import { runMakeobjCompile } from './makeobj-service.js';
@@ -154,7 +155,14 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       }
 
       const layoutMode = params.layoutMode === 'standard' ? 'standard' : 'compressed';
-      const canvas = buildConsistBaseCanvas(slots, { layoutMode, separatorColor: '#000000' });
+      const defaultPalette = app?.paletteManager?.getDefaultBasePalette?.()
+        || buildDefaultBasePalette(app?.specialColors);
+      const canvas = buildConsistBaseCanvas(slots, {
+        layoutMode,
+        separatorColor: '#000000',
+        quantizePalette: defaultPalette,
+        specialColors: app?.specialColors
+      });
       if (!canvas) throw new Error('車両テンプレート画像の構築に失敗しました。');
 
       const outName = seriesState.seriesIdAscii

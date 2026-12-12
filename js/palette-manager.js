@@ -1,18 +1,72 @@
 import { hexToRgb, rgbToHex, rgbaToHex, hexToInt, normalizeColorHex, parseHexColor } from './color-utils.js';
 
+export const DEFAULT_BASE_PALETTE_CONFIG = {
+  brightestHex: '#FEFEFE',
+  darkestHex: '#404040',
+  steps: 32
+};
+
+export const DEFAULT_BASE_EXTRA_COLORS = ['#56656F', '#4C4D4D', '#400807'];
+
+// デフォルトのベースパレット（32段階グラデーション＋追加色、SpecialColor回避）を生成する
+export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_BASE_PALETTE_CONFIG) {
+  const [rMax, gMax, bMax] = hexToRgb(config?.brightestHex || DEFAULT_BASE_PALETTE_CONFIG.brightestHex);
+  const [rMin, gMin, bMin] = hexToRgb(config?.darkestHex || DEFAULT_BASE_PALETTE_CONFIG.darkestHex);
+  const steps = Math.max(2, Math.min(64, parseInt(config?.steps, 10) || DEFAULT_BASE_PALETTE_CONFIG.steps));
+
+  const specialInts = new Set([0xE7FFFF]);
+  if (specialColors) {
+    specialColors.forEach(hex => specialInts.add(hexToInt(hex)));
+  }
+
+  const result = [];
+  const seen = new Set();
+
+  for (let i = 0; i < steps; i++) {
+    const t = steps === 1 ? 0 : i / (steps - 1);
+    let r = Math.round(rMax + (rMin - rMax) * t);
+    let g = Math.round(gMax + (gMin - gMax) * t);
+    let b = Math.round(bMax + (bMin - bMax) * t);
+
+    let rgbInt = (r << 16) | (g << 8) | b;
+    let guard = 0;
+    while (specialInts.has(rgbInt) && guard < 10) {
+      r = r > 0 ? r - 1 : r + 1;
+      rgbInt = (r << 16) | (g << 8) | b;
+      guard++;
+    }
+
+    const hex = rgbToHex(r, g, b);
+    if (!seen.has(hex)) {
+      seen.add(hex);
+      result.push(hex);
+    }
+  }
+
+  for (const extraHex of DEFAULT_BASE_EXTRA_COLORS) {
+    const clean = normalizeColorHex(extraHex);
+    if (clean && !seen.has(clean) && !specialInts.has(hexToInt(clean))) {
+      seen.add(clean);
+      result.push(clean);
+    }
+  }
+
+  return result;
+}
+
 export class PaletteManager {
   constructor(app) {
     this.app = app;
-    this.basePaletteConfig = {
-      brightestHex: '#FEFEFE',
-      darkestHex: '#404040',
-      steps: 16
-    };
+    this.basePaletteConfig = { ...DEFAULT_BASE_PALETTE_CONFIG };
     this.basePalette = [];
     this.maskPalette = [];
     this.colorLabels = new Map();
     this._loadMaskPalette();
     this.generateBasePalette({ keepAlphaColors: false });
+  }
+
+  getDefaultBasePalette() {
+    return buildDefaultBasePalette(this.app?.specialColors, DEFAULT_BASE_PALETTE_CONFIG);
   }
 
   setColorLabel(hex, label) {
@@ -47,38 +101,8 @@ export class PaletteManager {
   }
 
   generateBasePalette({ keepAlphaColors = true } = {}) {
-    const [rMax, gMax, bMax] = hexToRgb(this.basePaletteConfig.brightestHex || '#FEFEFE');
-    const [rMin, gMin, bMin] = hexToRgb(this.basePaletteConfig.darkestHex || '#404040');
-    const steps = Math.max(2, Math.min(64, parseInt(this.basePaletteConfig.steps, 10) || 16));
-
-    const specialInts = new Set([0xE7FFFF]);
-    if (this.app && this.app.specialColors) {
-      this.app.specialColors.forEach(hex => specialInts.add(hexToInt(hex)));
-    }
-
-    const result = [];
-    const seen = new Set();
-
-    for (let i = 0; i < steps; i++) {
-      const t = steps === 1 ? 0 : i / (steps - 1);
-      let r = Math.round(rMax + (rMin - rMax) * t);
-      let g = Math.round(gMax + (gMin - gMax) * t);
-      let b = Math.round(bMax + (bMin - bMax) * t);
-
-      let rgbInt = (r << 16) | (g << 8) | b;
-      let guard = 0;
-      while (specialInts.has(rgbInt) && guard < 10) {
-        r = r > 0 ? r - 1 : r + 1;
-        rgbInt = (r << 16) | (g << 8) | b;
-        guard++;
-      }
-
-      const hex = rgbToHex(r, g, b);
-      if (!seen.has(hex)) {
-        seen.add(hex);
-        result.push(hex);
-      }
-    }
+    const result = buildDefaultBasePalette(this.app?.specialColors, this.basePaletteConfig);
+    const seen = new Set(result);
 
     // 既存の32bitアルファ付き色を維持（ベース画像が32bitの場合の利便性維持）
     if (keepAlphaColors && Array.isArray(this.basePalette)) {
