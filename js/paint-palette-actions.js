@@ -217,7 +217,6 @@ export function bindPaletteControls(editor) {
   const aiPalCtrl = editor.aiPaletteCtrl || new PaintAiPaletteController(editor);
   editor.aiPaletteCtrl = aiPalCtrl;
   bindClick('btn-open-ai-palette', () => aiPalCtrl.openDialog());
-  bindClick('btn-palette-ai-colors', () => aiPalCtrl.openDialog());
 
   const selUnit = document.getElementById('sel-aircraft-ramp-unit');
   if (selUnit) {

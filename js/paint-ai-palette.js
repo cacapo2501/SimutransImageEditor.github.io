@@ -1,17 +1,18 @@
-// ペイント画像作成時の生成AI採色取得モーダル制御コントローラ
+// ペイントエディタ(マスク画像編集専用)の生成AI採色取得モーダル制御コントローラ
 import {
   DEFAULT_GEMINI_MODEL,
   GEMINI_MODELS,
   loadGeminiConfig,
   saveGeminiConfig,
-  requestDatFromGemini,
   pasteClipboardIntoTextarea
 } from './dat-ai-service.js';
 import { renderPaintAiPaletteModalUI } from './ui-paint-ai-palette.js';
 import { syncVehicleSeriesName } from './vehicle-series-state.js';
 import {
+  isExcludedMaskPart,
   resolveSafePaletteHex,
   buildAiPalettePrompt,
+  requestAiPaletteFromGemini,
   parseAiPaletteResponse
 } from './paint-ai-palette-service.js';
 
@@ -24,6 +25,7 @@ export class PaintAiPaletteController {
     this.isFetching = false;
     this.items = [];
     this.lastSummary = '';
+    this.lastDisambigText = '';
   }
 
   _ensureInitialized() {
@@ -34,6 +36,10 @@ export class PaintAiPaletteController {
   }
 
   openDialog() {
+    if (this.editor.targetType !== 'mask') {
+      alert('生成AI採色取得は「マスク画像を編集」時のみ使用できます。');
+      return;
+    }
     this._ensureInitialized();
     const modal = document.getElementById('modal-ai-palette');
     if (!modal) return;
@@ -42,13 +48,7 @@ export class PaintAiPaletteController {
     const vs = app?.vehicleSeriesState;
     const inpSub = document.getElementById('inp-ai-pal-subject');
     const inpHint = document.getElementById('inp-ai-pal-hint');
-    const selPurpose = document.getElementById('sel-ai-pal-purpose');
 
-    if (selPurpose) {
-      selPurpose.value = this.editor.targetType === 'mask' ? 'mask' : 'base';
-    }
-
-    // 前段（車両テンプレ形式入力・dat AI）で入力された形式名・塗装要約を自動引き継ぎ
     const fallbackSubject = vs?.seriesName
       || document.getElementById('inp-dat-ai-prompt')?.value?.trim()
       || (app?.baseName || '').replace(/\.png$/i, '').replace(/(_c\d+def|_s\d+def|_def|_base)$/i, '');
@@ -62,10 +62,11 @@ export class PaintAiPaletteController {
 
     this._syncApiInputs();
 
-    // 形式解析時に採色候補が既に取得されている場合は初期プレビューに表示
+    // 形式解析時に採色候補が既に取得されている場合は不要部位を除外して初期表示
     if (this.items.length === 0 && Array.isArray(vs?.paletteColors) && vs.paletteColors.length > 0) {
       const avoid = document.getElementById('chk-ai-pal-avoid-special')?.checked !== false;
       this.items = vs.paletteColors
+        .filter(c => !isExcludedMaskPart(c.role, c.note))
         .map((c, idx) => {
           const safe = resolveSafePaletteHex(c.hex, { avoidSpecial: avoid, specialColors: app?.specialColors });
           if (!safe) return null;
@@ -79,7 +80,8 @@ export class PaintAiPaletteController {
         })
         .filter(Boolean);
       this.lastSummary = `前段の形式解析 (${vs.seriesName || '指定車両'}) から ${this.items.length}色を引き継ぎました`;
-      this._setStatus('前段の形式情報から採色候補を引き継ぎました（再取得も可能です）');
+      this.lastDisambigText = vs.seriesName ? `引継対象: ${vs.seriesName}` : '';
+      this._setStatus('前段の形式情報からマスク用採色候補を引き継ぎました（Web照合付きで再取得も可能）');
     }
 
     this._renderResults();
@@ -121,17 +123,18 @@ export class PaintAiPaletteController {
   _collectPromptArgs() {
     return {
       subject: (document.getElementById('inp-ai-pal-subject')?.value || '').trim(),
-      purpose: document.getElementById('sel-ai-pal-purpose')?.value || 'mask',
-      countRange: document.getElementById('sel-ai-pal-count')?.value || '6-8',
+      disambig: (document.getElementById('inp-ai-pal-disambig')?.value || '').trim(),
+      countRange: document.getElementById('sel-ai-pal-count')?.value || '5-7',
       hint: (document.getElementById('inp-ai-pal-hint')?.value || '').trim()
     };
   }
 
   async fetchColorsFromGemini() {
+    if (this.editor.targetType !== 'mask') return;
     if (this.isFetching) return;
     const args = this._collectPromptArgs();
     if (!args.subject) {
-      alert('採色を取得したい対象（車両形式・塗装名・テーマ）を入力してください。');
+      alert('採色を取得したい車両形式名を入力してください。');
       document.getElementById('inp-ai-pal-subject')?.focus();
       return;
     }
@@ -146,15 +149,24 @@ export class PaintAiPaletteController {
       return;
     }
 
+    const useSearch = document.getElementById('chk-ai-pal-web-search')?.checked !== false;
     const btn = document.getElementById('btn-ai-pal-fetch');
     this.isFetching = true;
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ 採色取得中...'; }
-    this._setStatus(`AIから採色を取得中 (${cfg.model})...`);
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 照合・取得中...'; }
+    this._setStatus(useSearch ? `実車塗装をWeb照合中 (${cfg.model})...` : `AIから採色を取得中 (${cfg.model})...`);
 
     try {
       const prompt = buildAiPalettePrompt(args);
-      const raw = await requestDatFromGemini({ apiKey: cfg.apiKey, model: cfg.model, prompt });
-      this._applyRawJson(raw, args.subject);
+      const res = await requestAiPaletteFromGemini({
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+        prompt,
+        useSearchGrounding: useSearch
+      });
+      this._applyRawJson(res.text, args.subject, {
+        usedSearch: res.usedSearch,
+        searchQueries: res.searchQueries
+      });
     } catch (err) {
       this._setStatus(`エラー: ${err.message || err}`, true);
       alert(err.message || String(err));
@@ -164,7 +176,7 @@ export class PaintAiPaletteController {
     }
   }
 
-  _applyRawJson(rawText, subjectName = '') {
+  _applyRawJson(rawText, subjectName = '', searchMeta = {}) {
     const avoidSpecial = document.getElementById('chk-ai-pal-avoid-special')?.checked !== false;
     const parsed = parseAiPaletteResponse(rawText, {
       avoidSpecial,
@@ -173,22 +185,39 @@ export class PaintAiPaletteController {
     this.items = parsed.items;
     this.lastSummary = parsed.summary;
 
+    const notes = [];
+    if (parsed.identified) notes.push(`特定: ${parsed.identified}`);
+    if (parsed.excludedConfused) notes.push(`混同除外: ${parsed.excludedConfused}`);
+    if (searchMeta.usedSearch) {
+      const qStr = searchMeta.searchQueries?.length ? ` (${searchMeta.searchQueries.slice(0, 2).join(', ')})` : '';
+      notes.push(`Web検索照合済${qStr}`);
+    }
+    if (parsed.excludedCount > 0) {
+      notes.push(`サッシ/窓/灯火/床下 ${parsed.excludedCount}件除外`);
+    }
+    this.lastDisambigText = notes.join(' | ');
+
     syncVehicleSeriesName(this.editor.app, subjectName, {
       liverySummary: parsed.liverySummary || '',
       paletteColors: parsed.items.map(i => ({ hex: i.hex, role: i.role, note: i.note }))
     });
     this._renderResults();
-    this._setStatus(`✓ ${parsed.items.length}色の採色を取得しました`);
+    this._setStatus(`✓ ${parsed.items.length}色のマスク採色を取得しました`);
   }
 
   _renderResults() {
     const listEl = document.getElementById('ai-pal-result-list');
     const sumEl = document.getElementById('lbl-ai-pal-summary');
+    const disEl = document.getElementById('lbl-ai-pal-disambig');
     const btnAppend = document.getElementById('btn-ai-pal-append');
     const btnReplace = document.getElementById('btn-ai-pal-replace');
     if (!listEl) return;
 
     if (sumEl) sumEl.textContent = this.lastSummary;
+    if (disEl) {
+      disEl.style.display = this.lastDisambigText ? '' : 'none';
+      disEl.textContent = this.lastDisambigText;
+    }
     const hasSelected = this.items.some(i => i.checked);
     if (btnAppend) btnAppend.disabled = !hasSelected;
     if (btnReplace) btnReplace.disabled = !hasSelected;
@@ -226,34 +255,24 @@ export class PaintAiPaletteController {
   }
 
   applyToEditorPalette(mode = 'append') {
+    const ed = this.editor;
+    if (ed.targetType !== 'mask') {
+      alert('生成AI採色取得はマスク画像の編集時のみ反映できます。');
+      return;
+    }
     const selected = this.items.filter(i => i.checked);
     if (selected.length === 0) return alert('追加する色を1つ以上選択してください。');
 
-    const ed = this.editor;
     const pm = ed.app.paletteManager;
     const hexes = selected.map(s => s.hex);
-
     selected.forEach((s) => pm.setColorLabel?.(s.hex, s.role));
 
-    if (ed.targetType === 'aircraftPlan' && ed.app.aircraftCtrl) {
-      const cur = ed.app.aircraftCtrl.planPalette || [];
-      ed.app.aircraftCtrl.planPalette = mode === 'replace'
-        ? [...hexes]
-        : [...cur, ...hexes.filter(h => !cur.includes(h))];
-    } else if (ed.targetType === 'deftile') {
-      const cur = ed.customDeftilePalette || [];
-      ed.customDeftilePalette = mode === 'replace'
-        ? [...hexes]
-        : [...cur, ...hexes.filter(h => !cur.includes(h))];
-    } else if (mode === 'replace') {
-      pm.replacePalette(ed.targetType, hexes);
-    } else {
-      pm.appendPalette(ed.targetType, hexes);
-    }
+    if (mode === 'replace') pm.replacePalette('mask', hexes);
+    else pm.appendPalette('mask', hexes);
 
     ed.currentColor = hexes[0];
     ed._renderPaletteUI();
-    ed._showHint(`🎨 生成AI採色をパレットへ${mode === 'replace' ? '置換' : '追加'}しました (${hexes.length}色)`);
+    ed._showHint(`🎨 生成AI採色をマスクパレットへ${mode === 'replace' ? '置換' : '追加'}しました (${hexes.length}色)`);
     document.getElementById('modal-ai-palette')?.close();
   }
 
@@ -274,7 +293,7 @@ export class PaintAiPaletteController {
       const args = this._collectPromptArgs();
       if (!args.subject) return alert('先に対象を入力してください。');
       await navigator.clipboard.writeText(buildAiPalettePrompt(args));
-      this._setStatus('採色用プロンプトをクリップボードにコピーしました');
+      this._setStatus('マスク採色用プロンプトをクリップボードにコピーしました');
     });
 
     const jsonWrap = document.getElementById('ai-pal-json-wrap');

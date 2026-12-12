@@ -1,5 +1,6 @@
 // 鉄道車両の形式名から生成AIで「描くべき形式の候補・テンプレート行数・採色ヒント」を取得するモジュール
 import { extractJsonText, requestDatFromGemini, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
+import { isExcludedMaskPart } from './paint-ai-palette-service.js';
 import {
   normalizeCandidateForm,
   sanitizeAsciiId,
@@ -48,7 +49,7 @@ ${seriesName}
      - "double_cab": 両運転台車（単行・前後両端対応）
 4. "templateFile" は下記テンプレート一覧から外観（新幹線/在来線/路面/機関車、車体長、ドア数、丸屋根/ステンレス等）が最も近いファイル名を 1つ選んでください:
 ${tplList}
-5. 後続のペイント採色機能のため、"liverySummary"（塗分け特徴の簡潔な説明）と "paletteColors"（車体色・帯色・屋根色・前面色・床下等 4〜8色、#E7FFFF や特殊色を避けた #RRGGBB）も併せて出力してください。
+5. 後続のマスク画像採色機能のため、"liverySummary"（塗分け特徴の簡潔な説明）と "paletteColors"（車体地色・帯色・前面塗装・屋根塗装等の塗装色 4〜7色、#E7FFFF や特殊色を避けた #RRGGBB）も出力してください。ただし他番台・他路線の色を混同せず、またサッシ・窓・灯火・床下/台車の色は絶対に含めないでください。
 
 【出力JSONスキーマ（厳守・Markdownコードブロック不要・純粋なJSONのみ）】
 {
@@ -151,6 +152,7 @@ export function parseVehicleSeriesResponse(
   const paletteColors = Array.isArray(parsed?.paletteColors)
     ? parsed.paletteColors
         .filter(c => c && typeof c.hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c.hex.trim()))
+        .filter(c => !isExcludedMaskPart(c.role, c.note))
         .map(c => ({
           hex: c.hex.trim().toUpperCase(),
           role: String(c.role || '').trim(),
