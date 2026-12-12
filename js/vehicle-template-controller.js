@@ -375,7 +375,6 @@ export class VehicleTemplateController {
       this.app.vehicleSeriesState = nextSeriesState;
       syncVehicleSeriesName(this.app, nextSeriesState.seriesName, nextSeriesState);
       this.app.datGenerator?.applyVehicleSeriesContext?.(nextSeriesState);
-      this.app.vehicleRefPreview?.syncRowsFromApp?.();
     }
 
     this.app.isDirty = true;

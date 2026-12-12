@@ -93,7 +93,6 @@ export function resetFullProjectState(app, {
   app.storage?.clearProjectHandle?.();
   app.currentProjectName = null;
   app.vehicleSeriesState = createDefaultVehicleSeriesState();
-  app.vehicleRefPreview?.reset?.();
   ['inp-vt-series-name', 'inp-ai-pal-subject', 'inp-mk-ai-hint'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {

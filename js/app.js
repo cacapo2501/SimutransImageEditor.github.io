@@ -18,7 +18,6 @@ import { VehicleTemplateController } from './vehicle-template-controller.js';
 import { RoofEquipmentController } from './roof-equipment-controller.js';
 import { RoofHandLayerManager } from './roof-hand-layer.js';
 import { bindRoofHandLayerEvents } from './ui-roof-hand-layer.js';
-import { VehicleRefPreviewManager } from './vehicle-ref-preview-state.js';
 import { AircraftMapperController } from './aircraft-mapper.js';
 import { GradientGeneratorController } from './gradient-generator.js';
 import { CityCarLayoutController } from './citycar-layout.js';
@@ -35,7 +34,7 @@ import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.24.0';
+export const APP_VERSION = '5.25.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -101,7 +100,7 @@ class AdvancedMultiplyApp {
     this.layerManager = new LayerManager(this, safePickFile); this.toneTintCtrl = new ToneTintController(this);
     this.deftileBuilder = new DeftileBuilder(this, safePickFile); this.imageIOCtrl = new ImageIOController(this, safePickFile, safePickFiles);
     this.baseMergeCtrl = new BaseMergeController(this, safePickFiles); this.vehicleCtrl = new VehicleLayoutController(this);
-    this.vehicleTemplateCtrl = new VehicleTemplateController(this, safePickFiles); this.vehicleRefPreview = new VehicleRefPreviewManager(this);
+    this.vehicleTemplateCtrl = new VehicleTemplateController(this, safePickFiles);
     this.roofEquipCtrl = new RoofEquipmentController(this, safePickFile); this.roofHandLayer = new RoofHandLayerManager(this, safePickFile);
     this.aircraftCtrl = new AircraftMapperController(this, safePickFile); this.gradientCtrl = new GradientGeneratorController(this);
     this.citycarCtrl = new CityCarLayoutController(this); this.tileCutter = new TileCutterController(this);
@@ -194,7 +193,6 @@ class AdvancedMultiplyApp {
     MaskGenerator.analyzeBaseImage(this, img, name);
     this.setBaseName(name, { updateInput: true });
     this.roofHandLayer?.ensureInitialized({ resizeToBase: true }); this.roofHandLayer?.onChanged?.();
-    this.vehicleRefPreview?.syncRowsFromApp?.();
 
     if (!this.maskImage && !skipAutoMask) {
       const autoName = (name || 'base.png').replace(/\.png$/i, '_paint.png');

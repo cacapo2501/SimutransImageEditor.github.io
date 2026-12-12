@@ -169,7 +169,6 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       app.vehicleSeriesState = seriesState;
       syncVehicleSeriesName(app, seriesState.seriesName, seriesState);
       app.datGenerator?.applyVehicleSeriesContext?.(seriesState);
-      app.vehicleRefPreview?.syncRowsFromApp?.();
       app.isDirty = true;
       app.zoomFit();
       app.render();
