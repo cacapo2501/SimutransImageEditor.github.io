@@ -133,12 +133,14 @@ export class PaintInputController {
       const rowForm = (ed.targetType === 'base' || ed.targetType === 'mask')
         ? resolveRowFormLabelAtY(ed.app?.vehicleSeriesState, py, ed.height)
         : '';
-      const rowSuffix = rowForm ? ` | ${rowForm}` : '';
+      const dirFace = ed.vehicleMirror?.describePoint(px, py) || '';
+      const rowSuffix = [dirFace, rowForm].filter(Boolean).join(' / ');
+      const extraTag = rowSuffix ? ` | ${rowSuffix}` : '';
       if (ed.gridSnap && ed.gridSnap.isPointSnapTool(ed.currentTool)) {
         const [sx, sy] = ed.gridSnap.snapPoint(px, py);
-        coordLbl.textContent = `X: ${px}, Y: ${py} → スナップ(${sx},${sy}) (${ed.width}×${ed.height})${rowSuffix}`;
+        coordLbl.textContent = `X: ${px}, Y: ${py} → スナップ(${sx},${sy}) (${ed.width}×${ed.height})${extraTag}`;
       } else {
-        coordLbl.textContent = `X: ${px}, Y: ${py} (${ed.width}×${ed.height})${rowSuffix}`;
+        coordLbl.textContent = `X: ${px}, Y: ${py} (${ed.width}×${ed.height})${extraTag}`;
       }
     };
 

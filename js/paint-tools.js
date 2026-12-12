@@ -90,6 +90,7 @@ export class PaintToolHandler {
 
     if (ed.currentTool === 'pencil') {
       ed._pushHistory();
+      ed.vehicleMirror?.beginStroke();
       ed._drawPixel(spx, spy);
     } else if (ed.currentTool === 'line') {
       ed.lineStart = [spx, spy];
@@ -99,8 +100,10 @@ export class PaintToolHandler {
     } else if (ed.currentTool === 'bucket') {
       ed._pushHistory();
       const before = ed.repeatMgr ? ed.repeatMgr.snapshotBefore() : null;
+      const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
       floodFill(ed.ctx, ed.width, ed.height, px, py, ed.currentColor, ed.selectionMask);
       if (ed.repeatMgr && before) ed.repeatMgr.applyDiff(before);
+      if (ed.vehicleMirror && beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
       ed.isDrawing = false;
     } else if (ed.currentTool === 'rectSelect') {
       ed.selStart = [px, py];
@@ -164,9 +167,13 @@ export class PaintToolHandler {
 
     const [spx, spy] = ed.gridSnap ? ed.gridSnap.snapForTool(ed.currentTool, px, py) : [px, py];
 
-    if (ed.currentTool === 'line' && ed.lineStart) {
+    if (ed.currentTool === 'pencil') {
+      ed.vehicleMirror?.endStroke();
+    } else if (ed.currentTool === 'line' && ed.lineStart) {
       ed._pushHistory();
+      ed.vehicleMirror?.beginStroke();
       drawLineContinuous(ed.lineStart[0], ed.lineStart[1], spx, spy, (x, y) => ed._drawPixel(x, y));
+      ed.vehicleMirror?.endStroke();
       ed.lineStart = null;
       this.drawOverlay();
     } else if (ed.currentTool === 'rectFill' && ed.rectFillStart) {
@@ -229,6 +236,7 @@ export class PaintToolHandler {
       drawSelectionOverlay(oCtx, ed.width, ed.height, ed.selectionMask);
     }
     if (ed.repeatMgr) ed.repeatMgr.drawOverlay(oCtx);
+    if (ed.vehicleMirror) ed.vehicleMirror.drawOverlay(oCtx);
 
     if (ed.currentTool === 'line' && ed.lineStart && curPos) {
       const [, , , curA] = parseHexColor(ed.currentColor);
@@ -303,7 +311,8 @@ export function updatePaintStatus(ed) {
   const toolLbl = document.getElementById('paint-lbl-tool');
   if (toolLbl) {
     const snapText = (ed.gridSnap && ed.gridSnap.enabled) ? ` | 🧲スナップ: ${ed.gridSnap.stepW}×${ed.gridSnap.stepH}` : '';
-    toolLbl.textContent = `ツール: ${ed.currentTool} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText} (${ed.width}×${ed.height}px)`;
+    const mirrorText = (ed.vehicleMirror && ed.vehicleMirror.isActive()) ? ` | 🚃同時編集: ${ed.vehicleMirror.mode}` : '';
+    toolLbl.textContent = `ツール: ${ed.currentTool} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText}${mirrorText} (${ed.width}×${ed.height}px)`;
   }
 
   if (ed.currentTool === 'hand') {

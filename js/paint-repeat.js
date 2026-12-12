@@ -42,20 +42,24 @@ export class PaintRepeatManager {
     return Boolean(this.enabled && this.editor.selectionMask && this.stepY >= 1 && this.count >= 1);
   }
 
-  // ドット単位描画（GPUコマンドのみで超高速にRGBA上書き・選択範囲外の上方指定pxおきに反復描画）
+  // ドット単位描画（車両対称同時編集＆選択範囲外の上方リピートに対応）
   drawPixel(x, y) {
     const ed = this.editor;
     if (x < 0 || x >= ed.width || y < 0 || y >= ed.height) return;
     if (ed.selectionMask && !ed.selectionMask[y * ed.width + x]) return;
 
-    const [, , , a] = parseHexColor(ed.currentColor);
+    const rgba = parseHexColor(ed.currentColor);
+    const [, , , a] = rgba;
     const fillCss = colorHexToCss(ed.currentColor);
-    if (a < 255) {
-      ed.ctx.clearRect(x, y, 1, 1);
-    }
-    if (a > 0) {
-      ed.ctx.fillStyle = fillCss;
-      ed.ctx.fillRect(x, y, 1, 1);
+
+    if (ed.vehicleMirror && ed.vehicleMirror.isActive()) {
+      ed.vehicleMirror.drawPixelWithMirror(x, y, rgba);
+    } else {
+      if (a < 255) ed.ctx.clearRect(x, y, 1, 1);
+      if (a > 0) {
+        ed.ctx.fillStyle = fillCss;
+        ed.ctx.fillRect(x, y, 1, 1);
+      }
     }
 
     if (this.isActive()) {
@@ -63,10 +67,14 @@ export class PaintRepeatManager {
         const ty = y - k * this.stepY;
         if (ty < 0 || ty >= ed.height) break;
         if (!ed.selectionMask[ty * ed.width + x]) {
-          if (a < 255) ed.ctx.clearRect(x, ty, 1, 1);
-          if (a > 0) {
-            ed.ctx.fillStyle = fillCss;
-            ed.ctx.fillRect(x, ty, 1, 1);
+          if (ed.vehicleMirror && ed.vehicleMirror.isActive()) {
+            ed.vehicleMirror.drawPixelWithMirror(x, ty, rgba);
+          } else {
+            if (a < 255) ed.ctx.clearRect(x, ty, 1, 1);
+            if (a > 0) {
+              ed.ctx.fillStyle = fillCss;
+              ed.ctx.fillRect(x, ty, 1, 1);
+            }
           }
         }
       }
@@ -82,6 +90,7 @@ export class PaintRepeatManager {
 
     const [r, g, b, a] = parseHexColor(ed.currentColor);
     const fillCss = colorHexToCss(ed.currentColor);
+    const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
 
     if (!ed.selectionMask) {
       if (a < 255) ed.ctx.clearRect(x0, y0, w, h);
@@ -89,6 +98,7 @@ export class PaintRepeatManager {
         ed.ctx.fillStyle = fillCss;
         ed.ctx.fillRect(x0, y0, w, h);
       }
+      if (beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
       return;
     }
 
@@ -118,6 +128,7 @@ export class PaintRepeatManager {
       }
     }
     ed.ctx.putImageData(imgData, 0, 0);
+    if (beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
   }
 
   // 一括ピクセル操作前のスナップショット取得

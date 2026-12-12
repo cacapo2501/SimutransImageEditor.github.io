@@ -59,6 +59,22 @@ export function renderPaintModalUI() {
               <button id="btn-paint-flip-h" title="左右反転 (貼付中/選択範囲/全体)">↔ 左右反転</button>
               <button id="btn-paint-flip-v" title="上下反転 (貼付中/選択範囲/全体)">↕ 上下反転</button>
             </div>
+
+            <div class="paint-tool-group guide-control-group" title="鉄道車両(pak64標準/圧縮)の対称方向を同時編集します">
+              <span style="font-size:10px; color:#9cdcfe; font-weight:bold;">🚃 同時編集:</span>
+              <select id="sel-paint-vehicle-mirror" class="snap-select-mini" title="2面/4方向同時編集モード">
+                <option value="off" selected>OFF</option>
+                <option value="S-E">2面: S ↔ E</option>
+                <option value="N-W">2面: N ↔ W</option>
+                <option value="SW-NE">2面: SW ↔ NE</option>
+                <option value="SE-NW">2面: SE ↔ NW</option>
+                <option value="S-E-N-W">4方向: S ↔ E ↔ N ↔ W</option>
+              </select>
+              <label class="inline-chk-lbl" title="車両の正面(赤)・側面(青)・屋根(緑)の目安オーバーレイを表示します（変形形状でもそのまま同時編集可）">
+                <input type="checkbox" id="chk-paint-vehicle-guide"> 面ガイド
+              </label>
+              <button type="button" id="btn-paint-mirror-opts" class="btn-sm" title="影の強さ・窓色自動変換・車体長の詳細設定を開きます">⚙️</button>
+            </div>
           </div>
 
           <div id="paint-toolbar-extra" class="paint-toolbar-row">
@@ -109,6 +125,36 @@ export function renderPaintModalUI() {
               <span style="font-size:10px; color:#aaa;">×</span>
               <input type="number" id="inp-paint-snap-h" class="num-input-mini" value="16" min="1" max="512" title="スナップ高さ(px)">
               <span style="font-size:10px; color:#aaa;">px</span>
+            </div>
+
+            <div class="paint-tool-group guide-control-group" title="車両同時編集時の影の強さ・窓色(#57656F/#4D4D4D)・車体長を設定します">
+              <span style="font-size:10px; color:#9cdcfe;">影連動:</span>
+              <select id="sel-paint-mirror-shadow" class="snap-select-mini">
+                <option value="wall_diff" selected>壁色差分で加減算</option>
+                <option value="direct">そのまま同色</option>
+              </select>
+              <span style="font-size:10px; color:#aaa;">強さ</span>
+              <input type="number" id="inp-paint-mirror-shadow-pct" class="num-input-mini" value="100" min="0" max="250" step="10" title="ベース壁色との差分を掛ける倍率(%)">
+              <span style="font-size:10px; color:#aaa;">%</span>
+              <span style="font-size:10px; color:#9cdcfe; margin-left:4px;">窓色:</span>
+              <select id="sel-paint-mirror-window" class="snap-select-mini" title="S面(#57656F)とE面(#4D4D4D)の窓特殊色の変換ルール">
+                <option value="swap" selected>#57656F↔#4D4D4D 反転</option>
+                <option value="region_force">S面#57656F / E面#4D4D4D 強制</option>
+                <option value="none">変換なし</option>
+              </select>
+              <span style="font-size:10px; color:#aaa; margin-left:4px;">長:</span>
+              <select id="sel-paint-mirror-len" class="snap-select-mini" title="標準512px画像時の車体長(自動判定できない場合に指定)">
+                <option value="auto" selected>自動</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="10">10</option>
+              </select>
+              <label class="inline-chk-lbl" title="SE-NW同時編集時に左右も反転します">
+                <input type="checkbox" id="chk-paint-mirror-senw-flip"> SE-NW反転
+              </label>
             </div>
 
             <div class="paint-tool-group">

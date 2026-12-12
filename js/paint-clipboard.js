@@ -300,6 +300,7 @@ export class PaintClipboardManager {
     }
     ed._pushHistory();
     const before = ed.repeatMgr ? ed.repeatMgr.snapshotBefore() : null;
+    const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
 
     if (ed.selectionMask) {
       compositeFloatingWithSelectionMask(ed, this.floatingLayer);
@@ -307,6 +308,7 @@ export class PaintClipboardManager {
     } else {
       compositeFloatingWithSelectionMask(ed, this.floatingLayer, { ignoreSelectionMask: true });
     }
+    if (beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
 
     this.floatingLayer = null;
     this._updateFloatingBarUI();

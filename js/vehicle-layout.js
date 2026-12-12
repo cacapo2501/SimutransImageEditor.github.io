@@ -33,7 +33,7 @@ const POS_WEST = [337, 30];
 const POS_NW = [412, 29];
 const POS_NE = [492, 35];
 
-function getStandardDirectionRects(len) {
+export function getStandardDirectionRects(len) {
   const wd = bodyWidthDiagonal(len);
   const hd = bodyHeightDiagonal(len);
   const wv = bodyWidthVertical();
@@ -51,6 +51,18 @@ function getStandardDirectionRects(len) {
     { dir: 'NW', x: POS_NW[0],         y: POS_NW[1],         w: wv, h: hv },
     { dir: 'NE', x: POS_NE[0] - wh,    y: POS_NE[1],         w: wh, h: hh }
   ];
+}
+
+// 圧縮配置における1両分の各方向スロット矩形一覧を返す
+export function getCompressedDirectionRects(len) {
+  const rects = getStandardDirectionRects(len);
+  const { h: unitH } = getCompressedUnitSize(len);
+  let cmpX = 0;
+  return rects.map((r) => {
+    const out = { dir: r.dir, x: cmpX, y: 0, w: r.w, h: unitH, bodyH: r.h };
+    cmpX += r.w + 1;
+    return out;
+  });
 }
 
 export function parseVehicleLength(rawVal) {

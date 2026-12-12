@@ -1,0 +1,296 @@
+// ペイントエディタの車両方向対称・2面/4面同時編集＆面ガイド制御マネージャ
+import {
+  VEHICLE_MIRROR_GROUPS,
+  detectVehicleSheetLayout,
+  classifyVehicleRegion,
+  computeMirrorTargets,
+  computeMirroredPixelColor,
+  resolveSourceRegionColor,
+  drawVehicleRegionGuideOverlay
+} from './paint-vehicle-mirror-math.js';
+import { parseHexColor, rgbaToHex } from './color-utils.js';
+import { syncPaintToolbarToggleUI } from './paint-toolbar-layout.js';
+
+function writePixelToCtx(ctx, x, y, [r, g, b, a]) {
+  if (a < 255) ctx.clearRect(x, y, 1, 1);
+  if (a > 0) {
+    ctx.fillStyle = `rgba(${r},${g},${b},${(a / 255).toFixed(4)})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+
+function readRgbaAt(data, width, height, x, y) {
+  if (!data || x < 0 || x >= width || y < 0 || y >= height) return null;
+  const idx = (y * width + x) * 4;
+  return [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
+}
+
+export class PaintVehicleMirrorManager {
+  constructor(editor) {
+    this.editor = editor;
+    this.mode = 'off'; // 'off' | 'S-E' | 'N-W' | 'SW-NE' | 'SE-NW' | 'S-E-N-W'
+    this.showGuide = false;
+    this.shadowMode = 'wall_diff'; // 'wall_diff' | 'direct'
+    this.shadowStrengthPct = 100;
+    this.windowMode = 'swap'; // 'swap' | 'region_force' | 'none'
+    this.overrideLen = 'auto';
+    this.seNwFlip = false;
+    this.strokeBaseline = null;
+  }
+
+  getLayoutInfo() {
+    const ed = this.editor;
+    return detectVehicleSheetLayout(ed.width, ed.height, ed.app?.baseName || '', this.overrideLen);
+  }
+
+  isActive() {
+    return this.mode !== 'off' && Boolean(this.getLayoutInfo());
+  }
+
+  getEffectiveShadowMode() {
+    // マスク画像(塗分け)編集時は壁色差分ではなく同色コピーを既定にする
+    if (this.editor.targetType === 'mask') return 'direct';
+    return this.shadowMode;
+  }
+
+  beginStroke() {
+    if (!this.isActive()) {
+      this.strokeBaseline = null;
+      return null;
+    }
+    const ed = this.editor;
+    this.strokeBaseline = new Uint8ClampedArray(ed.ctx.getImageData(0, 0, ed.width, ed.height).data);
+    return this.strokeBaseline;
+  }
+
+  endStroke() {
+    this.strokeBaseline = null;
+  }
+
+  snapshotBefore() {
+    if (!this.isActive()) return null;
+    const ed = this.editor;
+    return new Uint8ClampedArray(ed.ctx.getImageData(0, 0, ed.width, ed.height).data);
+  }
+
+  // 単一ピクセル描画をソース＋ミラー先へ同時適用する
+  drawPixelWithMirror(x, y, rawRgba = null) {
+    const ed = this.editor;
+    if (x < 0 || x >= ed.width || y < 0 || y >= ed.height) return false;
+    if (ed.selectionMask && !ed.selectionMask[y * ed.width + x]) return false;
+
+    const rgba = rawRgba || parseHexColor(ed.currentColor);
+    const layout = this.getLayoutInfo();
+    if (!layout || this.mode === 'off') {
+      writePixelToCtx(ed.ctx, x, y, rgba);
+      return true;
+    }
+
+    const mapped = computeMirrorTargets(layout, x, y, this.mode, {
+      width: ed.width,
+      height: ed.height,
+      seNwFlip: this.seNwFlip
+    });
+    if (!mapped) {
+      writePixelToCtx(ed.ctx, x, y, rgba);
+      return true;
+    }
+
+    const baseline = this.strokeBaseline || ed.ctx.getImageData(0, 0, ed.width, ed.height).data;
+    const srcRegion = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
+    const srcOut = resolveSourceRegionColor(rgba, mapped.srcDir, srcRegion, this.windowMode);
+    writePixelToCtx(ed.ctx, x, y, srcOut);
+
+    const srcBase = readRgbaAt(baseline, ed.width, ed.height, x, y);
+    const effShadow = this.getEffectiveShadowMode();
+
+    mapped.targets.forEach((t) => {
+      const dstBase = readRgbaAt(baseline, ed.width, ed.height, t.x, t.y);
+      const dstRegion = classifyVehicleRegion(t.dir, t.lx, t.ly, t.dstSlot, layout.len);
+      const outRgba = computeMirroredPixelColor({
+        drawRgba: rgba,
+        srcBaseRgba: srcBase,
+        dstBaseRgba: dstBase,
+        srcDir: mapped.srcDir,
+        dstDir: t.dir,
+        srcRegion,
+        dstRegion,
+        swapWindowColors: t.swapWindowColors,
+        windowMode: this.windowMode,
+        shadowMode: effShadow,
+        shadowStrengthPct: this.shadowStrengthPct,
+        avoidSpecial: ed.targetType === 'base',
+        specialColors: ed.app?.specialColors
+      });
+      writePixelToCtx(ed.ctx, t.x, t.y, outRgba);
+    });
+    return true;
+  }
+
+  // 一括操作（塗りつぶし・色置換・貼付確定・矩形塗潰）の差分をミラー先へ転写する
+  applyDiff(beforeData) {
+    if (!beforeData || !this.isActive()) return false;
+    const ed = this.editor;
+    const layout = this.getLayoutInfo();
+    if (!layout) return false;
+
+    const w = ed.width;
+    const h = ed.height;
+    const imgData = ed.ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const changedPixels = [];
+    const changedSet = new Set();
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pos = y * w + x;
+        const idx = pos * 4;
+        if (
+          d[idx] !== beforeData[idx] ||
+          d[idx + 1] !== beforeData[idx + 1] ||
+          d[idx + 2] !== beforeData[idx + 2] ||
+          d[idx + 3] !== beforeData[idx + 3]
+        ) {
+          changedPixels.push({ x, y, rgba: [d[idx], d[idx + 1], d[idx + 2], d[idx + 3]] });
+          changedSet.add(pos);
+        }
+      }
+    }
+    if (changedPixels.length === 0) return false;
+
+    const effShadow = this.getEffectiveShadowMode();
+    let modified = false;
+
+    for (const cp of changedPixels) {
+      const mapped = computeMirrorTargets(layout, cp.x, cp.y, this.mode, {
+        width: w,
+        height: h,
+        seNwFlip: this.seNwFlip
+      });
+      if (!mapped) continue;
+
+      const srcRegion = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
+      const fixedSrc = resolveSourceRegionColor(cp.rgba, mapped.srcDir, srcRegion, this.windowMode);
+      const sIdx = (cp.y * w + cp.x) * 4;
+      if (fixedSrc[0] !== d[sIdx] || fixedSrc[1] !== d[sIdx + 1] || fixedSrc[2] !== d[sIdx + 2]) {
+        d[sIdx] = fixedSrc[0]; d[sIdx + 1] = fixedSrc[1]; d[sIdx + 2] = fixedSrc[2]; d[sIdx + 3] = fixedSrc[3];
+        modified = true;
+      }
+
+      const srcBase = readRgbaAt(beforeData, w, h, cp.x, cp.y);
+      for (const t of mapped.targets) {
+        const tPos = t.y * w + t.x;
+        if (changedSet.has(tPos)) continue;
+        const dstBase = readRgbaAt(beforeData, w, h, t.x, t.y);
+        const dstRegion = classifyVehicleRegion(t.dir, t.lx, t.ly, t.dstSlot, layout.len);
+        const out = computeMirroredPixelColor({
+          drawRgba: cp.rgba,
+          srcBaseRgba: srcBase,
+          dstBaseRgba: dstBase,
+          srcDir: mapped.srcDir,
+          dstDir: t.dir,
+          srcRegion,
+          dstRegion,
+          swapWindowColors: t.swapWindowColors,
+          windowMode: this.windowMode,
+          shadowMode: effShadow,
+          shadowStrengthPct: this.shadowStrengthPct,
+          avoidSpecial: ed.targetType === 'base',
+          specialColors: ed.app?.specialColors
+        });
+        const tIdx = tPos * 4;
+        d[tIdx] = out[0]; d[tIdx + 1] = out[1]; d[tIdx + 2] = out[2]; d[tIdx + 3] = out[3];
+        modified = true;
+      }
+    }
+
+    if (modified) ed.ctx.putImageData(imgData, 0, 0);
+    return modified;
+  }
+
+  // オーバーレイに車両面ガイド(赤/青/緑)および同時編集対象方向枠を描画する
+  drawOverlay(oCtx) {
+    const layout = this.getLayoutInfo();
+    if (!layout) return;
+    const activeGroup = this.mode !== 'off' ? VEHICLE_MIRROR_GROUPS[this.mode] : null;
+
+    if (this.showGuide) {
+      drawVehicleRegionGuideOverlay(oCtx, layout, { activeGroup });
+      return;
+    }
+    if (!activeGroup) return;
+
+    oCtx.save();
+    oCtx.strokeStyle = 'rgba(255, 220, 40, 0.78)';
+    oCtx.lineWidth = 0.5;
+    for (let row = 0; row < layout.rows; row++) {
+      const rowTop = row * layout.rowStep;
+      for (const slot of layout.rects) {
+        if (!activeGroup.includes(slot.dir)) continue;
+        const baseY = layout.layout === 'compressed' ? rowTop : (rowTop + slot.y);
+        const h = layout.layout === 'compressed' ? layout.rowHeight : slot.h;
+        oCtx.strokeRect(slot.x + 0.25, baseY + 0.25, slot.w - 0.5, h - 0.5);
+      }
+    }
+    oCtx.restore();
+  }
+
+  // 座標表示用の方向名・面名ラベルを返す
+  describePoint(px, py) {
+    const layout = this.getLayoutInfo();
+    if (!layout) return '';
+    const mapped = computeMirrorTargets(layout, px, py, 'ALL', {
+      width: this.editor.width,
+      height: this.editor.height
+    });
+    if (!mapped) return '';
+    const region = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
+    const regionLabel = region === 'front' ? '正面' : (region === 'side' ? '側面' : (region === 'roof' ? '屋根' : ''));
+    return regionLabel ? `${mapped.srcDir}:${regionLabel}` : mapped.srcDir;
+  }
+
+  bindEvents() {
+    const selMode = document.getElementById('sel-paint-vehicle-mirror');
+    const chkGuide = document.getElementById('chk-paint-vehicle-guide');
+    const selShadow = document.getElementById('sel-paint-mirror-shadow');
+    const inpPct = document.getElementById('inp-paint-mirror-shadow-pct');
+    const selWin = document.getElementById('sel-paint-mirror-window');
+    const selLen = document.getElementById('sel-paint-mirror-len');
+    const chkSeNwFlip = document.getElementById('chk-paint-mirror-senw-flip');
+    const btnOpts = document.getElementById('btn-paint-mirror-opts');
+
+    if (selMode) {
+      selMode.onchange = (e) => {
+        this.mode = e.target.value;
+        if (this.mode !== 'off' && !this.getLayoutInfo()) {
+          this.editor._showHint('⚠️ 現在の画像幅は標準(512px)/圧縮車両フォーマットと一致しないため同時編集は無効です');
+        }
+        this.editor._drawOverlay();
+        this.editor._updateStatus();
+      };
+    }
+    if (chkGuide) {
+      chkGuide.onchange = (e) => {
+        this.showGuide = e.target.checked;
+        this.editor._drawOverlay();
+      };
+    }
+    if (selShadow) selShadow.onchange = (e) => { this.shadowMode = e.target.value; };
+    if (inpPct) inpPct.oninput = (e) => {
+      const v = parseInt(e.target.value, 10);
+      this.shadowStrengthPct = Number.isFinite(v) ? Math.max(0, Math.min(250, v)) : 100;
+    };
+    if (selWin) selWin.onchange = (e) => { this.windowMode = e.target.value; };
+    if (selLen) selLen.onchange = (e) => { this.overrideLen = e.target.value; this.editor._drawOverlay(); };
+    if (chkSeNwFlip) chkSeNwFlip.onchange = (e) => { this.seNwFlip = e.target.checked; };
+    if (btnOpts) {
+      btnOpts.onclick = () => {
+        const extraRow = document.getElementById('paint-toolbar-extra');
+        if (extraRow) {
+          extraRow.classList.remove('collapsed');
+          syncPaintToolbarToggleUI(this.editor);
+        }
+      };
+    }
+  }
+}

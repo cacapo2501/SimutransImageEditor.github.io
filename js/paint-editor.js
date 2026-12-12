@@ -6,6 +6,7 @@ import { PaintInputController } from './paint-input.js';
 import { PaintToolHandler, updatePaintStatus } from './paint-tools.js';
 import { PaintOnionSkinManager } from './paint-onion-skin.js';
 import { PaintRepeatManager } from './paint-repeat.js';
+import { PaintVehicleMirrorManager } from './paint-vehicle-mirror.js';
 import { PaintSelectionMover } from './paint-selection-move.js';
 import { PaintGridSnapManager } from './paint-grid-snap.js';
 import { PaintRectHandlesController } from './paint-rect-handles.js';
@@ -42,6 +43,7 @@ export class PaintEditor {
     this.toolHandler = null;
     this.onionSkinMgr = null;
     this.repeatMgr = null;
+    this.vehicleMirror = null;
     this.selMover = null;
     this.gridSnap = null;
     this.rectHandles = null;
@@ -57,10 +59,8 @@ export class PaintEditor {
     this.isDrawing = false;
     this.lastDrawPos = null;
 
-    this.lineStart = null;
-    this.rectFillStart = null;
-    this.selStart = null;
-    this.polyPoints = [];
+    this.lineStart = null; this.rectFillStart = null;
+    this.selStart = null; this.polyPoints = [];
     this.selectionMask = null;
 
     this.showGrid = false;
@@ -104,18 +104,16 @@ export class PaintEditor {
     this.toolHandler = new PaintToolHandler(this);
     this.onionSkinMgr = new PaintOnionSkinManager(this);
     this.repeatMgr = new PaintRepeatManager(this);
+    this.vehicleMirror = new PaintVehicleMirrorManager(this);
     this.selMover = new PaintSelectionMover(this);
     this.gridSnap = new PaintGridSnapManager(this);
     this.rectHandles = new PaintRectHandlesController(this);
     this.textCtrl = new PaintTextController(this);
 
-    this.resizeCtrl.bindEvents();
-    this.trimCtrl.bindEvents();
-    this.inputCtrl.bindAll();
-    this.onionSkinMgr.bindEvents();
-    this.repeatMgr.bindEvents();
-    this.gridSnap.bindEvents();
-    this.textCtrl.bindEvents();
+    this.resizeCtrl.bindEvents(); this.trimCtrl.bindEvents();
+    this.inputCtrl.bindAll(); this.onionSkinMgr.bindEvents();
+    this.repeatMgr.bindEvents(); this.vehicleMirror.bindEvents();
+    this.gridSnap.bindEvents(); this.textCtrl.bindEvents();
 
     const btnToggleLive = document.getElementById('btn-toggle-live-preview-size');
     if (btnToggleLive) {

@@ -227,6 +227,7 @@ export class PaintColorReplaceController {
 
     const beforeSnap = ed._captureHistoryState ? ed._captureHistoryState() : null;
     const before = (selectionOnly && ed.repeatMgr) ? ed.repeatMgr.snapshotBefore() : null;
+    const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
     const imgData = ed.ctx.getImageData(0, 0, ed.width, ed.height);
     const d = imgData.data;
     let replacedCount = 0;
@@ -259,6 +260,7 @@ export class PaintColorReplaceController {
       else ed._pushHistory();
       ed.ctx.putImageData(imgData, 0, 0);
       if (selectionOnly && ed.repeatMgr && before) ed.repeatMgr.applyDiff(before);
+      if (beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
     }
     ed._drawOverlay();
     this.replaceModal.close();

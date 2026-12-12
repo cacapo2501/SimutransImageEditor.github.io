@@ -1,0 +1,319 @@
+// Simutrans 鉄道車両（pak64基準）の8方向スロット検出・正面/側面/屋根判定・対称反転＆影差分計算モジュール
+import { getStandardDirectionRects, getCompressedDirectionRects } from './vehicle-layout.js';
+import { findCompressedSpecByWidth, inferVehicleLengthFromName } from './vehicle-template-builder.js';
+import { hexToInt, hexToRgb, rgbToHex } from './color-utils.js';
+
+export const WINDOW_S_HEX = '#57656F';
+export const WINDOW_E_HEX = '#4D4D4D';
+const WINDOW_S_RGB = [87, 101, 111];
+const WINDOW_E_RGB = [77, 77, 77];
+
+export const VEHICLE_MIRROR_GROUPS = {
+  off: [],
+  'S-E': ['S', 'E'],
+  'N-W': ['N', 'W'],
+  'SW-NE': ['SW', 'NE'],
+  'SE-NW': ['SE', 'NW'],
+  'S-E-N-W': ['S', 'E', 'N', 'W'],
+  ALL: ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE']
+};
+
+// キャンバス寸法とベース名から車両シートのレイアウト（圧縮/標準・車体長・各方向矩形）を判定する
+export function detectVehicleSheetLayout(width, height, baseName = '', overrideLen = 'auto') {
+  const w = Math.max(1, parseInt(width, 10) || 1);
+  const h = Math.max(1, parseInt(height, 10) || 1);
+  const forcedLen = overrideLen !== 'auto' && overrideLen ? parseInt(overrideLen, 10) : null;
+
+  if (w === 512 && h >= 64 && h % 64 === 0) {
+    const len = forcedLen || inferVehicleLengthFromName(baseName) || 8;
+    const rows = Math.max(1, Math.floor(h / 64));
+    return {
+      layout: 'standard',
+      len,
+      rows,
+      rowHeight: 64,
+      rowStep: 64,
+      rects: getStandardDirectionRects(len)
+    };
+  }
+
+  const spec = findCompressedSpecByWidth(w);
+  if (spec) {
+    const len = forcedLen || spec.length;
+    const rects = getCompressedDirectionRects(len);
+    const unitH = spec.unitH;
+    const rows = Math.max(1, Math.floor((h + 1) / (unitH + 1)));
+    return {
+      layout: 'compressed',
+      len,
+      rows,
+      rowHeight: unitH,
+      rowStep: unitH + 1,
+      rects
+    };
+  }
+
+  return null;
+}
+
+// pak64 車両の簡易面分類（front=正面[赤], side=側面[青], roof=屋根[緑]）を返す（変形許容のため参考・強制判定用）
+export function classifyVehicleRegion(dir, lx, ly, slot, len = 8) {
+  const w = slot.w;
+  const h = slot.bodyH || slot.h;
+  if (lx < 0 || lx >= w || ly < 0 || ly >= h) return null;
+
+  if (dir === 'SE' || dir === 'NW') {
+    const splitY = Math.max(4, h - 9);
+    return ly < splitY ? 'roof' : 'front';
+  }
+  if (dir === 'SW' || dir === 'NE') {
+    const splitY = Math.floor(h / 2);
+    return ly < splitY ? 'roof' : 'side';
+  }
+
+  // S, E, N, W（斜め方向）：E/W は左右反転して S/N と同じ座標系で判定する
+  const isMirrored = dir === 'E' || dir === 'W';
+  const rx = isMirrored ? (w - 1 - lx) : lx;
+  const hd = 12 + len;
+  const frontW = Math.min(6, Math.max(3, Math.floor(w / 3)));
+
+  if (rx < frontW) {
+    const roofEnd = (hd - 9) + Math.floor(rx / 2);
+    return ly < roofEnd ? 'roof' : 'front';
+  }
+  const roofEnd = (hd - 8) - Math.floor((rx - frontW) / 2);
+  return ly <= roofEnd ? 'roof' : 'side';
+}
+
+// 面ガイドに応じた窓特殊色（S向き面=#57656F / E向き面=#4D4D4D）を返す
+export function getWindowRgbForFace(dir, region) {
+  if (dir === 'SW' || dir === 'NE') return [...WINDOW_S_RGB];
+  if (dir === 'SE' || dir === 'NW') return [...WINDOW_S_RGB];
+  const isEW = dir === 'E' || dir === 'W';
+  if (region === 'front') {
+    return isEW ? [...WINDOW_E_RGB] : [...WINDOW_S_RGB];
+  }
+  if (region === 'side') {
+    return isEW ? [...WINDOW_S_RGB] : [...WINDOW_E_RGB];
+  }
+  return null;
+}
+
+function isHorizontalMirrorPair(dirA, dirB) {
+  const sn = dirA === 'S' || dirA === 'N';
+  const ew = dirA === 'E' || dirA === 'W';
+  const bSn = dirB === 'S' || dirB === 'N';
+  const bEw = dirB === 'E' || dirB === 'W';
+  if ((sn && bEw) || (ew && bSn)) return true;
+  if ((dirA === 'SW' && dirB === 'NE') || (dirA === 'NE' && dirB === 'SW')) return true;
+  return false;
+}
+
+// 座標 (px, py) がどの方向スロット・行に属するか特定し、同時編集先ピクセル一覧を返す
+export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, seNwFlip = false } = {}) {
+  if (!layoutInfo || !mode || mode === 'off') return null;
+  const group = VEHICLE_MIRROR_GROUPS[mode];
+  if (!group || group.length < 2) return null;
+
+  const row = Math.floor(py / layoutInfo.rowStep);
+  if (row < 0 || row >= layoutInfo.rows) return null;
+  const rowTop = row * layoutInfo.rowStep;
+  const localRowY = py - rowTop;
+  if (layoutInfo.layout === 'compressed' && localRowY >= layoutInfo.rowHeight) return null;
+
+  let srcSlot = null;
+  let lx = 0;
+  let ly = 0;
+
+  for (const r of layoutInfo.rects) {
+    if (!group.includes(r.dir)) continue;
+    if (px < r.x || px >= r.x + r.w) continue;
+    if (layoutInfo.layout === 'compressed') {
+      if (localRowY >= 0 && localRowY < r.h) {
+        srcSlot = r;
+        lx = px - r.x;
+        ly = localRowY;
+        break;
+      }
+    } else {
+      // 標準配置では変形・屋根嵩上げに対応するため上下方向のマージンを許容する
+      const minY = Math.max(0, r.y - 10);
+      const maxY = Math.min(63, r.y + r.h + 6);
+      if (localRowY >= minY && localRowY <= maxY) {
+        srcSlot = r;
+        lx = px - r.x;
+        ly = localRowY - r.y;
+        break;
+      }
+    }
+  }
+  if (!srcSlot) return null;
+
+  const targets = [];
+  for (const dstDir of group) {
+    if (dstDir === srcSlot.dir) continue;
+    const dstSlot = layoutInfo.rects.find(r => r.dir === dstDir);
+    if (!dstSlot) continue;
+
+    const flipH = (dstDir === 'SE' || dstDir === 'NW')
+      ? Boolean(seNwFlip)
+      : isHorizontalMirrorPair(srcSlot.dir, dstDir);
+    const tx = dstSlot.x + (flipH ? (dstSlot.w - 1 - lx) : lx);
+    const ty = layoutInfo.layout === 'compressed'
+      ? (rowTop + ly)
+      : (rowTop + dstSlot.y + ly);
+
+    if (tx < 0 || tx >= width || ty < 0 || ty >= height) continue;
+    if (layoutInfo.layout === 'standard') {
+      const dstLocalY = ty - rowTop;
+      if (dstLocalY < 0 || dstLocalY >= 64) continue;
+    }
+
+    const swapWindowColors = isHorizontalMirrorPair(srcSlot.dir, dstDir) && srcSlot.dir !== 'SW' && srcSlot.dir !== 'NE';
+    targets.push({
+      dir: dstDir,
+      x: tx,
+      y: ty,
+      lx: flipH ? (dstSlot.w - 1 - lx) : lx,
+      ly,
+      flipH,
+      swapWindowColors,
+      srcSlot,
+      dstSlot
+    });
+  }
+
+  return {
+    row,
+    srcDir: srcSlot.dir,
+    srcSlot,
+    lx,
+    ly,
+    targets
+  };
+}
+
+function isSameRgb(a, b) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function isBgRgb(rgba) {
+  return rgba[3] === 0 || (rgba[0] === 231 && rgba[1] === 255 && rgba[2] === 255);
+}
+
+function avoidSpecialCollision(r, g, b, specialInts) {
+  let cr = r;
+  let rgbInt = (cr << 16) | (g << 8) | b;
+  let guard = 0;
+  while (specialInts.has(rgbInt) && guard < 12) {
+    cr = cr > 0 ? cr - 1 : cr + 1;
+    rgbInt = (cr << 16) | (g << 8) | b;
+    guard++;
+  }
+  return [cr, g, b];
+}
+
+// ソース側の色と反転前ベース壁色の差分・窓色変換ルールから、ミラー先の描画RGBAを算出する
+export function computeMirroredPixelColor({
+  drawRgba,
+  srcBaseRgba,
+  dstBaseRgba,
+  srcDir,
+  dstDir,
+  srcRegion,
+  dstRegion,
+  swapWindowColors = false,
+  windowMode = 'swap',
+  shadowMode = 'wall_diff',
+  shadowStrengthPct = 100,
+  avoidSpecial = true,
+  specialColors = null
+}) {
+  const [r, g, b, a] = drawRgba;
+  if (a === 0 || (r === 231 && g === 255 && b === 255)) {
+    return [r, g, b, a];
+  }
+
+  const isWinS = isSameRgb(drawRgba, WINDOW_S_RGB);
+  const isWinE = isSameRgb(drawRgba, WINDOW_E_RGB);
+  if (isWinS || isWinE) {
+    if (windowMode === 'region_force') {
+      const forced = getWindowRgbForFace(dstDir, dstRegion);
+      if (forced) return [forced[0], forced[1], forced[2], a];
+    } else if (windowMode === 'swap' && swapWindowColors) {
+      const swapped = isWinS ? WINDOW_E_RGB : WINDOW_S_RGB;
+      return [swapped[0], swapped[1], swapped[2], a];
+    }
+    return [r, g, b, a];
+  }
+
+  const specialInts = new Set([0xE7FFFF]);
+  if (specialColors) {
+    specialColors.forEach(c => specialInts.add(hexToInt(c)));
+  }
+  const drawInt = (r << 16) | (g << 8) | b;
+  if (specialInts.has(drawInt)) {
+    return [r, g, b, a];
+  }
+
+  if (shadowMode === 'wall_diff' && srcBaseRgba && dstBaseRgba && !isBgRgb(srcBaseRgba) && !isBgRgb(dstBaseRgba)) {
+    const srcInt = (srcBaseRgba[0] << 16) | (srcBaseRgba[1] << 8) | srcBaseRgba[2];
+    const dstInt = (dstBaseRgba[0] << 16) | (dstBaseRgba[1] << 8) | dstBaseRgba[2];
+    if (!specialInts.has(srcInt) && !specialInts.has(dstInt)) {
+      const rawPct = Number(shadowStrengthPct);
+      const pct = Number.isFinite(rawPct) ? rawPct : 100;
+      const scale = Math.max(0, Math.min(2.5, pct / 100));
+      let tr = Math.max(0, Math.min(255, Math.round(dstBaseRgba[0] + (r - srcBaseRgba[0]) * scale)));
+      let tg = Math.max(0, Math.min(255, Math.round(dstBaseRgba[1] + (g - srcBaseRgba[1]) * scale)));
+      let tb = Math.max(0, Math.min(255, Math.round(dstBaseRgba[2] + (b - srcBaseRgba[2]) * scale)));
+      if (avoidSpecial) {
+        [tr, tg, tb] = avoidSpecialCollision(tr, tg, tb, specialInts);
+      }
+      return [tr, tg, tb, a];
+    }
+  }
+
+  return [r, g, b, a];
+}
+
+// 面向き強制モード時にソース側ピクセルの色を補正する
+export function resolveSourceRegionColor(drawRgba, dir, region, windowMode = 'swap') {
+  if (windowMode !== 'region_force') return drawRgba;
+  if (!isSameRgb(drawRgba, WINDOW_S_RGB) && !isSameRgb(drawRgba, WINDOW_E_RGB)) return drawRgba;
+  const forced = getWindowRgbForFace(dir, region);
+  return forced ? [forced[0], forced[1], forced[2], drawRgba[3]] : drawRgba;
+}
+
+// オーバーレイキャンバスに正面(赤)・側面(青)・屋根(緑)の目安ガイドを描画する
+export function drawVehicleRegionGuideOverlay(oCtx, layoutInfo, { activeGroup = null } = {}) {
+  if (!oCtx || !layoutInfo) return;
+  const COLORS = {
+    front: 'rgba(255, 50, 50, 0.34)',
+    side: 'rgba(40, 120, 255, 0.34)',
+    roof: 'rgba(40, 210, 70, 0.30)'
+  };
+
+  for (let row = 0; row < layoutInfo.rows; row++) {
+    const rowTop = row * layoutInfo.rowStep;
+    for (const slot of layoutInfo.rects) {
+      const h = slot.bodyH || slot.h;
+      const baseY = layoutInfo.layout === 'compressed' ? rowTop : (rowTop + slot.y);
+      const isHighlighted = Array.isArray(activeGroup) && activeGroup.includes(slot.dir);
+
+      for (let ly = 0; ly < h; ly++) {
+        for (let lx = 0; lx < slot.w; lx++) {
+          const region = classifyVehicleRegion(slot.dir, lx, ly, slot, layoutInfo.len);
+          if (!region) continue;
+          oCtx.fillStyle = COLORS[region];
+          oCtx.fillRect(slot.x + lx, baseY + ly, 1, 1);
+        }
+      }
+
+      if (isHighlighted) {
+        oCtx.strokeStyle = 'rgba(255, 220, 40, 0.85)';
+        oCtx.lineWidth = 0.5;
+        oCtx.strokeRect(slot.x + 0.25, baseY + 0.25, slot.w - 0.5, (layoutInfo.layout === 'compressed' ? layoutInfo.rowHeight : slot.h) - 0.5);
+      }
+    }
+  }
+}
