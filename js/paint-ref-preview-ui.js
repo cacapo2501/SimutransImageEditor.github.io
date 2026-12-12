@@ -2,12 +2,10 @@
  * ペイントエディタ内の「海側・山側 1両ずつ参考画像プレビュー＆スクロール連動」UI制御
  */
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
-import { loadGeminiConfig } from './dat-ai-service.js';
 import { fileOrBlobToRefDataUrl } from './vehicle-ref-preview-state.js';
 import {
   searchTrainPhotosWikimedia,
-  fetchCorsImageAsDataUrl,
-  generateAiSideReferencePair
+  fetchCorsImageAsDataUrl
 } from './vehicle-ref-preview-ai.js';
 
 export class PaintRefPreviewController {
@@ -38,7 +36,7 @@ export class PaintRefPreviewController {
           <label style="font-size:11px; cursor:pointer;" title="ペイントキャンバスの上下スクロールと参考車両カードを連動させます">
             <input type="checkbox" id="chk-paint-ref-sync-scroll" checked> 🔗 スクロール連動
           </label>
-          <button type="button" id="btn-ref-ai-all" class="btn-sm btn-primary" style="margin-left:auto;" title="Gemini APIで全両の海側・山側参考図を一括生成します">✨ 全両AI図生成</button>
+          <span style="font-size:10px; color:#9ca3af; margin-left:auto;">📂画像 / 📋貼付 / 🔍実車検索</span>
         </div>
         <div id="paint-ref-wiki-picker" class="paint-ref-wiki-box" style="display:none;"></div>
       </div>
@@ -57,7 +55,6 @@ export class PaintRefPreviewController {
         if (this.mgr.syncScroll) this.syncFromCanvasTransform();
       };
     }
-    document.getElementById('btn-ref-ai-all')?.addEventListener('click', () => this._generateAllWithAi());
     document.getElementById('paint-ref-list')?.addEventListener('scroll', () => this._onRefListScroll());
   }
 
@@ -205,13 +202,8 @@ export class PaintRefPreviewController {
       head.className = 'paint-ref-card-head';
       head.innerHTML = `
         <span class="paint-ref-card-title">${item.rowIndex + 1}両目 (${item.rowIndex}行目): ${this._esc(item.formName)}</span>
-        <button type="button" class="btn-sm btn-card-ai" title="この車両の海側/山側参考図をAI生成">✨ AI</button>
       `;
-      head.onclick = (e) => {
-        if (e.target.closest('.btn-card-ai')) return;
-        this.jumpToRow(item.rowIndex);
-      };
-      head.querySelector('.btn-card-ai').onclick = () => this._generateOneWithAi(item.rowIndex);
+      head.onclick = () => this.jumpToRow(item.rowIndex);
       card.appendChild(head);
 
       const sidesWrap = document.createElement('div');
@@ -241,10 +233,10 @@ export class PaintRefPreviewController {
           <button type="button" class="btn-sm act-clear" title="クリア">✕</button>
         </div>
       </div>
-      <div class="paint-ref-img-box" title="${dataUrl ? 'クリックで拡大表示 / ファイルドロップで差替' : 'クリックでファイル選択 / 画像をドラッグ&ドロップ'}">
+      <div class="paint-ref-img-box" title="${dataUrl ? 'クリックで拡大表示 / ファイルドロップで差替' : 'クリックして画像選択 / 画像をドラッグ&ドロップ'}">
         ${dataUrl
           ? `<img src="${dataUrl}" alt="${isSea ? '海側' : '山側'}">`
-          : '<div class="paint-ref-empty">クリックして画像選択 / ドロップ / 📋貼付 / 🔍写真検索</div>'}
+          : '<div class="paint-ref-empty">実車写真未設定（📂選択 / 📋貼付 / D&amp;D / 🔍Wikimedia検索）</div>'}
       </div>
       ${note ? `<div class="paint-ref-note">${this._esc(note)}</div>` : ''}
     `;
@@ -344,33 +336,6 @@ export class PaintRefPreviewController {
     };
     document.getElementById('btn-ref-wiki-go').onclick = runSearch;
     await runSearch();
-  }
-
-  async _generateOneWithAi(rowIndex) {
-    const cfg = loadGeminiConfig();
-    if (!cfg.apiKey) return alert('Gemini API Key が未設定です。「🚃 車両テンプレから作成」等のAI設定でAPIキーを入力してください。');
-    const st = this.editor.app?.vehicleSeriesState;
-    const forms = (st?.forms || []).filter(f => f.enabled !== false);
-    const form = forms[rowIndex] || this.mgr?.ensureItem(rowIndex);
-    this.editor._showHint(`✨ ${form?.formName || `${rowIndex + 1}両目`} の海側・山側参考図を生成中...`);
-    try {
-      const pair = await generateAiSideReferencePair({
-        apiKey: cfg.apiKey, model: cfg.model, seriesName: st?.seriesName, form,
-        liverySummary: st?.liverySummary, paletteColors: st?.paletteColors
-      });
-      this.mgr.setSideImage(rowIndex, 'sea', pair.seaDataUrl, pair.seaNote);
-      this.mgr.setSideImage(rowIndex, 'mountain', pair.mountainDataUrl, pair.mountainNote);
-      this.editor._showHint('✓ 海側・山側参考図を更新しました');
-    } catch (err) {
-      alert(`AI参考図の生成に失敗しました: ${err.message || err}`);
-    }
-  }
-
-  async _generateAllWithAi() {
-    if (!this.mgr?.items?.length) return;
-    for (const item of this.mgr.items) {
-      await this._generateOneWithAi(item.rowIndex);
-    }
   }
 
   _openLightbox(dataUrl, title) {

@@ -20,7 +20,6 @@ import { collectJaTabEntries, buildJaTabText, parseDatObjectsSummary, deriveSing
 import { runMakeobjCompile } from './makeobj-service.js';
 import { parsePakArgSize } from './dat-icon-generator.js';
 import { getVehicleRegionsForMcp, drawVehicleFeaturesViaMcp } from './mcp-bridge-vehicle-draw.js';
-import { seedDefaultPreviewsFromSeries } from './vehicle-ref-preview-ai.js';
 
 function canvasToBase64Png(canvas) {
   return canvas.toDataURL('image/png').split(',')[1] || '';
@@ -170,7 +169,7 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       app.vehicleSeriesState = seriesState;
       syncVehicleSeriesName(app, seriesState.seriesName, seriesState);
       app.datGenerator?.applyVehicleSeriesContext?.(seriesState);
-      seedDefaultPreviewsFromSeries(app.vehicleRefPreview);
+      app.vehicleRefPreview?.syncRowsFromApp?.();
       app.isDirty = true;
       app.zoomFit();
       app.render();
