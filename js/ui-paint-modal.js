@@ -60,17 +60,15 @@ export function renderPaintModalUI() {
               <button id="btn-paint-flip-v" title="上下反転 (貼付中/選択範囲/全体)">↕ 上下反転</button>
             </div>
 
-            <div class="paint-tool-group guide-control-group" title="鉄道車両(pak64標準/圧縮)の対称方向を同時編集します">
+            <div class="paint-tool-group guide-control-group" id="paint-vehicle-mirror-group" title="鉄道車両(pak64標準/圧縮)の対称方向を同時編集します">
               <span style="font-size:10px; color:#9cdcfe; font-weight:bold;">🚃 同時編集:</span>
-              <select id="sel-paint-vehicle-mirror" class="snap-select-mini" title="2面/4方向同時編集モード">
-                <option value="off" selected>OFF</option>
-                <option value="S-E">2面: S ↔ E</option>
-                <option value="N-W">2面: N ↔ W</option>
-                <option value="SW-NE">2面: SW ↔ NE</option>
-                <option value="SE-NW">2面: SE ↔ NW</option>
-                <option value="S-E-N-W">4方向: S ↔ E ↔ N ↔ W</option>
-              </select>
-              <label class="inline-chk-lbl" title="車両の正面(赤)・側面(青)・屋根(緑)の目安オーバーレイを表示します（変形形状でもそのまま同時編集可）">
+              <label class="inline-chk-lbl" title="同時編集を無効にします"><input type="radio" name="paint-vehicle-mirror-mode" value="off" checked> OFF</label>
+              <label class="inline-chk-lbl" title="2面同時編集 (S ↔ E 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="S-E"> S↔E</label>
+              <label class="inline-chk-lbl" title="2面同時編集 (N ↔ W 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="N-W"> N↔W</label>
+              <label class="inline-chk-lbl" title="2面同時編集 (SW ↔ NE 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="SW-NE"> SW↔NE</label>
+              <label class="inline-chk-lbl" title="2面同時編集 (SE ↔ NW 同期)"><input type="radio" name="paint-vehicle-mirror-mode" value="SE-NW"> SE↔NW</label>
+              <label class="inline-chk-lbl" title="4方向同時編集 (S ↔ E ↔ N ↔ W)"><input type="radio" name="paint-vehicle-mirror-mode" value="S-E-N-W"> S↔E↔N↔W(4面)</label>
+              <label class="inline-chk-lbl" style="margin-left:4px;" title="車両の正面(赤)・側面(青)・屋根(緑)の目安オーバーレイを表示します（変形形状でもそのまま同時編集可）">
                 <input type="checkbox" id="chk-paint-vehicle-guide"> 面ガイド
               </label>
               <button type="button" id="btn-paint-mirror-opts" class="btn-sm" title="影の強さ・窓色自動変換・車体長の詳細設定を開きます">⚙️</button>

@@ -151,3 +151,10 @@
   background: #2b2f36;
   border-top: 1px solid #3f444e;
 }
+
+/* ペイントツールバー内のラジオボタン表示整形 */
+.inline-chk-lbl input[type="radio"] {
+  accent-color: #0078d4;
+  cursor: pointer;
+  margin: 0;
+}

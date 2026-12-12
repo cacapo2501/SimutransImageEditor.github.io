@@ -250,7 +250,7 @@ export class PaintVehicleMirrorManager {
   }
 
   bindEvents() {
-    const selMode = document.getElementById('sel-paint-vehicle-mirror');
+    const modeRadios = document.querySelectorAll('input[name="paint-vehicle-mirror-mode"]');
     const chkGuide = document.getElementById('chk-paint-vehicle-guide');
     const selShadow = document.getElementById('sel-paint-mirror-shadow');
     const inpPct = document.getElementById('inp-paint-mirror-shadow-pct');
@@ -259,8 +259,9 @@ export class PaintVehicleMirrorManager {
     const chkSeNwFlip = document.getElementById('chk-paint-mirror-senw-flip');
     const btnOpts = document.getElementById('btn-paint-mirror-opts');
 
-    if (selMode) {
-      selMode.onchange = (e) => {
+    modeRadios.forEach((radio) => {
+      radio.onchange = (e) => {
+        if (!e.target.checked) return;
         this.mode = e.target.value;
         if (this.mode !== 'off' && !this.getLayoutInfo()) {
           this.editor._showHint('⚠️ 現在の画像幅は標準(512px)/圧縮車両フォーマットと一致しないため同時編集は無効です');
@@ -268,7 +269,7 @@ export class PaintVehicleMirrorManager {
         this.editor._drawOverlay();
         this.editor._updateStatus();
       };
-    }
+    });
     if (chkGuide) {
       chkGuide.onchange = (e) => {
         this.showGuide = e.target.checked;
