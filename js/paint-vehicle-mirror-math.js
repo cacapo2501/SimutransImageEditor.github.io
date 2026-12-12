@@ -8,8 +8,20 @@ export const WINDOW_E_HEX = '#4D4D4D';
 const WINDOW_S_RGB = [87, 101, 111];
 const WINDOW_E_RGB = [77, 77, 77];
 
+export const TWO_WAY_MIRROR_PARTNERS = {
+  S: 'E',
+  E: 'S',
+  N: 'W',
+  W: 'N',
+  SW: 'NE',
+  NE: 'SW',
+  SE: 'NW',
+  NW: 'SE'
+};
+
 export const VEHICLE_MIRROR_GROUPS = {
   off: [],
+  '2way': ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'],
   'S-E': ['S', 'E'],
   'N-W': ['N', 'W'],
   'SW-NE': ['SW', 'NE'],
@@ -188,8 +200,12 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
     : classifyVehicleRegion(srcSlot.dir, lx, ly, srcSlot, layoutInfo.len);
   const useSideReverse = mode === 'S-E-N-W' && effSrcRegion === 'side';
 
+  const targetDirs = mode === '2way'
+    ? (TWO_WAY_MIRROR_PARTNERS[srcSlot.dir] ? [TWO_WAY_MIRROR_PARTNERS[srcSlot.dir]] : [])
+    : group;
+
   const targets = [];
-  for (const dstDir of group) {
+  for (const dstDir of targetDirs) {
     if (dstDir === srcSlot.dir) continue;
     const dstSlot = layoutInfo.rects.find(r => r.dir === dstDir);
     if (!dstSlot) continue;

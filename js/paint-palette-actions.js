@@ -6,7 +6,8 @@ import {
   renderEditorPaletteUI,
   getAircraftTotalHeightMeters,
   syncAircraftRampUI,
-  isAlphaSupportedTarget
+  isAlphaSupportedTarget,
+  stepPaletteColorByDelta
 } from './paint-palette-ui.js';
 import { PaintAiPaletteController } from './paint-ai-palette.js';
 
@@ -232,5 +233,17 @@ export function bindPaletteControls(editor) {
     pm.generateBasePalette({ keepAlphaColors: true });
     editor.customDeftilePalette = null;
     editor._renderPaletteUI();
+  });
+
+  // パレット色選択中にパレット上でマウスホイールを回すと隣の色へ切り替える
+  const onPaletteWheel = (e) => {
+    if (!e || !e.deltaY) return;
+    if (stepPaletteColorByDelta(editor, e.deltaY)) {
+      e.preventDefault();
+    }
+  };
+  ['paint-palette-slots', 'paint-current-color-panel'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('wheel', onPaletteWheel, { passive: false });
   });
 }

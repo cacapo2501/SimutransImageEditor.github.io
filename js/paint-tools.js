@@ -30,7 +30,7 @@ export class PaintToolHandler {
       ? '#00000000'
       : rgbaToHex(p[0], p[1], p[2], allowAlpha ? p[3] : 255);
     ed.currentColor = hex;
-    ed._updateCurrentColorUI();
+    ed.selectedPaletteIndex = -1;
     if (ed.targetType === 'mask' || ed.targetType === 'roofMask') {
       ed.app.paletteManager.addColorToMaskPalette(hex);
       ed._renderPaletteUI();
@@ -38,8 +38,10 @@ export class PaintToolHandler {
       ed.app.paletteManager.addColorToBasePalette(hex);
       ed._renderPaletteUI();
     }
+    ed._updateCurrentColorUI({ scrollIntoView: true });
     const alphaTag = p[3] < 255 ? ` (A:${p[3]})` : '';
-    ed._showHint(`🎯 色を取得しました: ${hex}${alphaTag}`);
+    const palTag = ed.selectedPaletteIndex >= 0 ? ' (パレット選択中)' : '';
+    ed._showHint(`🎯 色を取得しました: ${hex}${alphaTag}${palTag}`);
     return true;
   }
 

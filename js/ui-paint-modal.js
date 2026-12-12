@@ -63,10 +63,7 @@ export function renderPaintModalUI() {
             <div class="paint-tool-group guide-control-group" id="paint-vehicle-mirror-group" title="鉄道車両(pak64標準/圧縮)の対称方向を同時編集します">
               <span style="font-size:10px; color:#9cdcfe; font-weight:bold;">🚃 同時編集:</span>
               <label class="inline-chk-lbl" title="同時編集を無効にします"><input type="radio" name="paint-vehicle-mirror-mode" value="off" checked> OFF</label>
-              <label class="inline-chk-lbl" title="2面同時編集 (S ↔ E 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="S-E"> S↔E</label>
-              <label class="inline-chk-lbl" title="2面同時編集 (N ↔ W 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="N-W"> N↔W</label>
-              <label class="inline-chk-lbl" title="2面同時編集 (SW ↔ NE 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="SW-NE"> SW↔NE</label>
-              <label class="inline-chk-lbl" title="2面同時編集 (SE ↔ NW 同期)"><input type="radio" name="paint-vehicle-mirror-mode" value="SE-NW"> SE↔NW</label>
+              <label class="inline-chk-lbl" title="2面同時編集 (S↔E / N↔W / SW↔NE / SE↔NW をそれぞれ同時に反映)"><input type="radio" name="paint-vehicle-mirror-mode" value="2way"> 2面同時</label>
               <label class="inline-chk-lbl" title="4方向同時編集 (S ↔ E ↔ N ↔ W)"><input type="radio" name="paint-vehicle-mirror-mode" value="S-E-N-W"> S↔E↔N↔W(4面)</label>
               <label class="inline-chk-lbl" style="margin-left:4px; color:#7ee787;" title="位置取りやマスク画像の塗分け時に、影差分や窓色変換を行わず描画中の色と完全に同じ色で同時編集します">
                 <input type="checkbox" id="chk-paint-mirror-same-color"> 描画中の同色(位置取り/マスク用)
@@ -312,7 +309,7 @@ export function renderPaintModalUI() {
                 <button type="button" id="btn-palette-add-picked" class="btn-primary" title="カラーピッカーで任意の色を選んで現在のパレットに追加">＋ 色を追加</button>
                 <button type="button" id="btn-palette-add-current" title="現在の描画色（スポイト等で取得した色）を現在のパレットに登録">＋ 現在色登録</button>
               </div>
-              <span class="info-text">※ダブルクリック/長タップで色編集 / 右クリックで削除</span>
+              <span class="info-text">※ダブルクリック/長タップで色編集 / 右クリックで削除 / ホイールで隣の色へ切替 (キャンバス上はShift+ホイール)</span>
               <div id="paint-palette-slots"></div>
               <div id="paint-palette-empty-msg" class="info-text" style="display:none; text-align:center; padding:10px 0;">
                 パレットは空です。<br>「＋ 色を追加」または「画像からスポイト」で色を追加してください。

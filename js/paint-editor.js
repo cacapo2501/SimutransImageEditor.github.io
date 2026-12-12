@@ -50,6 +50,7 @@ export class PaintEditor {
     this.isTouchMode = typeof window !== 'undefined' && Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
     this.currentColor = '#FFFFFF';
+    this.selectedPaletteIndex = -1;
     this.currentTool = 'pencil';
     this.previousTool = 'pencil';
     this.lastSelectTool = 'rectSelect';
@@ -356,7 +357,7 @@ export class PaintEditor {
   }
 
   _renderPaletteUI() { renderEditorPaletteUI(this); }
-  _updateCurrentColorUI() { updateEditorCurrentColorUI(this); }
+  _updateCurrentColorUI(opts) { updateEditorCurrentColorUI(this, opts); }
 
   _updateTransform() {
     const s = this.zoomLevel;

@@ -180,11 +180,14 @@ export function renderEditorPaletteUI(editor) {
   const editableLimit = kind === 'base' ? pm.basePalette.length : colors.length;
 
   colors.forEach((hex, idx) => {
+    const normHex = normalizeColorHex(hex) || String(hex || '').toUpperCase();
     const [r, g, b, a] = parseHexColor(hex);
     const pct = Math.round((a / 255) * 100);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'palette-color-btn';
+    btn.dataset.color = normHex;
+    btn.dataset.paletteIndex = String(idx);
     btn.style.setProperty('--swatch-color', colorHexToCss(hex));
     if (a < 255) {
       const badge = document.createElement('span');
@@ -259,7 +262,8 @@ export function renderEditorPaletteUI(editor) {
 
     btn.onclick = (e) => {
       if (longPressed) { longPressed = false; e.preventDefault(); return; }
-      editor.currentColor = hex;
+      editor.currentColor = normHex;
+      editor.selectedPaletteIndex = idx;
       updateEditorCurrentColorUI(editor);
       if (colorLabel) editor._showHint(`🎨 ${hex} (${colorLabel})`);
     };
@@ -276,13 +280,55 @@ export function renderEditorPaletteUI(editor) {
     container.appendChild(btn);
   });
 
-  if (colors.length > 0 && !colors.includes(editor.currentColor)) {
+  const curNorm = normalizeColorHex(editor.currentColor) || String(editor.currentColor || '').toUpperCase();
+  const hasCur = colors.some((c) => (normalizeColorHex(c) || String(c || '').toUpperCase()) === curNorm);
+  if (colors.length > 0 && !hasCur) {
     editor.currentColor = colors[0];
+    editor.selectedPaletteIndex = 0;
   }
   updateEditorCurrentColorUI(editor);
 }
 
-export function updateEditorCurrentColorUI(editor) {
+// 現在の描画色がパレット内のどのインデックスと一致するか判定する（一致なしは -1）
+export function resolveSelectedPaletteIndex(editor) {
+  if (!editor) return -1;
+  const colors = getCurrentPaletteColors(editor);
+  if (!Array.isArray(colors) || colors.length === 0) {
+    editor.selectedPaletteIndex = -1;
+    return -1;
+  }
+  const curHex = normalizeColorHex(editor.currentColor) || String(editor.currentColor || '').toUpperCase();
+  const curIdx = Number.isInteger(editor.selectedPaletteIndex) ? editor.selectedPaletteIndex : -1;
+  if (curIdx >= 0 && curIdx < colors.length) {
+    const slotHex = normalizeColorHex(colors[curIdx]) || String(colors[curIdx] || '').toUpperCase();
+    if (slotHex === curHex) return curIdx;
+  }
+  const matched = colors.findIndex((c) => (normalizeColorHex(c) || String(c || '').toUpperCase()) === curHex);
+  editor.selectedPaletteIndex = matched;
+  return matched;
+}
+
+// パレット色が選択されている状態で、ホイール方向(delta>0で次色、delta<0で前色)に応じて隣の色へ切り替える
+export function stepPaletteColorByDelta(editor, delta) {
+  if (!editor || !delta) return false;
+  const selectedIdx = resolveSelectedPaletteIndex(editor);
+  if (selectedIdx < 0) return false;
+  const colors = getCurrentPaletteColors(editor);
+  if (colors.length === 0) return false;
+  const step = delta > 0 ? 1 : -1;
+  const nextIdx = Math.max(0, Math.min(colors.length - 1, selectedIdx + step));
+  if (nextIdx !== selectedIdx) {
+    editor.currentColor = colors[nextIdx];
+    editor.selectedPaletteIndex = nextIdx;
+    updateEditorCurrentColorUI(editor, { scrollIntoView: true });
+    const label = editor.app?.paletteManager?.getColorLabel?.(colors[nextIdx]);
+    const labelText = label ? ` (${label})` : '';
+    editor._showHint?.(`🎨 パレット色切替 (${nextIdx + 1}/${colors.length}): ${colors[nextIdx]}${labelText}`);
+  }
+  return true;
+}
+
+export function updateEditorCurrentColorUI(editor, { scrollIntoView = false } = {}) {
   const sw = document.getElementById('paint-current-color-swatch');
   const hx = document.getElementById('paint-current-color-hex');
   const hex = normalizeColorHex(editor.currentColor) || editor.currentColor || '#FFFFFF';
@@ -290,5 +336,19 @@ export function updateEditorCurrentColorUI(editor) {
   if (sw) sw.style.setProperty('--swatch-color', colorHexToCss(hex));
   if (hx) {
     hx.textContent = a < 255 ? `${hex} (A:${a} / ${Math.round((a / 255) * 100)}%)` : hex;
+  }
+
+  const selectedIdx = resolveSelectedPaletteIndex(editor);
+  const container = document.getElementById('paint-palette-slots');
+  if (container) {
+    const buttons = container.querySelectorAll('.palette-color-btn');
+    buttons.forEach((btn, idx) => {
+      const isSelected = idx === selectedIdx;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      if (isSelected && scrollIntoView && typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
   }
 }

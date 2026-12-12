@@ -29,7 +29,7 @@ function readRgbaAt(data, width, height, x, y) {
 export class PaintVehicleMirrorManager {
   constructor(editor) {
     this.editor = editor;
-    this.mode = 'off'; // 'off' | 'S-E' | 'N-W' | 'SW-NE' | 'SE-NW' | 'S-E-N-W'
+    this.mode = 'off'; // 'off' | '2way' | 'S-E-N-W' (互換: 'S-E' | 'N-W' | 'SW-NE' | 'SE-NW')
     this.showGuide = false;
     this.shadowMode = 'wall_diff'; // 'wall_diff' | 'direct'
     this.shadowStrengthPct = 100;

@@ -253,7 +253,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  padding: 4px 0;
+  padding: 4px 2px;
 }
 
 .palette-color-btn {
@@ -275,6 +275,13 @@
 .palette-color-btn:hover {
   border-color: #fff;
   transform: scale(1.05);
+}
+
+.palette-color-btn.selected {
+  border: 2px solid #ffd54f;
+  box-shadow: 0 0 0 1px #111, 0 0 6px rgba(255, 213, 79, 0.85);
+  transform: scale(1.08);
+  z-index: 2;
 }
 
 .palette-alpha-badge {

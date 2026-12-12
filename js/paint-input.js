@@ -1,4 +1,5 @@
 import { bindPaletteControls } from './paint-palette-actions.js';
+import { stepPaletteColorByDelta } from './paint-palette-ui.js';
 import {
   bindPaintGuideControls,
   bindPaintToolbarToggles,
@@ -107,6 +108,10 @@ export class PaintInputController {
 
     vp.onwheel = (e) => {
       e.preventDefault();
+      // パレット選択中にキャンバス上で Shift+ホイール を回したときも隣の色へ切り替える
+      if (e.shiftKey && stepPaletteColorByDelta(ed, e.deltaY)) {
+        return;
+      }
       const delta = e.deltaY < 0 ? 1.25 : 0.8;
       const newZoom = Math.max(1, Math.min(64, ed.zoomLevel * delta));
       const rect = vp.getBoundingClientRect();
