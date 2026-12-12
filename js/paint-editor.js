@@ -16,6 +16,7 @@ import { renderSubModalsUI } from './ui-sub-modals.js';
 import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { renderPaintTextModalUI } from './ui-paint-text-modal.js';
 import { PaintTextController } from './paint-text-modal.js';
+import { PaintRefPreviewController } from './paint-ref-preview-ui.js';
 
 const DRAWING_TOOLS = new Set(['pencil', 'line', 'rectFill', 'bucket', 'text']);
 const SELECT_TOOLS = new Set(['rectSelect', 'polySelect', 'wand', 'colorSelect']);
@@ -47,6 +48,7 @@ export class PaintEditor {
     this.selMover = null;
     this.gridSnap = null;
     this.rectHandles = null;
+    this.refPreviewMgr = null;
     this.isTouchMode = typeof window !== 'undefined' && Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
     this.currentColor = '#FFFFFF';
@@ -109,6 +111,7 @@ export class PaintEditor {
     this.gridSnap = new PaintGridSnapManager(this);
     this.rectHandles = new PaintRectHandlesController(this);
     this.textCtrl = new PaintTextController(this);
+    this.refPreviewMgr = new PaintRefPreviewController(this);
 
     this.resizeCtrl.bindEvents(); this.trimCtrl.bindEvents();
     this.inputCtrl.bindAll(); this.onionSkinMgr.bindEvents();
@@ -243,6 +246,7 @@ export class PaintEditor {
     this._renderPaletteUI();
     this.vehicleMirror?.syncForTargetType();
     this.inputCtrl?.applyDefaultCompactLayout?.();
+    this.refPreviewMgr?.onEditorOpen();
     this.updateCursor();
     if (typeof this.modal.showModal === 'function') this.modal.showModal();
     else this.modal.setAttribute('open', '');
@@ -354,7 +358,7 @@ export class PaintEditor {
   _renderPaletteUI() { renderEditorPaletteUI(this); }
   _updateCurrentColorUI() { updateEditorCurrentColorUI(this); }
 
-  _updateTransform() {
+  _updateTransform({ skipRefSync = false } = {}) {
     const s = this.zoomLevel;
     const tStr = `translate(${this.panX}px, ${this.panY}px) scale(${s})`;
     this.canvas.style.transformOrigin = '0 0';
@@ -364,6 +368,7 @@ export class PaintEditor {
     const lbl = document.getElementById('paint-lbl-zoom');
     if (lbl) lbl.textContent = `${Math.round(s * 100)}%`;
     if (this.rectHandles) this.rectHandles.updateUI();
+    if (!skipRefSync) this.refPreviewMgr?.syncFromCanvasTransform();
   }
 
   _showHint(msg) {

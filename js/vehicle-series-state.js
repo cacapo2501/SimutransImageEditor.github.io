@@ -99,6 +99,8 @@ export function normalizeCandidateForm(f, idx = 0) {
     templateId: String(f?.templateId || '').trim(),
     templateRowIndex: Math.max(0, parseInt(f?.templateRowIndex, 10) || 0),
     notes: String(f?.notes || '').trim(),
+    seaNote: String(f?.seaNote || '').trim(),
+    mountainNote: String(f?.mountainNote || '').trim(),
     isMotor: f?.isMotor !== undefined ? Boolean(f.isMotor) : (role === 'middle_motor' || role === 'loco'),
     powerKw: Math.max(0, parseInt(f?.powerKw ?? f?.power, 10) || 0),
     weightT: Math.max(1, parseInt(f?.weightT ?? f?.weight, 10) || 35),

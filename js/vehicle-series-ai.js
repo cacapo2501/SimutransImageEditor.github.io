@@ -75,6 +75,8 @@ ${tplList}
       "templateFile": "zairai_len80_4door_curved.png",
       "templateRowIndex": 0,
       "notes": "1号車等・制御車Tc・無線アンテナ",
+      "seaNote": "海側側面の特徴（例: ドア数・窓配置・トイレ窓無し等）",
+      "mountainNote": "山側側面の特徴（例: 機器配置・弱冷房車位置等）",
       "isMotor": false,
       "powerKw": 0,
       "weightT": 30,

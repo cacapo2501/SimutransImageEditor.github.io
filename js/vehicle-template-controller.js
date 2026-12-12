@@ -7,6 +7,7 @@ import { drawTemplateCardThumbnail, renderTemplateLibraryList, renderCustomSlotL
 import { VehicleTemplateSeriesManager } from './vehicle-template-series.js';
 import { bindVehicleTemplateModalEvents } from './vehicle-template-events.js';
 import { normalizeVehicleSeriesState, reindexEnabledForms, syncVehicleSeriesName } from './vehicle-series-state.js';
+import { seedDefaultPreviewsFromSeries } from './vehicle-ref-preview-ai.js';
 
 export class VehicleTemplateController {
   constructor(app, pickFilesFn = null) {
@@ -375,6 +376,7 @@ export class VehicleTemplateController {
       this.app.vehicleSeriesState = nextSeriesState;
       syncVehicleSeriesName(this.app, nextSeriesState.seriesName, nextSeriesState);
       this.app.datGenerator?.applyVehicleSeriesContext?.(nextSeriesState);
+      seedDefaultPreviewsFromSeries(this.app.vehicleRefPreview);
     }
 
     this.app.isDirty = true;
