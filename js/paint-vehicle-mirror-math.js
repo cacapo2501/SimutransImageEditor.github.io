@@ -227,10 +227,11 @@ export function computeMirroredPixelColor({
   shadowMode = 'wall_diff',
   shadowStrengthPct = 100,
   avoidSpecial = true,
-  specialColors = null
+  specialColors = null,
+  sameColor = false
 }) {
   const [r, g, b, a] = drawRgba;
-  if (a === 0 || (r === 231 && g === 255 && b === 255)) {
+  if (sameColor || a === 0 || (r === 231 && g === 255 && b === 255)) {
     return [r, g, b, a];
   }
 
@@ -277,8 +278,8 @@ export function computeMirroredPixelColor({
 }
 
 // 面向き強制モード時にソース側ピクセルの色を補正する
-export function resolveSourceRegionColor(drawRgba, dir, region, windowMode = 'swap') {
-  if (windowMode !== 'region_force') return drawRgba;
+export function resolveSourceRegionColor(drawRgba, dir, region, windowMode = 'swap', sameColor = false) {
+  if (sameColor || windowMode !== 'region_force') return drawRgba;
   if (!isSameRgb(drawRgba, WINDOW_S_RGB) && !isSameRgb(drawRgba, WINDOW_E_RGB)) return drawRgba;
   const forced = getWindowRgbForFace(dir, region);
   return forced ? [forced[0], forced[1], forced[2], drawRgba[3]] : drawRgba;

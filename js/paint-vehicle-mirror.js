@@ -35,7 +35,28 @@ export class PaintVehicleMirrorManager {
     this.windowMode = 'swap'; // 'swap' | 'region_force' | 'none'
     this.overrideLen = 'auto';
     this.seNwFlip = false;
+    this.sameColorByTarget = { base: false, mask: true };
     this.strokeBaseline = null;
+  }
+
+  _targetKey() {
+    return this.editor.targetType === 'mask' ? 'mask' : 'base';
+  }
+
+  isSameColorMode() {
+    return Boolean(this.sameColorByTarget[this._targetKey()]);
+  }
+
+  // 編集対象(ベース/マスク)切替時に「描画中の同色(位置取り/マスク用)」UIを同期する
+  syncForTargetType() {
+    this.strokeBaseline = null;
+    const same = this.isSameColorMode();
+    const chk = document.getElementById('chk-paint-mirror-same-color');
+    if (chk) chk.checked = same;
+    ['sel-paint-mirror-shadow', 'inp-paint-mirror-shadow-pct', 'sel-paint-mirror-window'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = same;
+    });
   }
 
   getLayoutInfo() {
@@ -97,8 +118,9 @@ export class PaintVehicleMirrorManager {
     }
 
     const baseline = this.strokeBaseline || ed.ctx.getImageData(0, 0, ed.width, ed.height).data;
+    const sameColor = this.isSameColorMode();
     const srcRegion = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
-    const srcOut = resolveSourceRegionColor(rgba, mapped.srcDir, srcRegion, this.windowMode);
+    const srcOut = resolveSourceRegionColor(rgba, mapped.srcDir, srcRegion, this.windowMode, sameColor);
     writePixelToCtx(ed.ctx, x, y, srcOut);
 
     const srcBase = readRgbaAt(baseline, ed.width, ed.height, x, y);
@@ -120,7 +142,8 @@ export class PaintVehicleMirrorManager {
         shadowMode: effShadow,
         shadowStrengthPct: this.shadowStrengthPct,
         avoidSpecial: ed.targetType === 'base',
-        specialColors: ed.app?.specialColors
+        specialColors: ed.app?.specialColors,
+        sameColor
       });
       writePixelToCtx(ed.ctx, t.x, t.y, outRgba);
     });
@@ -159,6 +182,7 @@ export class PaintVehicleMirrorManager {
     if (changedPixels.length === 0) return false;
 
     const effShadow = this.getEffectiveShadowMode();
+    const sameColor = this.isSameColorMode();
     let modified = false;
 
     for (const cp of changedPixels) {
@@ -170,7 +194,7 @@ export class PaintVehicleMirrorManager {
       if (!mapped) continue;
 
       const srcRegion = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
-      const fixedSrc = resolveSourceRegionColor(cp.rgba, mapped.srcDir, srcRegion, this.windowMode);
+      const fixedSrc = resolveSourceRegionColor(cp.rgba, mapped.srcDir, srcRegion, this.windowMode, sameColor);
       const sIdx = (cp.y * w + cp.x) * 4;
       if (fixedSrc[0] !== d[sIdx] || fixedSrc[1] !== d[sIdx + 1] || fixedSrc[2] !== d[sIdx + 2]) {
         d[sIdx] = fixedSrc[0]; d[sIdx + 1] = fixedSrc[1]; d[sIdx + 2] = fixedSrc[2]; d[sIdx + 3] = fixedSrc[3];
@@ -196,7 +220,8 @@ export class PaintVehicleMirrorManager {
           shadowMode: effShadow,
           shadowStrengthPct: this.shadowStrengthPct,
           avoidSpecial: ed.targetType === 'base',
-          specialColors: ed.app?.specialColors
+          specialColors: ed.app?.specialColors,
+          sameColor
         });
         const tIdx = tPos * 4;
         d[tIdx] = out[0]; d[tIdx + 1] = out[1]; d[tIdx + 2] = out[2]; d[tIdx + 3] = out[3];
@@ -251,6 +276,7 @@ export class PaintVehicleMirrorManager {
 
   bindEvents() {
     const modeRadios = document.querySelectorAll('input[name="paint-vehicle-mirror-mode"]');
+    const chkSameColor = document.getElementById('chk-paint-mirror-same-color');
     const chkGuide = document.getElementById('chk-paint-vehicle-guide');
     const selShadow = document.getElementById('sel-paint-mirror-shadow');
     const inpPct = document.getElementById('inp-paint-mirror-shadow-pct');
@@ -270,6 +296,13 @@ export class PaintVehicleMirrorManager {
         this.editor._updateStatus();
       };
     });
+    if (chkSameColor) {
+      chkSameColor.onchange = (e) => {
+        this.sameColorByTarget[this._targetKey()] = e.target.checked;
+        this.syncForTargetType();
+        this.editor._updateStatus();
+      };
+    }
     if (chkGuide) {
       chkGuide.onchange = (e) => {
         this.showGuide = e.target.checked;

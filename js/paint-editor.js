@@ -240,6 +240,7 @@ export class PaintEditor {
       : null;
 
     this._renderPaletteUI();
+    this.vehicleMirror?.syncForTargetType();
     this.inputCtrl?.applyDefaultCompactLayout?.();
     this.updateCursor();
     if (typeof this.modal.showModal === 'function') this.modal.showModal();

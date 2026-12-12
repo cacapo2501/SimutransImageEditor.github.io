@@ -191,6 +191,7 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       const baseline = new Uint8ClampedArray(d);
 
       const mirrorMode = params.mirrorMode || 'off';
+      const sameColor = params.sameColor !== undefined ? Boolean(params.sameColor) : (target === 'mask');
       const shadowMode = params.shadowMode || (target === 'mask' ? 'direct' : 'wall_diff');
       const shadowStrengthPct = params.shadowStrengthPct ?? 100;
       const windowMode = params.windowMode || 'swap';
@@ -216,7 +217,7 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
           const mapped = computeMirrorTargets(layout, px, py, mirrorMode, { width: w, height: h });
           if (mapped) {
             const srcRegion = classifyVehicleRegion(mapped.srcDir, mapped.lx, mapped.ly, mapped.srcSlot, layout.len);
-            const srcOut = resolveSourceRegionColor(rgba, mapped.srcDir, srcRegion, windowMode);
+            const srcOut = resolveSourceRegionColor(rgba, mapped.srcDir, srcRegion, windowMode, sameColor);
             setPx(px, py, srcOut);
 
             const sIdx = (py * w + px) * 4;
@@ -238,7 +239,8 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
                 shadowMode,
                 shadowStrengthPct,
                 avoidSpecial: target === 'base',
-                specialColors: app.specialColors
+                specialColors: app.specialColors,
+                sameColor
               });
               setPx(t.x, t.y, out);
             }

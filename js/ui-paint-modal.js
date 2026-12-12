@@ -68,6 +68,9 @@ export function renderPaintModalUI() {
               <label class="inline-chk-lbl" title="2面同時編集 (SW ↔ NE 鏡面)"><input type="radio" name="paint-vehicle-mirror-mode" value="SW-NE"> SW↔NE</label>
               <label class="inline-chk-lbl" title="2面同時編集 (SE ↔ NW 同期)"><input type="radio" name="paint-vehicle-mirror-mode" value="SE-NW"> SE↔NW</label>
               <label class="inline-chk-lbl" title="4方向同時編集 (S ↔ E ↔ N ↔ W)"><input type="radio" name="paint-vehicle-mirror-mode" value="S-E-N-W"> S↔E↔N↔W(4面)</label>
+              <label class="inline-chk-lbl" style="margin-left:4px; color:#7ee787;" title="位置取りやマスク画像の塗分け時に、影差分や窓色変換を行わず描画中の色と完全に同じ色で同時編集します">
+                <input type="checkbox" id="chk-paint-mirror-same-color"> 描画中の同色(位置取り/マスク用)
+              </label>
               <label class="inline-chk-lbl" style="margin-left:4px;" title="車両の正面(赤)・側面(青)・屋根(緑)の目安オーバーレイを表示します（変形形状でもそのまま同時編集可）">
                 <input type="checkbox" id="chk-paint-vehicle-guide"> 面ガイド
               </label>

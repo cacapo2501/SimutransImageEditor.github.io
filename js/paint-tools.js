@@ -311,8 +311,10 @@ export function updatePaintStatus(ed) {
   const toolLbl = document.getElementById('paint-lbl-tool');
   if (toolLbl) {
     const snapText = (ed.gridSnap && ed.gridSnap.enabled) ? ` | 🧲スナップ: ${ed.gridSnap.stepW}×${ed.gridSnap.stepH}` : '';
-    const mirrorText = (ed.vehicleMirror && ed.vehicleMirror.isActive()) ? ` | 🚃同時編集: ${ed.vehicleMirror.mode}` : '';
-    toolLbl.textContent = `ツール: ${ed.currentTool} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText}${mirrorText} (${ed.width}×${ed.height}px)`;
+    const mirrorTag = (ed.vehicleMirror && ed.vehicleMirror.isActive())
+      ? ` | 🚃同時編集: ${ed.vehicleMirror.mode}${ed.vehicleMirror.isSameColorMode() ? '(同色)' : ''}`
+      : '';
+    toolLbl.textContent = `ツール: ${ed.currentTool} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText}${mirrorTag} (${ed.width}×${ed.height}px)`;
   }
 
   if (ed.currentTool === 'hand') {

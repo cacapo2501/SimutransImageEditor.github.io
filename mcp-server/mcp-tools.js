@@ -93,6 +93,7 @@ export const MCP_TOOLS = [
       properties: {
         target: { type: 'string', enum: ['base', 'mask'] },
         mirrorMode: { type: 'string', enum: ['off', 'S-E', 'N-W', 'SW-NE', 'SE-NW', 'S-E-N-W'] },
+        sameColor: { type: 'boolean', description: '位置取り/マスク用：影差分や窓色変換を行わず描画中の同色で同時編集する' },
         shadowMode: { type: 'string', enum: ['wall_diff', 'direct'] },
         shadowStrengthPct: { type: 'number', minimum: 0, maximum: 250 },
         windowMode: { type: 'string', enum: ['swap', 'region_force', 'none'] },
