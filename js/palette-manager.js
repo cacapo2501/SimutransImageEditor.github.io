@@ -6,7 +6,7 @@ export const DEFAULT_BASE_PALETTE_CONFIG = {
   steps: 32
 };
 
-export const DEFAULT_BASE_EXTRA_COLORS = ['#56656F', '#4C4D4D', '#400807'];
+export const DEFAULT_BASE_EXTRA_COLORS = ['#56656F', '#4C4D4D', '#400807', '#9A9B9B'];
 
 // デフォルトのベースパレット（32段階グラデーション＋追加色、SpecialColor回避）を生成する
 export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_BASE_PALETTE_CONFIG) {
