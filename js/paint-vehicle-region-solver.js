@@ -127,12 +127,12 @@ export function analyzeSlotRegionsByBrightness(data, width, height, slot, rowTop
     }
     const maxLuma = bodyLumas.length ? Math.max(...bodyLumas) : 0;
     const colH = topY >= 0 ? bottomY - topY + 1 : 0;
-    // 下部3〜4pxからその列の壁面代表輝度を求める
+    // 下部5px(窓・暗色窓枠を除外)の上位分位からその列の壁面代表輝度を求める
     const bottomSlice = [];
     if (bottomY >= 0) {
       const fromY = Math.max(topY, bottomY - Math.min(4, Math.max(1, Math.floor(colH * 0.45))));
       for (let ly = fromY; ly <= bottomY; ly++) {
-        if (lumas[ly] >= 0) bottomSlice.push(lumas[ly]);
+        if (lumas[ly] >= 55) bottomSlice.push(lumas[ly]);
       }
     }
     colStats[lx] = {
@@ -141,7 +141,7 @@ export function analyzeSlotRegionsByBrightness(data, width, height, slot, rowTop
       bottomY,
       colH,
       maxLuma,
-      wallLuma: bottomSlice.length ? median(bottomSlice) : -1,
+      wallLuma: bottomSlice.length ? quantile(bottomSlice, 0.85) : -1,
       lumas
     };
   }

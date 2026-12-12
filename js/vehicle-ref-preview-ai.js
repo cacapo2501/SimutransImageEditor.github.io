@@ -175,8 +175,9 @@ export function buildDefaultSidePairFromForm(seriesState, form, rowIdx = 0) {
   const hasToilet = /トイレ|化粧室|WC|1号車|サハ|クハ/i.test(textAll) && (isBullet || isExpress || isDoubleDeck);
 
   // 屋根上機器：2個パンタ・1個パンタ・パンタ無しを形式と注記で区別
-  const hasTwoPanto = /2基|2パン|ダブルパンタ|Wパンタ|両パン/i.test(textAll) || isLoco;
-  const hasOnePanto = !hasTwoPanto && (/パンタ|panto|クモハ|モハ|電動/i.test(textAll) || form?.role === 'middle_motor');
+  const noPantoExplicit = /パンタ(?:無|なし|無しの|非装備)/i.test(textAll);
+  const hasTwoPanto = !noPantoExplicit && (/2基|2パン|ダブルパンタ|Wパンタ|両パン/i.test(textAll) || isLoco);
+  const hasOnePanto = !noPantoExplicit && !hasTwoPanto && (/パンタ|panto|クモハ|モハ|電動/i.test(textAll) || form?.role === 'middle_motor');
   const roofEquip = [];
   if (hasTwoPanto) {
     roofEquip.push({ xPct: 0.19, wPct: 0.08, type: 'panto' }, { xPct: 0.50, wPct: 0.20, type: 'ac' }, { xPct: 0.81, wPct: 0.08, type: 'panto' });
