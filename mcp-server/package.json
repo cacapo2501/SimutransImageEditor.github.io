@@ -1,0 +1,13 @@
+{
+  "name": "simutrans-image-editor-mcp",
+  "version": "1.0.0",
+  "description": "Simutrans アドオン統合エディタとリアルタイム連動するローカル MCP サーバー",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "simutrans-editor-mcp": "index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

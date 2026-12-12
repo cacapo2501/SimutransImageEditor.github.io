@@ -27,11 +27,12 @@ import { renderPaintModalUI } from './ui-paint-modal.js';
 import { renderSubModalsUI } from './ui-sub-modals.js';
 import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { initMakeobjStatus } from './makeobj-service.js';
+import { McpBridgeClient } from './mcp-bridge-client.js';
 import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.16.0';
+export const APP_VERSION = '5.17.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -109,11 +110,10 @@ class AdvancedMultiplyApp {
     this.citycarCtrl = new CityCarLayoutController(this);
     this.tileCutter = new TileCutterController(this);
     this.datGenerator = new DatGeneratorController(this, safePickFile);
+    this.mcpBridge = new McpBridgeClient(this);
 
-    this._bindBaseNameEvents();
-    this._bindZoomAndGuideEvents();
-    this.maskMgr.bindEvents();
-    this.batchExporter.bindEvents();
+    this._bindBaseNameEvents(); this._bindZoomAndGuideEvents();
+    this.maskMgr.bindEvents(); this.batchExporter.bindEvents();
     this.imageIOCtrl.bindAll();
     this.baseMergeCtrl.bindEvents();
     this.layerManager.bindEvents();
