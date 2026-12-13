@@ -6,7 +6,9 @@ import {
   parseVehicleLength
 } from './vehicle-layout.js';
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
-import { hexToInt, parseHexColor } from './color-utils.js';
+import { quantizeCanvasToPalette } from './vehicle-template-quantize.js';
+
+export { quantizeCanvasToPalette };
 
 const DIR_180_SWAP = { S: 'N', E: 'W', SE: 'NW', SW: 'NE', N: 'S', W: 'E', NW: 'SE', NE: 'SW' };
 
@@ -249,75 +251,12 @@ export function computeConsistOutputMetrics(slots, { layoutMode = 'compressed' }
   return { width: maxW, height: Math.max(1, cursorY), placements };
 }
 
-// ベース画像の各ピクセル（SpecialColor・#E7FFFF・区切り色を除く）を指定パレットの最近傍色に置換する
-export function quantizeCanvasToPalette(canvas, paletteHexes = [], {
-  specialColors = null,
-  separatorColor = '#000000'
-} = {}) {
-  if (!canvas || !Array.isArray(paletteHexes) || paletteHexes.length === 0) return canvas;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return canvas;
-
-  const paletteRgb = paletteHexes
-    .map((h) => {
-      const [r, g, b, a] = parseHexColor(h);
-      return a > 0 ? [r, g, b] : null;
-    })
-    .filter(Boolean);
-  if (paletteRgb.length === 0) return canvas;
-
-  const excludedInts = new Set([0xE7FFFF]);
-  if (separatorColor) excludedInts.add(hexToInt(separatorColor));
-  if (specialColors) {
-    specialColors.forEach((h) => excludedInts.add(hexToInt(h)));
-  }
-
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const d = imgData.data;
-  const cache = new Map();
-  let changed = false;
-
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
-    if (excludedInts.has(key)) continue;
-
-    let nearest = cache.get(key);
-    if (!nearest) {
-      const r = d[i], g = d[i + 1], b = d[i + 2];
-      let bestDist = Infinity;
-      let best = paletteRgb[0];
-      for (let j = 0; j < paletteRgb.length; j++) {
-        const p = paletteRgb[j];
-        const dr = r - p[0], dg = g - p[1], db = b - p[2];
-        const dist = dr * dr + dg * dg + db * db;
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = p;
-          if (dist === 0) break;
-        }
-      }
-      nearest = best;
-      cache.set(key, nearest);
-    }
-
-    if (d[i] !== nearest[0] || d[i + 1] !== nearest[1] || d[i + 2] !== nearest[2]) {
-      d[i] = nearest[0];
-      d[i + 1] = nearest[1];
-      d[i + 2] = nearest[2];
-      changed = true;
-    }
-  }
-
-  if (changed) ctx.putImageData(imgData, 0, 0);
-  return canvas;
-}
-
 // 指定された編成スロット配列から任意両数の車両ベース画像キャンバスを生成する
 export function buildConsistBaseCanvas(slots, {
   layoutMode = 'compressed',
   separatorColor = '#000000',
   quantizePalette = null,
+  grayscalePalette = null,
   specialColors = null
 } = {}, createCanvas = null) {
   const makeCanvas = createCanvas || ((w, h) => {
@@ -346,7 +285,7 @@ export function buildConsistBaseCanvas(slots, {
       ctx.drawImage(uc, 0, idx * 64);
     });
     if (Array.isArray(quantizePalette) && quantizePalette.length > 0) {
-      quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor: '#E7FFFF' });
+      quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor: '#E7FFFF', grayscalePalette });
     }
     return out;
   }
@@ -367,7 +306,7 @@ export function buildConsistBaseCanvas(slots, {
     y += uc.height + 1;
   });
   if (Array.isArray(quantizePalette) && quantizePalette.length > 0) {
-    quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor });
+    quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor, grayscalePalette });
   }
   return out;
 }

@@ -8,8 +8,8 @@ export const DEFAULT_BASE_PALETTE_CONFIG = {
 
 export const DEFAULT_BASE_EXTRA_COLORS = ['#56656F', '#4C4D4D', '#400807', '#9A9B9B', '#202020'];
 
-// デフォルトのベースパレット（32段階グラデーション＋追加色、SpecialColor回避）を生成する
-export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_BASE_PALETTE_CONFIG) {
+// 生成グレースケール部分（デフォルト32段階、SpecialColor回避）のみを生成する
+export function buildGeneratedGrayscalePalette(specialColors = null, config = DEFAULT_BASE_PALETTE_CONFIG) {
   const [rMax, gMax, bMax] = hexToRgb(config?.brightestHex || DEFAULT_BASE_PALETTE_CONFIG.brightestHex);
   const [rMin, gMin, bMin] = hexToRgb(config?.darkestHex || DEFAULT_BASE_PALETTE_CONFIG.darkestHex);
   const steps = Math.max(2, Math.min(64, parseInt(config?.steps, 10) || DEFAULT_BASE_PALETTE_CONFIG.steps));
@@ -42,6 +42,17 @@ export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_B
       result.push(hex);
     }
   }
+  return result;
+}
+
+// デフォルトのベースパレット（生成グレースケール＋追加色、SpecialColor回避）を生成する
+export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_BASE_PALETTE_CONFIG) {
+  const result = buildGeneratedGrayscalePalette(specialColors, config);
+  const seen = new Set(result);
+  const specialInts = new Set([0xE7FFFF]);
+  if (specialColors) {
+    specialColors.forEach(hex => specialInts.add(hexToInt(hex)));
+  }
 
   for (const extraHex of DEFAULT_BASE_EXTRA_COLORS) {
     const clean = normalizeColorHex(extraHex);
@@ -52,6 +63,15 @@ export function buildDefaultBasePalette(specialColors = null, config = DEFAULT_B
   }
 
   return result;
+}
+
+// 車両テンプレート量子化用に全デフォルトパレットと生成グレースケールパレットの組を返す
+export function getTemplateQuantizePalettes(app) {
+  const pm = app?.paletteManager;
+  return {
+    quantizePalette: pm?.getDefaultBasePalette?.() || buildDefaultBasePalette(app?.specialColors),
+    grayscalePalette: pm?.getGeneratedGrayscalePalette?.() || buildGeneratedGrayscalePalette(app?.specialColors)
+  };
 }
 
 export class PaletteManager {
@@ -67,6 +87,10 @@ export class PaletteManager {
 
   getDefaultBasePalette() {
     return buildDefaultBasePalette(this.app?.specialColors, DEFAULT_BASE_PALETTE_CONFIG);
+  }
+
+  getGeneratedGrayscalePalette() {
+    return buildGeneratedGrayscalePalette(this.app?.specialColors, this.basePaletteConfig || DEFAULT_BASE_PALETTE_CONFIG);
   }
 
   setColorLabel(hex, label) {

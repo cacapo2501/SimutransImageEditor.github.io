@@ -6,7 +6,7 @@ import { renderTemplateLibraryList, renderCustomSlotList, drawConsistPreview } f
 import { VehicleTemplateSeriesManager } from './vehicle-template-series.js';
 import { bindVehicleTemplateModalEvents } from './vehicle-template-events.js';
 import { normalizeVehicleSeriesState, reindexEnabledForms, syncVehicleSeriesName } from './vehicle-series-state.js';
-import { buildDefaultBasePalette } from './palette-manager.js';
+import { getTemplateQuantizePalettes } from './palette-manager.js';
 import {
   ensureTemplateLoaded,
   preloadBuiltinThumbnails,
@@ -177,12 +177,10 @@ export class VehicleTemplateController {
   }
 
   _buildConsistOutput(layoutMode, sepColor) {
-    const defaultPalette = this.app?.paletteManager?.getDefaultBasePalette?.()
-      || buildDefaultBasePalette(this.app?.specialColors);
     return buildConsistBaseCanvas(this.slots, {
       layoutMode,
       separatorColor: sepColor,
-      quantizePalette: defaultPalette,
+      ...getTemplateQuantizePalettes(this.app),
       specialColors: this.app?.specialColors
     });
   }
