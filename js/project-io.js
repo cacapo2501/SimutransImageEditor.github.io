@@ -97,6 +97,7 @@ export class ProjectIO {
       palette_data: app.paletteManager ? app.paletteManager.toDict() : null,
       tile_cutter: app.tileCutter ? app.tileCutter.exportProjectState() : null,
       dat_generator: app.datGenerator ? app.datGenerator.exportProjectState() : null,
+      makeobj_ai_hint: document.getElementById('inp-mk-ai-hint')?.value ?? (app.makeobjAiHint || ''),
       vehicle_series: app.vehicleSeriesState || null,
       roof_hand_layer: app.roofHandLayer ? app.roofHandLayer.toProjectDict() : null,
       layers: app.layers.map(l => ({
@@ -225,6 +226,16 @@ export class ProjectIO {
     if (data.vehicle_series) {
       app.vehicleSeriesState = normalizeVehicleSeriesState(data.vehicle_series);
       syncVehicleSeriesName(app, app.vehicleSeriesState.seriesName, app.vehicleSeriesState);
+    }
+    const loadedMkHint = typeof data.makeobj_ai_hint === 'string'
+      ? data.makeobj_ai_hint
+      : (app.vehicleSeriesState?.seriesName || '');
+    app.makeobjAiHint = loadedMkHint;
+    const mkHintEl = document.getElementById('inp-mk-ai-hint');
+    if (mkHintEl) {
+      mkHintEl.value = loadedMkHint;
+      if (typeof data.makeobj_ai_hint === 'string') delete mkHintEl.dataset.autoSeriesSynced;
+      else if (loadedMkHint) mkHintEl.dataset.autoSeriesSynced = '1';
     }
     if (app.roofHandLayer) {
       await app.roofHandLayer.fromProjectDict(data.roof_hand_layer || null);

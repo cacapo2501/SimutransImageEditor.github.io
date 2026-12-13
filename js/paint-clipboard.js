@@ -395,6 +395,6 @@ export class PaintClipboardManager {
     const lw = 1 / Math.max(1, zoomLevel * 0.5);
     oCtx.lineWidth = lw;
     oCtx.strokeStyle = '#00FF88';
-    oCtx.strokeRect(fl.x, fl.y, fl.width, fl.height);
+    oCtx.strokeRect(fl.x + lw / 2, fl.y + lw / 2, Math.max(0.5, fl.width - lw), Math.max(0.5, fl.height - lw));
   }
 }

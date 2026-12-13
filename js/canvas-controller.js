@@ -55,11 +55,17 @@ export class CanvasController {
     const vp = app.viewport;
     if (!vp) return;
 
-    // キャンバス上での右クリックメニュー表示を禁止
+    // キャンバス上での右クリックメニュー表示を禁止（右ドラッグでキャンバス外へ出た直後も抑止）
+    this.suppressContextMenuUntil = 0;
     vp.addEventListener('contextmenu', (e) => e.preventDefault());
     if (app.canvas) {
       app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+    window.addEventListener('contextmenu', (e) => {
+      if (e.target?.closest?.('#canvas-viewport') || app.isPanning || Date.now() <= this.suppressContextMenuUntil) {
+        e.preventDefault();
+      }
+    }, true);
 
     vp.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -82,6 +88,7 @@ export class CanvasController {
       }
 
       if (e.button === 1 || e.button === 2 || app.spacePressed) {
+        if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         app.isPanning = true;
         this.panStart = [e.clientX - app.panX, e.clientY - app.panY];
         vp.style.cursor = 'grabbing';
@@ -148,6 +155,7 @@ export class CanvasController {
 
     window.addEventListener('mouseup', () => {
       if (app.isPanning) {
+        if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         app.isPanning = false;
         vp.style.cursor = app.isEyedropper ? 'crosshair' : 'default';
       }

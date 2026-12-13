@@ -159,25 +159,6 @@ export function renderPaintModalUI() {
               <button id="btn-paint-keybindings" title="キーバインド設定">⌨️ キー設定</button>
             </div>
           </div>
-
-          <div class="paint-tool-group floating-bar" id="floating-action-bar" style="display:none;">
-            <span style="font-size:10px; color:#00ff88; font-weight:bold;">貼付調整中:</span>
-            <button type="button" id="btn-edit-floating-text" style="display:none;" title="確定前に文字入力ウィンドウへ戻って再編集します">✏️ 文字編集</button>
-            <button id="btn-commit-floating" class="btn-primary">✓ 確定 (Enter)</button>
-            <button id="btn-cancel-floating">✕ 破棄 (Esc)</button>
-          </div>
-
-          <!-- 色置換用：画像からの色取得フローティングバー -->
-          <div class="paint-tool-group floating-bar" id="color-replace-pick-bar" style="display:none; border-color:#ffaa00;">
-            <span style="font-size:10px; color:#ffcc44; font-weight:bold;">🔄 置換元色の取得:</span>
-            <button type="button" id="btn-replace-pick-hand" class="paint-tool-btn active" title="ドラッグで画像をスクロール移動">✋ ハンドスクロール</button>
-            <button type="button" id="btn-replace-pick-eyedropper" class="paint-tool-btn" title="クリック/タップで画像から色を取得">🎯 色取得</button>
-            <span style="font-size:10px; color:#ccc; margin-left:4px;">プレビュー:</span>
-            <span id="replace-pick-preview-swatch" class="color-swatch" style="background:#000000;"></span>
-            <strong id="replace-pick-preview-hex" style="font-family:Consolas,monospace; font-size:11px; color:#fff;">#000000</strong>
-            <button type="button" id="btn-replace-pick-ok" class="btn-primary">✓ OK (取り込む)</button>
-            <button type="button" id="btn-replace-pick-cancel">✕ キャンセル</button>
-          </div>
         </header>
 
         <div id="paint-main-body">
@@ -318,6 +299,23 @@ export function renderPaintModalUI() {
           </aside>
 
           <div id="paint-viewport">
+            <div class="paint-tool-group floating-bar" id="floating-action-bar" style="display:none;">
+              <span style="font-size:10px; color:#00ff88; font-weight:bold;">貼付調整中:</span>
+              <button type="button" id="btn-edit-floating-text" style="display:none;" title="確定前に文字入力ウィンドウへ戻って再編集します">✏️ 文字編集</button>
+              <button id="btn-commit-floating" class="btn-primary">✓ 確定 (Enter)</button>
+              <button id="btn-cancel-floating">✕ 破棄 (Esc)</button>
+            </div>
+            <!-- 色置換用：画像からの色取得フローティングバー -->
+            <div class="paint-tool-group floating-bar" id="color-replace-pick-bar" style="display:none; border-color:#ffaa00;">
+              <span style="font-size:10px; color:#ffcc44; font-weight:bold;">🔄 置換元色の取得:</span>
+              <button type="button" id="btn-replace-pick-hand" class="paint-tool-btn active" title="ドラッグで画像をスクロール移動">✋ ハンドスクロール</button>
+              <button type="button" id="btn-replace-pick-eyedropper" class="paint-tool-btn" title="クリック/タップで画像から色を取得">🎯 色取得</button>
+              <span style="font-size:10px; color:#ccc; margin-left:4px;">プレビュー:</span>
+              <span id="replace-pick-preview-swatch" class="color-swatch" style="background:#000000;"></span>
+              <strong id="replace-pick-preview-hex" style="font-family:Consolas,monospace; font-size:11px; color:#fff;">#000000</strong>
+              <button type="button" id="btn-replace-pick-ok" class="btn-primary">✓ OK (取り込む)</button>
+              <button type="button" id="btn-replace-pick-cancel">✕ キャンセル</button>
+            </div>
             <div id="paint-canvas-wrapper">
               <canvas id="paint-canvas"></canvas>
               <canvas id="paint-overlay-canvas"></canvas>

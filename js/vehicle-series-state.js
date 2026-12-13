@@ -211,6 +211,9 @@ export function syncVehicleSeriesName(app, seriesName, extra = {}) {
     }
   };
   if (cleanName) {
+    if (!app.makeobjAiHint || app.makeobjAiHint === prevName) {
+      app.makeobjAiHint = cleanName;
+    }
     syncInput('inp-vt-series-name', cleanName);
     syncInput('inp-dat-ai-prompt', cleanName);
     syncInput('inp-ai-pal-subject', cleanName);

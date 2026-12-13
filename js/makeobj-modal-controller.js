@@ -124,6 +124,8 @@ export class MakeobjModalController {
     if (forceSyncFromDat) {
       this.syncFromDatEditor({ keepUserNames: false });
     } else {
+      const inpHint = document.getElementById('inp-mk-ai-hint');
+      if (inpHint) inpHint.value = this.app?.makeobjAiHint || '';
       this._refreshObjectSummary();
     }
 
@@ -162,9 +164,16 @@ export class MakeobjModalController {
     }
     const inpHint = document.getElementById('inp-mk-ai-hint');
     const vsName = this.app?.vehicleSeriesState?.seriesName;
-    if (inpHint && vsName && (!inpHint.value.trim() || inpHint.dataset.autoSeriesSynced === '1')) {
-      inpHint.value = vsName;
-      inpHint.dataset.autoSeriesSynced = '1';
+    const projHint = this.app?.makeobjAiHint || '';
+    if (inpHint) {
+      if (vsName && (!projHint || inpHint.dataset.autoSeriesSynced === '1')) {
+        inpHint.value = vsName;
+        inpHint.dataset.autoSeriesSynced = '1';
+        if (this.app) this.app.makeobjAiHint = vsName;
+      } else {
+        inpHint.value = projHint;
+        delete inpHint.dataset.autoSeriesSynced;
+      }
     }
 
     this.rebuildJaTabFromDat();

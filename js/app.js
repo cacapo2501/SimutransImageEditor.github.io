@@ -34,7 +34,7 @@ import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.33.0';
+export const APP_VERSION = '5.34.0';
 
 class AdvancedMultiplyApp {
   constructor() {
@@ -61,6 +61,7 @@ class AdvancedMultiplyApp {
     this.isBaseSpecialColor = null;
     this.currentProjectName = null;
     this.vehicleSeriesState = createDefaultVehicleSeriesState();
+    this.makeobjAiHint = '';
 
     this.maskImage = null;
     this.maskName = 'mask.png';

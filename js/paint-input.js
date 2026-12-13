@@ -15,6 +15,7 @@ export class PaintInputController {
     this.rightDownClient = [0, 0];
     this.rightDownPixel = [0, 0];
     this.panStart = [0, 0];
+    this.suppressContextMenuUntil = 0;
     this.touchStartDist = null;
     this.touchStartZoom = 1.0;
     this.touchStartPan = [0, 0];
@@ -104,11 +105,26 @@ export class PaintInputController {
     const ed = this.editor;
     const vp = ed.viewport;
 
-    vp.addEventListener('contextmenu', (e) => e.preventDefault());
-    if (ed.canvas) ed.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    if (ed.overlayCanvas) ed.overlayCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const preventCtx = (e) => e.preventDefault();
+    vp.addEventListener('contextmenu', preventCtx);
+    const canvasWrap = document.getElementById('paint-canvas-wrapper');
+    const rectHandlesEl = document.getElementById('paint-rect-handles');
+    if (canvasWrap) canvasWrap.addEventListener('contextmenu', preventCtx);
+    if (rectHandlesEl) rectHandlesEl.addEventListener('contextmenu', preventCtx);
+    if (ed.canvas) ed.canvas.addEventListener('contextmenu', preventCtx);
+    if (ed.overlayCanvas) ed.overlayCanvas.addEventListener('contextmenu', preventCtx);
+
+    // キャンバス上での右クリック・右ドラッグ後に要素外で mouseup してもブラウザメニューが出ないよう抑止する
+    window.addEventListener('contextmenu', (e) => {
+      if (!ed.modal || !ed.modal.open) return;
+      const inCanvasArea = Boolean(e.target?.closest?.('#paint-viewport, #paint-canvas-wrapper, #paint-rect-handles'));
+      if (inCanvasArea || this.isRightPending || this.isPanning || Date.now() <= this.suppressContextMenuUntil) {
+        e.preventDefault();
+      }
+    }, true);
 
     vp.addEventListener('wheel', (e) => {
+      if (e.target?.closest?.('.floating-bar')) return;
       e.preventDefault();
       // パレット選択中にキャンバス上で Ctrl+ホイール を回したときは隣の色へ切り替える
       if (e.ctrlKey || e.metaKey) {
@@ -153,6 +169,7 @@ export class PaintInputController {
     };
 
     vp.onmousedown = (e) => {
+      if (e.target?.closest?.('.floating-bar')) return;
       if (Date.now() - this.lastTouchTime < 800) return;
       if (ed.isTouchMode) {
         ed.isTouchMode = false;
@@ -162,6 +179,7 @@ export class PaintInputController {
 
       // 描画系ツール使用時の右クリック：短クリックはスポイト、4px以上ドラッグ時はスクロール(パン)
       if (e.button === 2 && ed.isDrawingTool() && !ed.dialogs?.colorReplace?.isPicking()) {
+        this.suppressContextMenuUntil = Date.now() + 500;
         this.isRightPending = true;
         this.rightDownClient = [e.clientX, e.clientY];
         this.rightDownPixel = [px, py];
@@ -171,6 +189,7 @@ export class PaintInputController {
 
       const isReplaceHand = ed.dialogs?.colorReplace?.isHandMode();
       if (e.button === 1 || e.button === 2 || e.spaceKey || ((ed.currentTool === 'hand' || isReplaceHand) && e.button === 0)) {
+        if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         this.isPanning = true;
         this.panStart = [e.clientX - ed.panX, e.clientY - ed.panY];
         ed.updateCursor();
@@ -180,6 +199,7 @@ export class PaintInputController {
     };
 
     vp.ondblclick = (e) => {
+      if (e.target?.closest?.('.floating-bar')) return;
       if (ed.currentTool === 'polySelect' && ed.polyPoints.length >= 3) {
         e.preventDefault();
         ed._finalizePolySelect();
@@ -188,6 +208,7 @@ export class PaintInputController {
 
     window.addEventListener('mousemove', (e) => {
       if (this.isRightPending) {
+        this.suppressContextMenuUntil = Date.now() + 500;
         const dist = Math.hypot(e.clientX - this.rightDownClient[0], e.clientY - this.rightDownClient[1]);
         if (dist < 4) return;
         this.isRightPending = false;
@@ -195,6 +216,7 @@ export class PaintInputController {
         ed.updateCursor();
       }
       if (this.isPanning) {
+        this.suppressContextMenuUntil = Date.now() + 500;
         ed.panX = e.clientX - this.panStart[0];
         ed.panY = e.clientY - this.panStart[1];
         ed._updateTransform();
@@ -208,11 +230,13 @@ export class PaintInputController {
 
     window.addEventListener('mouseup', (e) => {
       if (this.isRightPending && (e.button === 2 || e.button === undefined)) {
+        this.suppressContextMenuUntil = Date.now() + 500;
         this.isRightPending = false;
         ed.toolHandler.pickColorAt(this.rightDownPixel[0], this.rightDownPixel[1]);
         return;
       }
       if (this.isPanning) {
+        if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         this.isPanning = false;
         ed.updateCursor();
         return;
