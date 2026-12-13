@@ -31,17 +31,17 @@ export function renderPaintModalUI() {
           <div id="paint-toolbar-tools" class="paint-toolbar-row">
             <div class="paint-tool-group">
               <button class="paint-tool-btn" data-tool="hand" title="描画・選択を解除してハンドスクロール (手のひら移動)">✋ スクロール</button>
-              <button class="paint-tool-btn active" data-tool="pencil" title="ドットブラシ (右クリック: スポイト)">✏️ ドット</button>
-              <button class="paint-tool-btn" data-tool="line" title="直線 (右クリック: スポイト)">📏 直線</button>
-              <button class="paint-tool-btn" data-tool="rectFill" title="矩形塗りつぶし (右クリック: スポイト)">⬛ 矩形塗潰</button>
-              <button class="paint-tool-btn" data-tool="bucket" title="塗りつぶし (右クリック: スポイト)">🪣 塗潰</button>
+              <button class="paint-tool-btn active" data-tool="pencil" title="ドットブラシ (右クリック: スポイト / 右ドラッグ: スクロール)">✏️ ドット</button>
+              <button class="paint-tool-btn" data-tool="line" title="直線 (右クリック: スポイト / 右ドラッグ: スクロール)">📏 直線</button>
+              <button class="paint-tool-btn" data-tool="rectFill" title="矩形塗りつぶし (右クリック: スポイト / 右ドラッグ: スクロール)">⬛ 矩形塗潰</button>
+              <button class="paint-tool-btn" data-tool="bucket" title="塗りつぶし (右クリック: スポイト / 右ドラッグ: スクロール)">🪣 塗潰</button>
               <button class="paint-tool-btn" data-tool="picker" title="スポイト (色取得後、前のツールに自動で戻ります)">🎯 スポイト</button>
               <button class="paint-tool-btn" data-tool="rectSelect" title="矩形選択 (新規時は範囲内ドラッグで移動・範囲外クリックで解除)">🔲 矩形選択</button>
               <button class="paint-tool-btn" data-tool="polySelect" title="多角形選択 (ダブルクリック/始点クリック/Enterで確定)">📐 多角形選択</button>
               <button class="paint-tool-btn" data-tool="wand" title="自動選択 (Magic Wand)">🪄 自動選択</button>
               <button class="paint-tool-btn" data-tool="colorSelect" title="同色選択">🎯 同色選択</button>
               <button class="paint-tool-btn" data-tool="moveSel" title="選択範囲の移動（中のピクセルを移動）">↔️ 選択移動</button>
-              <button class="paint-tool-btn" data-tool="text" title="テキスト挿入 (右クリック: スポイト)">🔤 文字</button>
+              <button class="paint-tool-btn" data-tool="text" title="テキスト挿入 (右クリック: スポイト / 右ドラッグ: スクロール)">🔤 文字</button>
               <button id="btn-open-color-replace" title="色置換・複数色置換">🔄 色置換</button>
               <button id="btn-paint-resize" title="ベース画像の大きさ変更（マスク画像も連動）">📐 サイズ</button>
               <button id="btn-paint-trim" title="選択範囲・余白自動検出・数値指定で画像をトリミング（マスクも連動）">✂️ トリミング</button>
@@ -309,7 +309,7 @@ export function renderPaintModalUI() {
                 <button type="button" id="btn-palette-add-picked" class="btn-primary" title="カラーピッカーで任意の色を選んで現在のパレットに追加">＋ 色を追加</button>
                 <button type="button" id="btn-palette-add-current" title="現在の描画色（スポイト等で取得した色）を現在のパレットに登録">＋ 現在色登録</button>
               </div>
-              <span class="info-text">※ダブルクリック/長タップで色編集 / 右クリックで削除 / ホイールで隣の色へ切替 (キャンバス上はShift+ホイール)</span>
+              <span class="info-text">※ダブルクリック/長タップで色編集 / 右クリックで削除 / ホイールで隣の色へ切替 (キャンバス上はCtrl+ホイール)</span>
               <div id="paint-palette-slots"></div>
               <div id="paint-palette-empty-msg" class="info-text" style="display:none; text-align:center; padding:10px 0;">
                 パレットは空です。<br>「＋ 色を追加」または「画像からスポイト」で色を追加してください。

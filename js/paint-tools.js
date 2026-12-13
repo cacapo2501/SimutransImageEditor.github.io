@@ -342,7 +342,7 @@ export function updatePaintStatus(ed) {
   } else if (ed.currentTool === 'polySelect') {
     ed._showHint('クリックで頂点追加 / 始点クリック・ダブルクリック・Enterで確定 / Escで取消');
   } else if (ed.isDrawingTool()) {
-    ed._showHint('ドラッグで描画 / 右クリックでスポイト(色取得)');
+    ed._showHint('ドラッグで描画 / 右クリック:スポイト / 右ドラッグ:スクロール');
   } else {
     ed._showHint('');
   }

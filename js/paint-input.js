@@ -11,7 +11,9 @@ export class PaintInputController {
   constructor(editor) {
     this.editor = editor;
     this.isPanning = false;
-    this.isRightPicking = false;
+    this.isRightPending = false;
+    this.rightDownClient = [0, 0];
+    this.rightDownPixel = [0, 0];
     this.panStart = [0, 0];
     this.touchStartDist = null;
     this.touchStartZoom = 1.0;
@@ -106,10 +108,11 @@ export class PaintInputController {
     if (ed.canvas) ed.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     if (ed.overlayCanvas) ed.overlayCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    vp.onwheel = (e) => {
+    vp.addEventListener('wheel', (e) => {
       e.preventDefault();
-      // パレット選択中にキャンバス上で Shift+ホイール を回したときも隣の色へ切り替える
-      if (e.shiftKey && stepPaletteColorByDelta(ed, e.deltaY)) {
+      // パレット選択中にキャンバス上で Ctrl+ホイール を回したときは隣の色へ切り替える
+      if (e.ctrlKey || e.metaKey) {
+        stepPaletteColorByDelta(ed, e.deltaY);
         return;
       }
       const delta = e.deltaY < 0 ? 1.25 : 0.8;
@@ -123,7 +126,7 @@ export class PaintInputController {
       ed.panX = Math.round(cx - ix * newZoom);
       ed.panY = Math.round(cy - iy * newZoom);
       ed._updateTransform();
-    };
+    }, { passive: false });
 
     const getPixelCoords = (clientX, clientY) => {
       const rect = vp.getBoundingClientRect();
@@ -157,10 +160,12 @@ export class PaintInputController {
       }
       const { px, py } = getPixelCoords(e.clientX, e.clientY);
 
-      // 描画系ツール使用時は右クリックをスポイトにする
+      // 描画系ツール使用時の右クリック：短クリックはスポイト、4px以上ドラッグ時はスクロール(パン)
       if (e.button === 2 && ed.isDrawingTool() && !ed.dialogs?.colorReplace?.isPicking()) {
-        this.isRightPicking = true;
-        ed.toolHandler.pickColorAt(px, py);
+        this.isRightPending = true;
+        this.rightDownClient = [e.clientX, e.clientY];
+        this.rightDownPixel = [px, py];
+        this.panStart = [e.clientX - ed.panX, e.clientY - ed.panY];
         return;
       }
 
@@ -182,6 +187,13 @@ export class PaintInputController {
     };
 
     window.addEventListener('mousemove', (e) => {
+      if (this.isRightPending) {
+        const dist = Math.hypot(e.clientX - this.rightDownClient[0], e.clientY - this.rightDownClient[1]);
+        if (dist < 4) return;
+        this.isRightPending = false;
+        this.isPanning = true;
+        ed.updateCursor();
+      }
       if (this.isPanning) {
         ed.panX = e.clientX - this.panStart[0];
         ed.panY = e.clientY - this.panStart[1];
@@ -191,13 +203,13 @@ export class PaintInputController {
       if (!ed.modal || !ed.modal.open) return;
       const { px, py } = getPixelCoords(e.clientX, e.clientY);
       updateCoordLabel(px, py);
-      if (this.isRightPicking) return;
       ed._handlePointerMove(px, py);
     });
 
     window.addEventListener('mouseup', (e) => {
-      if (this.isRightPicking) {
-        this.isRightPicking = false;
+      if (this.isRightPending && (e.button === 2 || e.button === undefined)) {
+        this.isRightPending = false;
+        ed.toolHandler.pickColorAt(this.rightDownPixel[0], this.rightDownPixel[1]);
         return;
       }
       if (this.isPanning) {
@@ -207,6 +219,14 @@ export class PaintInputController {
       }
       const { px, py } = getPixelCoords(e.clientX, e.clientY);
       ed._handlePointerUp(px, py);
+    });
+
+    window.addEventListener('blur', () => {
+      this.isRightPending = false;
+      if (this.isPanning) {
+        this.isPanning = false;
+        ed.updateCursor();
+      }
     });
 
     vp.addEventListener('touchstart', (e) => {
