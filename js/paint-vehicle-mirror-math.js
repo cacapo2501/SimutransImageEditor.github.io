@@ -2,11 +2,16 @@
 import { getStandardDirectionRects, getCompressedDirectionRects } from './vehicle-layout.js';
 import { findCompressedSpecByWidth, inferVehicleLengthFromName } from './vehicle-template-builder.js';
 import { hexToInt, hexToRgb, rgbToHex } from './color-utils.js';
+import { drawVehicleRegionGuideOverlay as renderVehicleGuideOverlay } from './paint-vehicle-guide-overlay.js';
 
 export const WINDOW_S_HEX = '#57656F';
 export const WINDOW_E_HEX = '#4D4D4D';
+export const BASE_WINDOW_S_HEX = '#56656F';
+export const BASE_WINDOW_E_HEX = '#4C4D4D';
 const WINDOW_S_RGB = [87, 101, 111];
 const WINDOW_E_RGB = [77, 77, 77];
+const BASE_WINDOW_S_RGB = [86, 101, 111];
+const BASE_WINDOW_E_RGB = [76, 77, 77];
 
 export const TWO_WAY_MIRROR_PARTNERS = {
   S: 'E',
@@ -97,18 +102,23 @@ export function classifyVehicleRegion(dir, lx, ly, slot, len = 8) {
   return ly <= roofEnd ? 'roof' : 'side';
 }
 
-// 面ガイドに応じた窓特殊色（S向き面=#57656F / E向き面=#4D4D4D）を返す
-export function getWindowRgbForFace(dir, region) {
-  if (dir === 'SW' || dir === 'NE') return [...WINDOW_S_RGB];
-  if (dir === 'SE' || dir === 'NW') return [...WINDOW_S_RGB];
+// 面向きに応じた窓色(sRgb/eRgbペア)を返す共通ヘルパー
+function resolveWindowFaceRgb(dir, region, sRgb, eRgb) {
+  if (dir === 'SW' || dir === 'NE') return [...sRgb];
+  if (dir === 'SE' || dir === 'NW') return [...sRgb];
   const isEW = dir === 'E' || dir === 'W';
   if (region === 'front') {
-    return isEW ? [...WINDOW_E_RGB] : [...WINDOW_S_RGB];
+    return isEW ? [...eRgb] : [...sRgb];
   }
   if (region === 'side') {
-    return isEW ? [...WINDOW_S_RGB] : [...WINDOW_E_RGB];
+    return isEW ? [...sRgb] : [...eRgb];
   }
   return null;
+}
+
+// 面ガイドに応じた窓特殊色（S向き面=#57656F / E向き面=#4D4D4D）を返す
+export function getWindowRgbForFace(dir, region) {
+  return resolveWindowFaceRgb(dir, region, WINDOW_S_RGB, WINDOW_E_RGB);
 }
 
 function isHorizontalMirrorPair(dirA, dirB) {
@@ -265,20 +275,40 @@ function isSameRgb(a, b) {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
+function isGrayRgb(rgba) {
+  return Boolean(rgba) && rgba[0] === rgba[1] && rgba[1] === rgba[2];
+}
+
 function isBgRgb(rgba) {
   return rgba[3] === 0 || (rgba[0] === 231 && rgba[1] === 255 && rgba[2] === 255);
 }
 
+function findWindowPairMatch(rgba) {
+  if (isSameRgb(rgba, WINDOW_S_RGB)) return { isS: true, sRgb: WINDOW_S_RGB, eRgb: WINDOW_E_RGB };
+  if (isSameRgb(rgba, WINDOW_E_RGB)) return { isS: false, sRgb: WINDOW_S_RGB, eRgb: WINDOW_E_RGB };
+  if (isSameRgb(rgba, BASE_WINDOW_S_RGB)) return { isS: true, sRgb: BASE_WINDOW_S_RGB, eRgb: BASE_WINDOW_E_RGB };
+  if (isSameRgb(rgba, BASE_WINDOW_E_RGB)) return { isS: false, sRgb: BASE_WINDOW_S_RGB, eRgb: BASE_WINDOW_E_RGB };
+  return null;
+}
+
 function avoidSpecialCollision(r, g, b, specialInts) {
+  const keepGray = r === g && g === b;
   let cr = r;
-  let rgbInt = (cr << 16) | (g << 8) | b;
+  let cg = g;
+  let cb = b;
+  let rgbInt = (cr << 16) | (cg << 8) | cb;
   let guard = 0;
   while (specialInts.has(rgbInt) && guard < 12) {
-    cr = cr > 0 ? cr - 1 : cr + 1;
-    rgbInt = (cr << 16) | (g << 8) | b;
+    const next = cr > 0 ? cr - 1 : cr + 1;
+    cr = next;
+    if (keepGray) {
+      cg = next;
+      cb = next;
+    }
+    rgbInt = (cr << 16) | (cg << 8) | cb;
     guard++;
   }
-  return [cr, g, b];
+  return [cr, cg, cb];
 }
 
 // ソース側の色と反転前ベース壁色の差分・窓色変換ルールから、ミラー先の描画RGBAを算出する
@@ -303,16 +333,21 @@ export function computeMirroredPixelColor({
     return [r, g, b, a];
   }
 
-  const isWinS = isSameRgb(drawRgba, WINDOW_S_RGB);
-  const isWinE = isSameRgb(drawRgba, WINDOW_E_RGB);
-  if (isWinS || isWinE) {
+  // 窓色ペア（特殊色 #57656F⇔#4D4D4D および ベース窓色 #56656F⇔#4C4D4D）の反転・面強制
+  const winPair = findWindowPairMatch(drawRgba);
+  if (winPair) {
     if (windowMode === 'region_force') {
-      const forced = getWindowRgbForFace(dstDir, dstRegion);
+      const forced = resolveWindowFaceRgb(dstDir, dstRegion, winPair.sRgb, winPair.eRgb);
       if (forced) return [forced[0], forced[1], forced[2], a];
     } else if (windowMode === 'swap' && swapWindowColors) {
-      const swapped = isWinS ? WINDOW_E_RGB : WINDOW_S_RGB;
+      const swapped = winPair.isS ? winPair.eRgb : winPair.sRgb;
       return [swapped[0], swapped[1], swapped[2], a];
     }
+    return [r, g, b, a];
+  }
+
+  // グレースケール(R=G=B)以外の色は壁色差分による加減算を行わず使用中の色でそのまま置き換える
+  if (!isGrayRgb(drawRgba)) {
     return [r, g, b, a];
   }
 
@@ -325,7 +360,12 @@ export function computeMirroredPixelColor({
     return [r, g, b, a];
   }
 
-  if (shadowMode === 'wall_diff' && srcBaseRgba && dstBaseRgba && !isBgRgb(srcBaseRgba) && !isBgRgb(dstBaseRgba)) {
+  if (
+    shadowMode === 'wall_diff'
+    && srcBaseRgba && dstBaseRgba
+    && !isBgRgb(srcBaseRgba) && !isBgRgb(dstBaseRgba)
+    && isGrayRgb(srcBaseRgba) && isGrayRgb(dstBaseRgba)
+  ) {
     const srcInt = (srcBaseRgba[0] << 16) | (srcBaseRgba[1] << 8) | srcBaseRgba[2];
     const dstInt = (dstBaseRgba[0] << 16) | (dstBaseRgba[1] << 8) | dstBaseRgba[2];
     if (!specialInts.has(srcInt) && !specialInts.has(dstInt)) {
@@ -348,46 +388,13 @@ export function computeMirroredPixelColor({
 // 面向き強制モード時にソース側ピクセルの色を補正する
 export function resolveSourceRegionColor(drawRgba, dir, region, windowMode = 'swap', sameColor = false) {
   if (sameColor || windowMode !== 'region_force') return drawRgba;
-  if (!isSameRgb(drawRgba, WINDOW_S_RGB) && !isSameRgb(drawRgba, WINDOW_E_RGB)) return drawRgba;
-  const forced = getWindowRgbForFace(dir, region);
+  const winPair = findWindowPairMatch(drawRgba);
+  if (!winPair) return drawRgba;
+  const forced = resolveWindowFaceRgb(dir, region, winPair.sRgb, winPair.eRgb);
   return forced ? [forced[0], forced[1], forced[2], drawRgba[3]] : drawRgba;
 }
 
 // オーバーレイキャンバスに正面(赤)・側面(青)・屋根(緑)の目安ガイドを描画する
-export function drawVehicleRegionGuideOverlay(oCtx, layoutInfo, { activeGroup = null, rowMaps = null } = {}) {
-  if (!oCtx || !layoutInfo) return;
-  const COLORS = {
-    front: 'rgba(255, 50, 50, 0.36)',
-    side: 'rgba(40, 120, 255, 0.36)',
-    roof: 'rgba(40, 210, 70, 0.32)'
-  };
-  const hasBrightness = rowMaps && [...(rowMaps.get(0)?.values() || [])].some(a => a.metrics?.hasBrightnessBoundary);
-
-  for (let row = 0; row < layoutInfo.rows; row++) {
-    const rowTop = row * layoutInfo.rowStep;
-    const rMap = hasBrightness ? rowMaps.get(row) : null;
-    for (const slot of layoutInfo.rects) {
-      const a = rMap?.get(slot.dir);
-      const h = a ? a.sh : (slot.bodyH || slot.h);
-      const baseY = a ? a.sy : (layoutInfo.layout === 'compressed' ? rowTop : (rowTop + slot.y));
-      const isHighlighted = Array.isArray(activeGroup) && activeGroup.includes(slot.dir);
-
-      for (let ly = 0; ly < h; ly++) {
-        for (let lx = 0; lx < slot.w; lx++) {
-          const region = a
-            ? a.regionGrid?.[ly]?.[lx]
-            : classifyVehicleRegion(slot.dir, lx, ly, slot, layoutInfo.len);
-          if (!region || region === 'none') continue;
-          oCtx.fillStyle = COLORS[region];
-          oCtx.fillRect(slot.x + lx, baseY + ly, 1, 1);
-        }
-      }
-
-      if (isHighlighted) {
-        oCtx.strokeStyle = 'rgba(255, 220, 40, 0.85)';
-        oCtx.lineWidth = 0.5;
-        oCtx.strokeRect(slot.x + 0.25, baseY + 0.25, slot.w - 0.5, (layoutInfo.layout === 'compressed' ? layoutInfo.rowHeight : slot.h) - 0.5);
-      }
-    }
-  }
+export function drawVehicleRegionGuideOverlay(oCtx, layoutInfo, opts = {}) {
+  renderVehicleGuideOverlay(oCtx, layoutInfo, { ...opts, classifyFallback: classifyVehicleRegion });
 }

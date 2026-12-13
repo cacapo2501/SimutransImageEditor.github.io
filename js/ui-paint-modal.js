@@ -135,9 +135,9 @@ export function renderPaintModalUI() {
               <input type="number" id="inp-paint-mirror-shadow-pct" class="num-input-mini" value="100" min="0" max="250" step="10" title="ベース壁色との差分を掛ける倍率(%)">
               <span style="font-size:10px; color:#aaa;">%</span>
               <span style="font-size:10px; color:#9cdcfe; margin-left:4px;">窓色:</span>
-              <select id="sel-paint-mirror-window" class="snap-select-mini" title="S面(#57656F)とE面(#4D4D4D)の窓特殊色の変換ルール">
-                <option value="swap" selected>#57656F↔#4D4D4D 反転</option>
-                <option value="region_force">S面#57656F / E面#4D4D4D 強制</option>
+              <select id="sel-paint-mirror-window" class="snap-select-mini" title="S面(#57656F/#56656F)とE面(#4D4D4D/#4C4D4D)の窓色の変換ルール">
+                <option value="swap" selected>窓色反転 (#57656F↔#4D4D4D / #56656F↔#4C4D4D)</option>
+                <option value="region_force">S面(#57656F/#56656F) / E面(#4D4D4D/#4C4D4D) 強制</option>
                 <option value="none">変換なし</option>
               </select>
               <span style="font-size:10px; color:#aaa; margin-left:4px;">長:</span>
