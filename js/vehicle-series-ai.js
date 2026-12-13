@@ -1,5 +1,6 @@
 // 鉄道車両の形式名から生成AIで「描くべき形式の候補・テンプレート行数・採色ヒント」を取得するモジュール
-import { extractJsonText, requestDatFromGemini, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
+import { extractJsonText, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
+import { requestGeminiWithSearchFallback } from './gemini-search-client.js';
 import { isExcludedMaskPart } from './paint-ai-palette-service.js';
 import {
   normalizeCandidateForm,
@@ -25,42 +26,56 @@ export function buildVehicleSeriesPrompt({
   const tplList = summarizeTemplateCatalog(catalogTemplates);
 
   return `あなたは Simutrans アドオン開発（特に日本・海外の鉄道車両の形式構成・車両ボディテンプレート設計）の専門家です。
-入力された鉄道車両の形式・系列名から、Simutrans 用テンプレート画像で【描き分けるべき形式の候補（＝テンプレート画像の行数）】と、後続のペイント採色・.dat / ja.tab 生成に引き継ぐ車両情報を JSON 形式で出力してください。
+入力された鉄道車両の形式・系列名から、実車仕様をWeb検索等で裏付け検証したうえで、Simutrans 用テンプレート画像で【描き分けるべき形式の候補（＝テンプレート画像の行数）】と、後続のペイント採色・.dat / ja.tab 生成に引き継ぐ車両情報を JSON 形式で出力してください。
 
 【入力された鉄道車両の形式】
 ${seriesName}
 
-【テンプレート行数・形式候補の生成ルール（最重要）】
+【実車調査・裏付けプロトコル（ハルシネーション厳禁・最重要）】
+A. 記憶だけに頼らず、**必ず Web 検索ツール等を用いて実車の編成表・諸元表・形式解説を照合し裏付けを取ってから** JSON を作成してください。
+B. まず事業者名・系列・番台区分・路線・年代を 1つに厳密特定し、"identified" と "excludedConfused" に明記してください（別番台・他路線・先行/後継形式の編成やドア数・塗装を絶対に混同しないでください）。
+C. 出力する前に "consistSample" 配列へ**1号車から最終号車までの実車編成表（号車・形式記号 クハ/クモハ/モハ/サハ/サロ等・運転台の向き・中間先頭車の有無・パンタ位置・トイレ有無）**を事実に基づいて列挙し、"forms" は必ず "consistSample" と矛盾なく一致させてください。確認できない細部は創作せず "notes" に確認事実のみ記載してください。
+
+【テンプレート行数・形式候補の生成ルール】
 1. "forms" 配列には、編成中で外観・屋根機器・パンタグラフ・運転台・窓/扉配置が異なるため【テンプレート画像として描き分けるべき形式】を 1形式＝1オブジェクト として列挙してください。
-   - 編成内に同一外観・同一仕様・同一連結向きの中間車が複数両含まれる場合（例: 10両編成中の同仕様・同向きのサハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
-2. 先頭車両・運転台付き車両・機関車および逆向き連結車両の登録ルール:
-   - 先頭車両・機関車のみ【OTRP の反転対応（1形式で順方向と逆方向の2行テンプレート）】を基本とします（${otrpDefault ? 'role が "head" または "loco" のみ otrpReverse = true を基本に設定' : '必要に応じて head/loco に otrpReverse を設定'}）。
-   - **【厳守】中間車 ("middle_motor", "middle_trailer", "special") は OTRP 反転を行わないため、必ず otrpReverse = false、headPlacement = "none" にしてください。**
+   - 編成内に同一外観・同一仕様・同一連結向きの中間車が複数両含まれる場合（例: 同仕様・同向きのサハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
+2. 先頭車・中間先頭車・機関車および逆向き連結車両の登録ルール:
+   - 先頭車 ("head")・中間先頭車 ("middle_cab")・機関車 ("loco") のみ【OTRP の反転対応（1形式で順方向と逆方向の2行テンプレート）】を基本とします（${otrpDefault ? 'role が "head" / "middle_cab" / "loco" は otrpReverse = true を基本に設定' : '必要に応じて head/middle_cab/loco に otrpReverse を設定'}）。
+   - **【重要・中間先頭車の誤分類防止】分割併合や増結用の連結面に位置する運転台付き車両・中間封じ込め先頭車（例: E233系/E231系の10号車・11号車、223系/313系/683系/115系併結面、E353系貫通型先頭車など）は、決して一般中間車 ("middle_motor"/"middle_trailer") にせず、必ず role = "middle_cab"、headPlacement = "middle_cab" として登録してください！**
+   - **【厳守】運転台のない中間車 ("middle_motor", "middle_trailer", "special") は OTRP 反転を行わないため、必ず otrpReverse = false、headPlacement = "none" にしてください。**
    - ${bothEndsDefault
      ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、形式候補行を前後で2件に分けず【1形式】だけ出力し、"headPlacement" を片運転台前後両用なら "both"、両運転台なら "double_cab" にしてください（OTRP有効時はテンプレート画像上では順・逆の2行が生成されます）。'
-     : '【重要・同形式の正方向/逆方向1形式ずつ登録】実車で同一形式の車両が「正方向」と「連結方向が逆の逆方向」の両方で使われる場合（例: クハ103形・クハ205形・クハ111形等が前側(1号車)と後側(最終号車)に逆向きで連結される場合や、同一形式の中間車が向きを反転して連結される場合など）は、1件にまとめず【正方向で1形式・逆方向で1形式】の計2件を別々に登録してください。正方向側は couplingDirection = "forward"（先頭車なら headPlacement = "front_only", enId末尾 "_F", formName に "(正方向)"）、逆方向側は couplingDirection = "reverse"（先頭車なら headPlacement = "rear_only", enId末尾 "_R", formName に "(逆方向)"）とし、headPlacement に "both" は使わないでください。単行運転する両運転台車（例: キハ40形単行）のみ "double_cab" を使用可とします。'}
-   - 前後で形式や設備が異なる場合（例: クハE233 と クハE232、クロハ と クモハ 等）も、それぞれ別行（"front_only" / couplingDirection="forward" と "rear_only" / couplingDirection="reverse"）として出力してください。
+     : '【重要・同形式の正方向/逆方向1形式ずつ登録】実車で同一形式の車両が「正方向」と「連結方向が逆の逆方向」の両方で使われる場合（例: クハ103形・クハ205形・クハ111形等が前側(1号車)と後側(最終号車)に逆向きで連結される場合や、同一形式の中間車・中間先頭車が向きを反転して連結される場合など）は、1件にまとめず【正方向で1形式・逆方向で1形式】の計2件を別々に登録してください。正方向側は couplingDirection = "forward"（編成端先頭車なら headPlacement = "front_only", 中間先頭車なら "middle_cab", enId末尾 "_F", formName に "(正方向)"）、逆方向側は couplingDirection = "reverse"（編成端先頭車なら headPlacement = "rear_only", 中間先頭車なら "middle_cab", enId末尾 "_R", formName に "(逆方向)"）とし、headPlacement に "both" は使わないでください。単行運転する両運転台車（例: キハ40形単行）のみ "double_cab" を使用可とします。'}
+   - 前後や併合側で形式・設備が異なる場合（例: クハE233-0 と クハE232-0 と クハE233-500 等）も、実車通りそれぞれ別行として出力してください。
 3. 各形式の "role" と "headPlacement" と "couplingDirection" の選択基準:
-   - "role": "head"（先頭車・制御車・制御電動車）, "middle_motor"（中間電動車 M/M1/M2）, "middle_trailer"（中間付随車 T/Ts/Td）, "loco"（機関車）, "special"（特殊車）
+   - "role": "head"（編成両端の先頭車）, "middle_cab"（中間先頭車：分割併合・増結・中封じ先頭車）, "middle_motor"（運転台なし中間電動車 M/M1/M2）, "middle_trailer"（運転台なし中間付随車 T/Ts/Td）, "loco"（機関車）, "special"（特殊車）
    - "couplingDirection": "forward"（正方向連結・通常向き）, "reverse"（連結方向が逆の逆方向連結）
    - "headPlacement":
-     - "none": 中間車（運転台なし）
-     - "front_only": 前向き専用先頭車
-     - "rear_only": 後向き専用先頭車
+     - "none": 運転台なし中間車（middle_motor / middle_trailer / special）
+     - "front_only": 編成前端（前向き専用先頭車）
+     - "rear_only": 編成後端（後向き専用先頭車）
+     - "middle_cab": 中間先頭車（分割併合・連結面・中封じ込み先頭車）
      - "both": ${bothEndsDefault ? '1形式で編成の前後どちらにも連結する可能性がある片運転台先頭車' : '原則使用不可（正方向 "front_only" と逆方向 "rear_only" に分けて1形式ずつ出力）'}
      - "double_cab": 両運転台車（単行対応）
-4. "templateFile" は下記テンプレート一覧から外観（新幹線/在来線/路面/機関車、車体長、ドア数、丸屋根/ステンレス等）が最も近いファイル名を 1つ選んでください:
+4. "templateFile" は実車の種別（新幹線/在来線/路面/機関車）・実車のドア数(1/2/3/4door)・車体長(m)・屋根形状と照合し、下記テンプレート一覧から最も近いファイル名を 1つ選んでください:
 ${tplList}
 5. 後続のマスク画像採色機能のため、"liverySummary"（塗分け特徴の簡潔な説明）と "paletteColors"（車体地色・帯色・前面塗装・屋根塗装等の塗装色 4〜7色、#E7FFFF や特殊色を避けた #RRGGBB）も出力してください。ただし他番台・他路線の色を混同せず、またサッシ・窓・灯火・床下/台車の色は絶対に含めないでください。
 
 【出力JSONスキーマ（厳守・Markdownコードブロック不要・純粋なJSONのみ）】
 {
+  "identified": "裏付け特定した実車仕様（例: JR東日本 E233系0番台 中央快速線 10両基本+4両付属 / H編成）",
+  "excludedConfused": "混同回避のため除外した類似仕様（例: T編成固定10両、1000番台京浜東北線 等）",
+  "consistSample": [
+    "1号車: クハE233-0 (前向き先頭・4ドア)",
+    "10号車: クハE232-500等 (中間先頭車・後向き連結)",
+    "11号車: クハE233-500等 (中間先頭車・前向き連結)"
+  ],
   "seriesName": "正規化した日本語シリーズ名（例: JR東日本 E233系0番台 中央線）",
   "seriesIdAscii": "半角英数の識別プレフィックス（例: JRE_E233_0）",
   "waytype": "track",
   "engineType": "electric",
   "liverySummary": "塗装・カラーリング特徴（例: ステンレス銀車体に中央線オレンジバーミリオン帯）",
-  "summary": "形式構成・テンプレート行数の考え方（1〜2文の日本語）",
+  "summary": "形式構成・テンプレート行数の根拠（1〜2文の日本語）",
   "paletteColors": [
     { "hex": "#C8CED4", "role": "車体地色（ステンレス銀）" },
     { "hex": "#F15A22", "role": "車体帯（オレンジバーミリオン）" }
@@ -117,7 +132,8 @@ export function matchTemplateForCandidate(candidate, catalogTemplates = []) {
 
 // bothEndsDefault=false 時に both 指定の形式を正方向・逆方向の2形式に分割する
 function splitFormIntoForwardAndReverse(norm, idx) {
-  const isCab = (norm.role === 'head' || norm.role === 'loco');
+  const isMidCab = norm.role === 'middle_cab' || norm.headPlacement === 'middle_cab';
+  const isCab = (norm.role === 'head' || norm.role === 'loco' || isMidCab);
   const stripDirLabel = (s) => String(s || '').replace(/\s*[（(](?:正方向|逆方向|前向き|後向き)[)）]\s*$/i, '').trim();
   const baseForm = stripDirLabel(norm.formName);
   const baseJa = stripDirLabel(norm.jaName);
@@ -128,7 +144,7 @@ function splitFormIntoForwardAndReverse(norm, idx) {
     formName: `${baseForm} (正方向)`,
     enId: `${baseEn}_F`,
     jaName: `${baseJa} (正方向)`,
-    headPlacement: isCab ? 'front_only' : 'none',
+    headPlacement: isMidCab ? 'middle_cab' : (isCab ? 'front_only' : 'none'),
     couplingDirection: 'forward'
   }, idx);
 
@@ -137,7 +153,7 @@ function splitFormIntoForwardAndReverse(norm, idx) {
     formName: `${baseForm} (逆方向)`,
     enId: `${baseEn}_R`,
     jaName: `${baseJa} (逆方向)`,
-    headPlacement: isCab ? 'rear_only' : 'none',
+    headPlacement: isMidCab ? 'middle_cab' : (isCab ? 'rear_only' : 'none'),
     couplingDirection: 'reverse'
   }, idx + 1);
 
@@ -193,7 +209,8 @@ export function parseVehicleSeriesResponse(
   const expandedForms = [];
   rawForms.forEach((rf, idx) => {
     const norm = normalizeCandidateForm(rf, idx);
-    const isCab = (norm.role === 'head' || norm.role === 'loco') && norm.headPlacement !== 'none';
+    const isCab = (norm.role === 'head' || norm.role === 'loco' || norm.role === 'middle_cab' || norm.headPlacement === 'middle_cab')
+      && norm.headPlacement !== 'none';
     if (!isCab) {
       norm.headPlacement = 'none';
       norm.otrpReverse = false;
@@ -233,6 +250,8 @@ export function parseVehicleSeriesResponse(
     seriesIdAscii: sanitizeAsciiId(parsed?.seriesIdAscii || '') || 'RailSeries',
     waytype: String(parsed?.waytype || 'track'),
     engineType: String(parsed?.engineType ?? 'electric'),
+    identified: String(parsed?.identified || '').trim(),
+    excludedConfused: String(parsed?.excludedConfused || '').trim(),
     liverySummary: String(parsed?.liverySummary || '').trim(),
     summary: String(parsed?.summary || `${forms.length}形式のテンプレート候補を生成しました`).trim(),
     otrpDefault,
@@ -244,14 +263,15 @@ export function parseVehicleSeriesResponse(
   };
 }
 
-// Gemini API を呼び出して鉄道車両の形式候補を取得する
+// Gemini API を呼び出して鉄道車両の形式候補を取得する（Web検索による実車編成・諸元裏付け付き）
 export async function requestVehicleSeriesFromGemini({
   apiKey,
   model = DEFAULT_GEMINI_MODEL,
   seriesName,
   otrpDefault = true,
   bothEndsDefault = false,
-  catalogTemplates = []
+  catalogTemplates = [],
+  useSearchGrounding = true
 }) {
   const prompt = buildVehicleSeriesPrompt({
     seriesName,
@@ -259,5 +279,11 @@ export async function requestVehicleSeriesFromGemini({
     bothEndsDefault,
     catalogTemplates
   });
-  return requestDatFromGemini({ apiKey, model, prompt });
+  return requestGeminiWithSearchFallback({
+    apiKey,
+    model,
+    prompt,
+    useSearchGrounding,
+    temperature: 0.1
+  });
 }

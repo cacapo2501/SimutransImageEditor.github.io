@@ -188,7 +188,8 @@ function buildImageContextSection({
   autoSeqRows,
   imageContext = null,
   currentCommon = {},
-  currentValues = {}
+  currentValues = {},
+  hasSeriesContext = false
 }) {
   const curFmt = currentCommon.imageFormat || 'auto';
   const baseRow = Math.max(0, parseInt(currentCommon.startRow, 10) || 0);
@@ -211,7 +212,11 @@ function buildImageContextSection({
     );
 
     if (objType === 'vehicle') {
-      if (gridRows <= 1) {
+      if (hasSeriesContext) {
+        lines.push(
+          `- 現在の画像は形式テンプレート構成に基づく ${gridRows} 行 (row: 0〜${gridRows - 1}) あります。上の【前段の車両テンプレート・形式入力からの引継情報】で指定された各形式の startRow・reverseRow をそのまま使用してください。`
+        );
+      } else if (gridRows <= 1) {
         lines.push(
           '- 現在の画像は 1行 (row=0) のみです。複数車両を出力する場合でも全車両の common.startRow は必ず "0" に設定してください。また、前後対称の1行画像を後尾車(逆向き先頭車)にも流用する場合は、後尾車の common.flipDirections を true（先頭車と逆向き）に設定してください。'
         );
@@ -224,6 +229,8 @@ function buildImageContextSection({
         );
       }
     }
+  } else if (hasSeriesContext && objType === 'vehicle') {
+    lines.push('- 各車両の startRow・reverseRow は上の【前段の車両テンプレート・形式入力からの引継情報】の行番号を厳守してください。');
   } else {
     lines.push(
       autoSeqRows
@@ -244,7 +251,9 @@ function buildImageContextSection({
       `- 現在の車両画像設定: directions="${v.directions || '8'}", hasFreightImage=${Boolean(v.hasFreightImage)}${v.freightRow ? `, freightRow="${v.freightRow}"` : ''}`,
       isExplicitEmpty
         ? `  - 【厳守】現在は "${curFmt}"（Reverse なし・EmptyImage 等のみ）が選択されているため、common.imageFormat は必ず "${curFmt}" のまま出力し、勝手に OTRP Reverse や FreightImage を追加しないでください。`
-        : '  - 【厳守】common.imageFormat は原則 "auto"（積載画像あり車両のみ "vehicle_freight"）として出力してください。先頭車・後尾車・単行鉄道車両への OTRP Reverse 対応はアプリ側が必要車両のみ自動適用するため、中間車・貨車・道路車両・船舶・航空機など Reverse のない車両に "vehicle_otrp_reverse" を指定したり、反転用の別オブジェクト (xxx_rev 等) を勝手に増やしたりしないでください。'
+        : (hasSeriesContext
+          ? '  - 【厳守】OTRP反転有効の先頭車・機関車は common.imageFormat="vehicle_otrp_reverse"、values.reverseRowMode="custom_row"、values.reverseRow=(逆方向行)、values.reverseFlipDir=false を指定し、中間車・OTRP無効車は common.imageFormat="auto" としてください。'
+          : '  - 【厳守】common.imageFormat は原則 "auto"（積載画像あり車両のみ "vehicle_freight"）として出力してください。先頭車・後尾車・単行鉄道車両への OTRP Reverse 対応はアプリ側が必要車両のみ自動適用するため、中間車・貨車・道路車両・船舶・航空機など Reverse のない車両に "vehicle_otrp_reverse" を指定したり、反転用の別オブジェクト (xxx_rev 等) を勝手に増やしたりしないでください。')
     );
   } else if (objType === 'way' || objType === 'way-object' || objType === 'bridge' || objType === 'tunnel' || objType === 'roadsign') {
     const imgFlags = [];
@@ -328,7 +337,8 @@ export function buildDatAiPrompt({
     autoSeqRows,
     imageContext,
     currentCommon,
-    currentValues
+    currentValues,
+    hasSeriesContext: Boolean(seriesContextSection)
   });
 
   const baseRow = String(currentCommon.startRow ?? '0');

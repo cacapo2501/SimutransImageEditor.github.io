@@ -109,20 +109,14 @@ export class DatAiController {
     const isBld = objType === 'building' || objType === 'factory';
     const tc = app.tileCutter;
     const useCut = Boolean(isBld && tc?.shouldCutOnExport?.());
-    let imgW = app.baseW;
-    let imgH = app.baseH;
-    let tileW = 64;
-    let tileH = 64;
-
+    let imgW = app.baseW, imgH = app.baseH, tileW = 64, tileH = 64;
     if (useCut && tc) {
       tileW = tc.tileSize || 64;
       tileH = tileW;
       imgW = Math.max(1, (tc.dimsViews || 1) * (tc.dimsW || 1) * (tc.dimsH || 1)) * tileW;
       imgH = Math.max(1, tc.getTotalOutputRows ? tc.getTotalOutputRows() : ((tc.seasons || 1) * (tc.frames || 1) * (tc.heightTiles || 1))) * tileH;
     } else {
-      const [gw, gh] = guessInitialTileSize(imgW, imgH, objType, tc);
-      tileW = gw;
-      tileH = gh;
+      [tileW, tileH] = guessInitialTileSize(imgW, imgH, objType, tc);
     }
     return {
       hasImage: true, imgW, imgH, tileW, tileH,
@@ -139,8 +133,8 @@ export class DatAiController {
   _collectPromptOptions() {
     this.gen.syncImagePrefixWithApp?.();
     const objType = this.gen.currentObjType;
-    const promptCommon = { ...this.gen.common };
-    if (promptCommon.imageFormat === 'vehicle_otrp_reverse') promptCommon.imageFormat = 'auto';
+    const seriesContextSection = objType === 'vehicle' ? buildSeriesContextPromptSection(this.gen.app?.vehicleSeriesState) : '';
+    if (!seriesContextSection && promptCommon.imageFormat === 'vehicle_otrp_reverse') promptCommon.imageFormat = 'auto';
     return {
       objType,
       ...this._collectPromptFormValues(),
@@ -150,7 +144,7 @@ export class DatAiController {
       imageContext: this._buildCurrentImageContext(objType),
       currentCommon: promptCommon,
       currentValues: { ...this.gen._getObjState(objType) },
-      seriesContextSection: objType === 'vehicle' ? buildSeriesContextPromptSection(this.gen.app?.vehicleSeriesState) : ''
+      seriesContextSection
     };
   }
 
@@ -261,6 +255,7 @@ export class DatAiController {
       autoSeqRows: opts.autoSeqRows,
       gridRows: opts.imageContext?.gridRows || 0,
       gridCols: opts.imageContext?.gridCols || 0,
+      vehicleSeriesState: this.gen.app?.vehicleSeriesState || null,
       vehicleMode: opts.vehicleMode,
       accelKmhS: opts.accelKmhS,
       userPrompt: opts.userPrompt,

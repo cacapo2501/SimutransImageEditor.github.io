@@ -1,5 +1,6 @@
 // マスク画像編集専用：生成AI採色プロンプト・Google検索照合・他形式混同防止・不要部位除外モジュール
-import { extractJsonText, requestDatFromGemini, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
+import { extractJsonText, DEFAULT_GEMINI_MODEL } from './dat-ai-service.js';
+import { requestGeminiWithSearchFallback } from './gemini-search-client.js';
 import { hexToInt, hexToRgb, rgbToHex, normalizeColorHex } from './color-utils.js';
 
 // サッシ・窓・灯火・床下などマスク採色から除外すべき部位かを判定する
@@ -112,38 +113,7 @@ export async function requestAiPaletteFromGemini({
   prompt,
   useSearchGrounding = true
 }) {
-  const cleanKey = String(apiKey || '').trim();
-  if (!cleanKey) throw new Error('Gemini API Key を入力してください。');
-  const cleanModel = String(model || DEFAULT_GEMINI_MODEL).trim();
-
-  if (useSearchGrounding) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { temperature: 0.1 }
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const text = parts.map(p => p.text || '').join('\n').trim();
-        const queries = data?.candidates?.[0]?.groundingMetadata?.webSearchQueries || [];
-        if (text) {
-          return { text, searchQueries: Array.isArray(queries) ? queries : [], usedSearch: true };
-        }
-      }
-    } catch {
-      // Search Grounding 非対応モデルや通信制約時は通常JSONモードへフォールバック
-    }
-  }
-
-  const text = await requestDatFromGemini({ apiKey: cleanKey, model: cleanModel, prompt });
-  return { text, searchQueries: [], usedSearch: false };
+  return requestGeminiWithSearchFallback({ apiKey, model, prompt, useSearchGrounding });
 }
 
 // AI返却JSONを解析し、不要部位(サッシ/窓/灯火/床下)の除外と特殊色回避を適用する

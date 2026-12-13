@@ -182,6 +182,9 @@ export function applyDefaultVehicleReverse(entry, idx, total) {
   if (!entry || entry.objType !== 'vehicle') return entry;
   const values = entry.values || {};
   const common = entry.common || {};
+  if (values._seriesOtrpLocked) {
+    return entry;
+  }
   const hasNone = (raw) => String(raw || '').split(/\r?\n/).some(s => s.trim().toLowerCase() === 'none');
   const hasPrev = String(values.constraintsPrev || '').trim() !== '';
   const hasNext = String(values.constraintsNext || '').trim() !== '';

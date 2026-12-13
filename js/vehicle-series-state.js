@@ -5,12 +5,14 @@ export const HEAD_PLACEMENT_LABELS = {
   none: '中間・非先頭',
   front_only: '先頭(前向き専用)',
   rear_only: '後尾(後向き専用)',
+  middle_cab: '中間先頭車(併合・中封じ)',
   both: '先頭(前後1形式両対応)',
   double_cab: '両運転台(前後・単行対応)'
 };
 
 export const ROLE_LABELS = {
   head: '先頭車',
+  middle_cab: '中間先頭車',
   middle_motor: '中間電動車(M)',
   middle_trailer: '中間付随車(T)',
   loco: '機関車',
@@ -76,16 +78,23 @@ export function sanitizeAsciiId(raw) {
 }
 
 export function normalizeCandidateForm(f, idx = 0) {
-  const role = ['head', 'middle_motor', 'middle_trailer', 'loco', 'special'].includes(f?.role)
-    ? f.role
-    : 'middle_trailer';
-  const isCabRole = role === 'head' || role === 'loco';
-  const defaultPlacement = (role === 'head') ? 'front_only' : (role === 'loco' ? 'double_cab' : 'none');
-  const rawPlacement = ['none', 'front_only', 'rear_only', 'both', 'double_cab'].includes(f?.headPlacement)
-    ? f.headPlacement
-    : defaultPlacement;
-  // 先頭車(head)・機関車(loco)のみ運転台配置・OTRP反転を許可し、中間車への誤チェックを防止
-  const headPlacement = isCabRole ? (rawPlacement === 'none' ? defaultPlacement : rawPlacement) : 'none';
+  const rawRole = String(f?.role || '').trim();
+  const rawPlace = String(f?.headPlacement || '').trim();
+  const isMiddleCab = rawRole === 'middle_cab' || rawPlace === 'middle_cab';
+  const validRoles = ['head', 'middle_cab', 'middle_motor', 'middle_trailer', 'loco', 'special'];
+  const role = isMiddleCab
+    ? 'middle_cab'
+    : (validRoles.includes(rawRole) ? rawRole : 'middle_trailer');
+  const isCabRole = role === 'head' || role === 'loco' || role === 'middle_cab';
+  const defaultPlacement = role === 'head'
+    ? 'front_only'
+    : (role === 'loco' ? 'double_cab' : (role === 'middle_cab' ? 'middle_cab' : 'none'));
+  const validPlaces = ['none', 'front_only', 'rear_only', 'middle_cab', 'both', 'double_cab'];
+  const rawPlacement = validPlaces.includes(rawPlace) ? rawPlace : defaultPlacement;
+  // 先頭車(head)・中間先頭車(middle_cab)・機関車(loco)のみ運転台配置・OTRP反転を許可
+  const headPlacement = isMiddleCab
+    ? 'middle_cab'
+    : (isCabRole ? (rawPlacement === 'none' ? defaultPlacement : rawPlacement) : 'none');
   const otrpReverse = isCabRole ? (f?.otrpReverse !== undefined ? Boolean(f.otrpReverse) : true) : false;
   const rawDir = String(f?.couplingDirection || '').trim().toLowerCase();
   const couplingDirection = rawDir === 'reverse'
@@ -282,6 +291,14 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
         reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
         canBeFront: false, canBeRear: true
       });
+    } else if (form.headPlacement === 'middle_cab' || form.role === 'middle_cab') {
+      const isRevDir = form.couplingDirection === 'reverse';
+      specs.push({
+        form, rowStr, revRowStr, fullId, jaName: baseJa,
+        flipDirections: false, reverseFlipDir: !form.otrpReverse,
+        reverseRowMode: form.otrpReverse ? 'custom_row' : 'same_row',
+        canBeFront: !isRevDir, canBeRear: isRevDir, isMiddleCab: true
+      });
     } else {
       specs.push({
         form, rowStr, revRowStr: rowStr, fullId, jaName: baseJa,
@@ -291,14 +308,14 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
     }
   });
 
-  // 連結候補名リストを構築（先頭・中間・後尾が矛盾なく連結できるよう自動配線）
-  const prevCandidates = specs.filter(s => !s.canBeRear || s.form.headPlacement === 'double_cab' || s.form.role === 'loco').map(s => s.fullId);
-  const nextCandidates = specs.filter(s => !s.canBeFront || s.form.headPlacement === 'double_cab' || s.form.role === 'loco').map(s => s.fullId);
-  const midNames = specs.filter(s => !s.canBeFront && !s.canBeRear).map(s => s.fullId);
+  // 連結候補名リストを構築（先頭・中間先頭・中間・後尾が矛盾なく連結できるよう自動配線）
+  const prevCandidates = specs.filter(s => !s.canBeRear || s.form.headPlacement === 'double_cab' || s.form.role === 'loco' || s.isMiddleCab).map(s => s.fullId);
+  const nextCandidates = specs.filter(s => !s.canBeFront || s.form.headPlacement === 'double_cab' || s.form.role === 'loco' || s.isMiddleCab).map(s => s.fullId);
+  const midNames = specs.filter(s => !s.canBeFront && !s.canBeRear && !s.isMiddleCab).map(s => s.fullId);
 
   return specs.map((sp) => {
     const f = sp.form;
-    const isCab = sp.canBeFront || sp.canBeRear;
+    const isCab = sp.canBeFront || sp.canBeRear || sp.isMiddleCab;
     const useOtrp = Boolean(f.otrpReverse && isCab);
 
     const prevList = [];
@@ -306,7 +323,11 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
     if (sp.canBeFront) prevList.push('none');
     if (sp.canBeRear) nextList.push('none');
 
-    if (sp.canBeFront && !sp.canBeRear) {
+    if (sp.isMiddleCab) {
+      // 中間先頭車：併合相手（他車）と自編成内の他車双方と連結できるよう前後リストを構築
+      prevCandidates.filter(n => n !== sp.fullId).forEach(n => prevList.push(n));
+      nextCandidates.filter(n => n !== sp.fullId).forEach(n => nextList.push(n));
+    } else if (sp.canBeFront && !sp.canBeRear) {
       nextCandidates.filter(n => n !== sp.fullId).forEach(n => nextList.push(n));
     } else if (sp.canBeRear && !sp.canBeFront) {
       prevCandidates.filter(n => n !== sp.fullId).forEach(n => prevList.push(n));
@@ -369,7 +390,8 @@ export function buildDatItemsFromSeriesState(state, { imgPrefix = 'base_combined
         hasFreightImage: false,
         reverseRowMode: sp.reverseRowMode || 'same_row',
         reverseRow: sp.revRowStr ?? sp.rowStr,
-        reverseFlipDir: Boolean(sp.reverseFlipDir)
+        reverseFlipDir: Boolean(sp.reverseFlipDir),
+        _seriesOtrpLocked: true
       }
     };
   });

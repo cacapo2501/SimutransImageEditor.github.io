@@ -207,7 +207,8 @@ export class VehicleTemplateSeriesManager {
           form.role = form.isMotor ? 'middle_motor' : 'middle_trailer';
           form.otrpReverse = false;
         } else {
-          if (form.role !== 'loco') form.role = 'head';
+          if (val === 'middle_cab') form.role = 'middle_cab';
+          else if (form.role !== 'loco') form.role = 'head';
           form.otrpReverse = document.getElementById('chk-vt-series-otrp')?.checked !== false;
           if (val === 'rear_only') form.couplingDirection = 'reverse';
           else if (val === 'front_only') form.couplingDirection = 'forward';
@@ -277,7 +278,7 @@ export class VehicleTemplateSeriesManager {
     this._setStatus(`形式候補を解析中 (${cfg.model})...`);
 
     try {
-      const rawText = await requestVehicleSeriesFromGemini({
+      const res = await requestVehicleSeriesFromGemini({
         apiKey: cfg.apiKey,
         model: cfg.model,
         seriesName,
@@ -285,7 +286,11 @@ export class VehicleTemplateSeriesManager {
         bothEndsDefault,
         catalogTemplates: this.ctrl.templates
       });
-      this._applyParsedResponse(rawText, seriesName, otrpDefault, bothEndsDefault);
+      const rawText = typeof res === 'string' ? res : res.text;
+      this._applyParsedResponse(rawText, seriesName, otrpDefault, bothEndsDefault, {
+        usedSearch: Boolean(res?.usedSearch),
+        searchQueries: res?.searchQueries || []
+      });
     } catch (err) {
       this._setStatus(`エラー: ${err.message || err}`, true);
       alert(err.message || String(err));
@@ -295,7 +300,7 @@ export class VehicleTemplateSeriesManager {
     }
   }
 
-  _applyParsedResponse(rawText, fallbackSeriesName, otrpDefault, bothEndsDefault) {
+  _applyParsedResponse(rawText, fallbackSeriesName, otrpDefault, bothEndsDefault, searchMeta = null) {
     const parsed = parseVehicleSeriesResponse(rawText, this.ctrl.templates, {
       otrpDefault,
       bothEndsDefault,
@@ -308,7 +313,10 @@ export class VehicleTemplateSeriesManager {
     if (outNameInp) delete outNameInp.dataset.userEdited;
 
     this.applyCandidatesToSlots({ switchToSeriesMode: true });
-    this._setStatus(`✓ ${parsed.forms.length}行の形式候補を作成しました: ${parsed.summary}`);
+    const searchTag = searchMeta?.usedSearch
+      ? ` [Web検索裏付け済${searchMeta.searchQueries?.length ? `: ${searchMeta.searchQueries.slice(0, 2).join(', ')}` : ''}]`
+      : '';
+    this._setStatus(`✓${searchTag} ${parsed.forms.length}形式の候補を作成しました: ${parsed.summary}`);
   }
 
   bindEvents() {
@@ -322,10 +330,13 @@ export class VehicleTemplateSeriesManager {
         this.seriesState.otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
         this.seriesState.bothEndsDefault = Boolean(document.getElementById('chk-vt-series-both-ends')?.checked);
         if (id === 'chk-vt-series-otrp') {
-          // 先頭車(head/loco)のみ一括切替し、中間車にはチェックを付けない
+          // 先頭車(head/middle_cab/loco)のみ一括切替し、非先頭中間車にはチェックを付けない
           (this.seriesState.forms || []).forEach((f) => {
-            if (f.role === 'head' || f.role === 'loco') f.otrpReverse = this.seriesState.otrpDefault;
-            else f.otrpReverse = false;
+            if (f.role === 'head' || f.role === 'loco' || f.role === 'middle_cab' || f.headPlacement === 'middle_cab') {
+              f.otrpReverse = this.seriesState.otrpDefault;
+            } else {
+              f.otrpReverse = false;
+            }
           });
           this.applyCandidatesToSlots({ switchToSeriesMode: false });
         } else {

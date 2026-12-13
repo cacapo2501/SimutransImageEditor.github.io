@@ -4,6 +4,7 @@ import { getImageFormatOptionsForObjType } from './dat-image-formats.js';
 import { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt } from './dat-ai-prompts.js';
 import { applyStandardGearBalance } from './dat-ai-gear.js';
 import { applyDatMakerCostBalance } from './dat-vehicle-cost.js';
+import { applySeriesOtrpToDatItems } from './vehicle-series-dat-bridge.js';
 
 export { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt };
 
@@ -109,9 +110,12 @@ const IMAGE_LAYOUT_VALUE_KEYS = [
   'tunnelPortalMode', 'way', 'ageCount', 'has_snow', 'iconMode', 'iconSampleMode', 'iconCropMode', 'cursorMode', 'cursorExternalName', 'cursorExternalDataUrl', 'cursorExternalRow', 'cursorExternalCol'
 ];
 
-function applyPreservedImageValues(values, fallbackValues) {
+const SINGLE_ONLY_REVERSE_KEYS = new Set(['reverseRowMode', 'reverseRow', 'reverseFlipDir']);
+
+function applyPreservedImageValues(values, fallbackValues, { isMulti = false } = {}) {
   if (!fallbackValues || typeof fallbackValues !== 'object') return;
   IMAGE_LAYOUT_VALUE_KEYS.forEach((k) => {
+    if (isMulti && SINGLE_ONLY_REVERSE_KEYS.has(k)) return;
     if (fallbackValues[k] !== undefined) {
       values[k] = fallbackValues[k];
     }
@@ -254,7 +258,7 @@ export function parseAiDatResponse(rawText, fallbackObjType = 'building', fallba
     const defaults = tpl ? { ...tpl.defaults } : {};
     const values = { ...defaults };
 
-    if (objType === fallbackObjType) applyPreservedImageValues(values, fallbackValues);
+    if (objType === fallbackObjType) applyPreservedImageValues(values, fallbackValues, { isMulti: rawObjects.length > 1 });
 
     if (item.values && typeof item.values === 'object') {
       Object.entries(item.values).forEach(([k, v]) => {
@@ -324,6 +328,9 @@ export function parseAiDatResponse(rawText, fallbackObjType = 'building', fallba
   });
 
   resolveSmartStartRows(normalized, { baseRow, autoSeqRows, gridRows });
+  if (options.vehicleSeriesState) {
+    applySeriesOtrpToDatItems(normalized, options.vehicleSeriesState, fallbackCommon);
+  }
   const gearInfo = applyStandardGearBalance(normalized, { parsed, options });
   const costInfo = options.useDatMakerCost !== false
     ? applyDatMakerCostBalance(normalized, { parsed, options })
