@@ -40,7 +40,7 @@ export class VehicleTemplateSeriesManager {
     const chkOtrp = document.getElementById('chk-vt-series-otrp');
     if (chkOtrp) chkOtrp.checked = this.seriesState.otrpDefault !== false;
     const chkBoth = document.getElementById('chk-vt-series-both-ends');
-    if (chkBoth) chkBoth.checked = this.seriesState.bothEndsDefault !== false;
+    if (chkBoth) chkBoth.checked = Boolean(this.seriesState.bothEndsDefault);
 
     this._syncApiInputs();
     this.renderCandidatesUI();
@@ -209,6 +209,8 @@ export class VehicleTemplateSeriesManager {
         } else {
           if (form.role !== 'loco') form.role = 'head';
           form.otrpReverse = document.getElementById('chk-vt-series-otrp')?.checked !== false;
+          if (val === 'rear_only') form.couplingDirection = 'reverse';
+          else if (val === 'front_only') form.couplingDirection = 'forward';
         }
         this.applyCandidatesToSlots({ switchToSeriesMode: false });
       },
@@ -268,7 +270,7 @@ export class VehicleTemplateSeriesManager {
     }
 
     const otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
-    const bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+    const bothEndsDefault = Boolean(document.getElementById('chk-vt-series-both-ends')?.checked);
     const btn = document.getElementById('btn-vt-series-analyze');
     this.isAnalyzing = true;
     if (btn) { btn.disabled = true; btn.textContent = '⏳ 解析中...'; }
@@ -318,7 +320,7 @@ export class VehicleTemplateSeriesManager {
     ['chk-vt-series-otrp', 'chk-vt-series-both-ends'].forEach((id) => {
       document.getElementById(id)?.addEventListener('change', (e) => {
         this.seriesState.otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
-        this.seriesState.bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+        this.seriesState.bothEndsDefault = Boolean(document.getElementById('chk-vt-series-both-ends')?.checked);
         if (id === 'chk-vt-series-otrp') {
           // 先頭車(head/loco)のみ一括切替し、中間車にはチェックを付けない
           (this.seriesState.forms || []).forEach((f) => {
@@ -345,7 +347,7 @@ export class VehicleTemplateSeriesManager {
       const prompt = buildVehicleSeriesPrompt({
         seriesName,
         otrpDefault: document.getElementById('chk-vt-series-otrp')?.checked !== false,
-        bothEndsDefault: document.getElementById('chk-vt-series-both-ends')?.checked !== false,
+        bothEndsDefault: Boolean(document.getElementById('chk-vt-series-both-ends')?.checked),
         catalogTemplates: this.ctrl.templates
       });
       await navigator.clipboard.writeText(prompt);
@@ -374,7 +376,7 @@ export class VehicleTemplateSeriesManager {
       try {
         const seriesName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
         const otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
-        const bothEndsDefault = document.getElementById('chk-vt-series-both-ends')?.checked !== false;
+        const bothEndsDefault = Boolean(document.getElementById('chk-vt-series-both-ends')?.checked);
         this._applyParsedResponse(raw, seriesName, otrpDefault, bothEndsDefault);
         if (jsonWrap) jsonWrap.style.display = 'none';
       } catch (err) {

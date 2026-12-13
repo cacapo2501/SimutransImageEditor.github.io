@@ -28,7 +28,7 @@ export function createDefaultVehicleSeriesState() {
     liverySummary: '',
     summary: '',
     otrpDefault: true,
-    bothEndsDefault: true,
+    bothEndsDefault: false,
     forms: [],
     paletteColors: [],
     consistSample: [],
@@ -49,7 +49,7 @@ export function normalizeVehicleSeriesState(raw) {
   base.liverySummary = String(raw.liverySummary || '').trim();
   base.summary = String(raw.summary || '').trim();
   base.otrpDefault = raw.otrpDefault !== undefined ? Boolean(raw.otrpDefault) : true;
-  base.bothEndsDefault = raw.bothEndsDefault !== undefined ? Boolean(raw.bothEndsDefault) : true;
+  base.bothEndsDefault = raw.bothEndsDefault !== undefined ? Boolean(raw.bothEndsDefault) : false;
   base.consistSample = Array.isArray(raw.consistSample) ? raw.consistSample.map(s => String(s || '').trim()).filter(Boolean) : [];
   base.updatedAt = Number(raw.updatedAt) || 0;
 
@@ -87,6 +87,10 @@ export function normalizeCandidateForm(f, idx = 0) {
   // 先頭車(head)・機関車(loco)のみ運転台配置・OTRP反転を許可し、中間車への誤チェックを防止
   const headPlacement = isCabRole ? (rawPlacement === 'none' ? defaultPlacement : rawPlacement) : 'none';
   const otrpReverse = isCabRole ? (f?.otrpReverse !== undefined ? Boolean(f.otrpReverse) : true) : false;
+  const rawDir = String(f?.couplingDirection || '').trim().toLowerCase();
+  const couplingDirection = rawDir === 'reverse'
+    ? 'reverse'
+    : (rawDir === 'forward' ? 'forward' : (headPlacement === 'rear_only' ? 'reverse' : 'forward'));
 
   const rowIndex = Number.isFinite(Number(f?.rowIndex)) ? Math.max(0, parseInt(f.rowIndex, 10)) : idx;
   return {
@@ -98,6 +102,7 @@ export function normalizeCandidateForm(f, idx = 0) {
     jaName: String(f?.jaName || f?.formName || `車両${idx + 1}`).trim(),
     role,
     headPlacement,
+    couplingDirection,
     otrpReverse,
     length: Math.max(1, Math.min(32, parseInt(f?.length, 10) || 8)),
     templateFile: String(f?.templateFile || '').trim(),
@@ -129,16 +134,35 @@ export function reindexEnabledForms(forms) {
   });
 }
 
-// OTRP反転有効な1形式を「順方向＋逆方向」の2行スロットへ展開して返す
+// OTRP反転有効な1形式を「順方向＋逆方向」の2行スロットへ展開して返す（逆向き連結時は基礎向きを反転）
 export function getExpandedRowEntries(forms) {
   const out = [];
   let row = 0;
   for (const f of (forms || [])) {
     if (f?.enabled === false) continue;
-    out.push({ rowIndex: row, form: f, isReverseRow: false, labelSuffix: f.otrpReverse ? '(順方向)' : '' });
-    row++;
+    const baseReverse = f.couplingDirection === 'reverse';
     if (f.otrpReverse) {
-      out.push({ rowIndex: row, form: f, isReverseRow: true, labelSuffix: '(逆方向/OTRP)' });
+      out.push({
+        rowIndex: row,
+        form: f,
+        isReverseRow: baseReverse,
+        labelSuffix: baseReverse ? '(逆向き/順)' : '(順方向)'
+      });
+      row++;
+      out.push({
+        rowIndex: row,
+        form: f,
+        isReverseRow: !baseReverse,
+        labelSuffix: baseReverse ? '(逆向き/OTRP)' : '(逆方向/OTRP)'
+      });
+      row++;
+    } else {
+      out.push({
+        rowIndex: row,
+        form: f,
+        isReverseRow: baseReverse,
+        labelSuffix: baseReverse ? '(逆方向)' : ''
+      });
       row++;
     }
   }

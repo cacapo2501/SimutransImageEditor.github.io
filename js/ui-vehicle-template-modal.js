@@ -69,8 +69,8 @@ export function renderVehicleTemplateModalUI() {
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="先頭車・運転台付車両はOTRP Reverse.pak(同一行反転)対応を基本にします">
                   <input type="checkbox" id="chk-vt-series-otrp" checked> 先頭車はOTRP反転対応を基本
                 </label>
-                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="先頭車の形式が1形式で前後に付く可能性がある場合、テンプレートは1行で作成し、dat生成で前後両対応します">
-                  <input type="checkbox" id="chk-vt-series-both-ends" checked> 1形式前後両対応(テンプレ1行)
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" title="ON時は前後同形式の先頭車を1形式(both)にまとめます。OFF時は連結方向が逆の同形式を正方向・逆方向で1形式ずつ別々に登録します">
+                  <input type="checkbox" id="chk-vt-series-both-ends"> 1形式前後両対応にまとめる(OFF推奨)
                 </label>
                 <details id="details-vt-ai-key" style="margin-left:auto; font-size:10px; color:#bbb;">
                   <summary style="cursor:pointer;">🔑 Gemini API設定 (共用)</summary>

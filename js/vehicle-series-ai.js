@@ -19,7 +19,7 @@ function summarizeTemplateCatalog(catalogTemplates = []) {
 export function buildVehicleSeriesPrompt({
   seriesName,
   otrpDefault = true,
-  bothEndsDefault = true,
+  bothEndsDefault = false,
   catalogTemplates = []
 }) {
   const tplList = summarizeTemplateCatalog(catalogTemplates);
@@ -31,23 +31,24 @@ export function buildVehicleSeriesPrompt({
 ${seriesName}
 
 【テンプレート行数・形式候補の生成ルール（最重要）】
-1. "forms" 配列には、編成中で外観・屋根機器・パンタグラフ・運転台・窓/扉配置が異なるため【テンプレート画像として描き分けるべき形式】のみを 1行＝1オブジェクト として列挙してください。
-   - 編成内に同一外観・同一仕様の中間車が複数両含まれる場合（例: 10両編成中の同仕様サハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
-2. 先頭車両・運転台付き車両・機関車の反転対応ルール:
+1. "forms" 配列には、編成中で外観・屋根機器・パンタグラフ・運転台・窓/扉配置が異なるため【テンプレート画像として描き分けるべき形式】を 1形式＝1オブジェクト として列挙してください。
+   - 編成内に同一外観・同一仕様・同一連結向きの中間車が複数両含まれる場合（例: 10両編成中の同仕様・同向きのサハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
+2. 先頭車両・運転台付き車両・機関車および逆向き連結車両の登録ルール:
    - 先頭車両・機関車のみ【OTRP の反転対応（1形式で順方向と逆方向の2行テンプレート）】を基本とします（${otrpDefault ? 'role が "head" または "loco" のみ otrpReverse = true を基本に設定' : '必要に応じて head/loco に otrpReverse を設定'}）。
    - **【厳守】中間車 ("middle_motor", "middle_trailer", "special") は OTRP 反転を行わないため、必ず otrpReverse = false、headPlacement = "none" にしてください。**
    - ${bothEndsDefault
      ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、形式候補行を前後で2件に分けず【1形式】だけ出力し、"headPlacement" を片運転台前後両用なら "both"、両運転台なら "double_cab" にしてください（OTRP有効時はテンプレート画像上では順・逆の2行が生成されます）。'
-     : '先頭車と後尾車は実車形式に応じて適切に設定してください。'}
-   - 一方、実車で前後で形式や車体・屋根機器が異なる場合（例: トイレ有無や乗務員室/設備が異なる クハE233 と クハE232、クロハ と クモハ 等）は、それぞれ別行（"front_only" と "rear_only"）として出力してください（ただし片方が前後両方に付く場合は "both" にする）。
-3. 各形式の "role" と "headPlacement" の選択基準:
+     : '【重要・同形式の正方向/逆方向1形式ずつ登録】実車で同一形式の車両が「正方向」と「連結方向が逆の逆方向」の両方で使われる場合（例: クハ103形・クハ205形・クハ111形等が前側(1号車)と後側(最終号車)に逆向きで連結される場合や、同一形式の中間車が向きを反転して連結される場合など）は、1件にまとめず【正方向で1形式・逆方向で1形式】の計2件を別々に登録してください。正方向側は couplingDirection = "forward"（先頭車なら headPlacement = "front_only", enId末尾 "_F", formName に "(正方向)"）、逆方向側は couplingDirection = "reverse"（先頭車なら headPlacement = "rear_only", enId末尾 "_R", formName に "(逆方向)"）とし、headPlacement に "both" は使わないでください。単行運転する両運転台車（例: キハ40形単行）のみ "double_cab" を使用可とします。'}
+   - 前後で形式や設備が異なる場合（例: クハE233 と クハE232、クロハ と クモハ 等）も、それぞれ別行（"front_only" / couplingDirection="forward" と "rear_only" / couplingDirection="reverse"）として出力してください。
+3. 各形式の "role" と "headPlacement" と "couplingDirection" の選択基準:
    - "role": "head"（先頭車・制御車・制御電動車）, "middle_motor"（中間電動車 M/M1/M2）, "middle_trailer"（中間付随車 T/Ts/Td）, "loco"（機関車）, "special"（特殊車）
+   - "couplingDirection": "forward"（正方向連結・通常向き）, "reverse"（連結方向が逆の逆方向連結）
    - "headPlacement":
      - "none": 中間車（運転台なし）
      - "front_only": 前向き専用先頭車
      - "rear_only": 後向き専用先頭車
-     - "both": 1形式で編成の前後どちらにも連結する可能性がある片運転台先頭車（テンプレートは1行、dat生成で前向き/後向き両対応）
-     - "double_cab": 両運転台車（単行・前後両端対応）
+     - "both": ${bothEndsDefault ? '1形式で編成の前後どちらにも連結する可能性がある片運転台先頭車' : '原則使用不可（正方向 "front_only" と逆方向 "rear_only" に分けて1形式ずつ出力）'}
+     - "double_cab": 両運転台車（単行対応）
 4. "templateFile" は下記テンプレート一覧から外観（新幹線/在来線/路面/機関車、車体長、ドア数、丸屋根/ステンレス等）が最も近いファイル名を 1つ選んでください:
 ${tplList}
 5. 後続のマスク画像採色機能のため、"liverySummary"（塗分け特徴の簡潔な説明）と "paletteColors"（車体地色・帯色・前面塗装・屋根塗装等の塗装色 4〜7色、#E7FFFF や特殊色を避けた #RRGGBB）も出力してください。ただし他番台・他路線の色を混同せず、またサッシ・窓・灯火・床下/台車の色は絶対に含めないでください。
@@ -71,6 +72,7 @@ ${tplList}
       "jaName": "JR東日本 E233系0番台 クハE233",
       "role": "head",
       "headPlacement": "front_only",
+      "couplingDirection": "forward",
       "otrpReverse": true,
       "length": 8,
       "templateFile": "zairai_len80_4door_curved.png",
@@ -113,11 +115,67 @@ export function matchTemplateForCandidate(candidate, catalogTemplates = []) {
   return zairai || pool[0] || list[0];
 }
 
+// bothEndsDefault=false 時に both 指定の形式を正方向・逆方向の2形式に分割する
+function splitFormIntoForwardAndReverse(norm, idx) {
+  const isCab = (norm.role === 'head' || norm.role === 'loco');
+  const stripDirLabel = (s) => String(s || '').replace(/\s*[（(](?:正方向|逆方向|前向き|後向き)[)）]\s*$/i, '').trim();
+  const baseForm = stripDirLabel(norm.formName);
+  const baseJa = stripDirLabel(norm.jaName);
+  const baseEn = String(norm.enId || `Car_${idx + 1}`).replace(/_(?:F|R)$/i, '');
+
+  const fwd = normalizeCandidateForm({
+    ...norm,
+    formName: `${baseForm} (正方向)`,
+    enId: `${baseEn}_F`,
+    jaName: `${baseJa} (正方向)`,
+    headPlacement: isCab ? 'front_only' : 'none',
+    couplingDirection: 'forward'
+  }, idx);
+
+  const rev = normalizeCandidateForm({
+    ...norm,
+    formName: `${baseForm} (逆方向)`,
+    enId: `${baseEn}_R`,
+    jaName: `${baseJa} (逆方向)`,
+    headPlacement: isCab ? 'rear_only' : 'none',
+    couplingDirection: 'reverse'
+  }, idx + 1);
+
+  return [fwd, rev];
+}
+
+// 複数形式間で enId が重複している場合（同形式の正/逆など）に一意な末尾を付与する
+function ensureUniqueCandidateEnIds(forms) {
+  const counts = new Map();
+  for (const f of forms) {
+    const key = String(f.enId || '').toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const used = new Set();
+  return forms.map((f) => {
+    const base = f.enId || 'Car';
+    const dupCount = counts.get(base.toLowerCase()) || 0;
+    let candidate = base;
+    if (dupCount > 1 || used.has(candidate.toLowerCase())) {
+      const dirSuffix = f.couplingDirection === 'reverse' ? '_R' : '_F';
+      if (!new RegExp(`${dirSuffix}$`, 'i').test(base)) {
+        candidate = `${base}${dirSuffix}`;
+      }
+      let seq = 2;
+      while (used.has(candidate.toLowerCase())) {
+        candidate = `${base}_${seq++}`;
+      }
+    }
+    used.add(candidate.toLowerCase());
+    return { ...f, enId: candidate };
+  });
+}
+
 // AIから返却された形式候補JSONを解析・正規化する
 export function parseVehicleSeriesResponse(
   rawText,
   catalogTemplates = [],
-  { otrpDefault = true, bothEndsDefault = true, fallbackSeriesName = '' } = {}
+  { otrpDefault = true, bothEndsDefault = false, fallbackSeriesName = '' } = {}
 ) {
   const jsonStr = extractJsonText(rawText);
   let parsed;
@@ -132,7 +190,8 @@ export function parseVehicleSeriesResponse(
     throw new Error('形式候補 (forms) が見つかりませんでした。');
   }
 
-  const forms = reindexEnabledForms(rawForms.map((rf, idx) => {
+  const expandedForms = [];
+  rawForms.forEach((rf, idx) => {
     const norm = normalizeCandidateForm(rf, idx);
     const isCab = (norm.role === 'head' || norm.role === 'loco') && norm.headPlacement !== 'none';
     if (!isCab) {
@@ -141,17 +200,21 @@ export function parseVehicleSeriesResponse(
     } else if (otrpDefault && rf.otrpReverse === undefined) {
       norm.otrpReverse = true;
     }
-    if (!bothEndsDefault && norm.headPlacement === 'both') {
-      norm.headPlacement = 'front_only';
-    }
     const matched = matchTemplateForCandidate(norm, catalogTemplates);
     if (matched) {
       norm.templateId = matched.id;
       norm.templateFile = matched.name;
       norm.templateRowIndex = Math.max(0, Math.min((matched.rows || 1) - 1, norm.templateRowIndex || 0));
     }
-    return norm;
-  }));
+
+    if (!bothEndsDefault && norm.headPlacement === 'both') {
+      expandedForms.push(...splitFormIntoForwardAndReverse(norm, expandedForms.length));
+    } else {
+      expandedForms.push(norm);
+    }
+  });
+
+  const forms = reindexEnabledForms(ensureUniqueCandidateEnIds(expandedForms));
 
   const paletteColors = Array.isArray(parsed?.paletteColors)
     ? parsed.paletteColors
@@ -187,7 +250,7 @@ export async function requestVehicleSeriesFromGemini({
   model = DEFAULT_GEMINI_MODEL,
   seriesName,
   otrpDefault = true,
-  bothEndsDefault = true,
+  bothEndsDefault = false,
   catalogTemplates = []
 }) {
   const prompt = buildVehicleSeriesPrompt({

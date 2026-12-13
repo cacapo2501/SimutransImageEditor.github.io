@@ -86,9 +86,10 @@ export function buildSeriesContextPromptSection(seriesState) {
     forms.forEach((f, idx) => {
       const r = Number.isFinite(f.rowIndex) ? f.rowIndex : idx;
       const pLabel = HEAD_PLACEMENT_LABELS[f.headPlacement] || f.headPlacement;
+      const dirText = f.couplingDirection === 'reverse' ? '逆方向連結' : '正方向連結';
       const otrpText = f.otrpReverse ? `OTRP反転対応(順=${r}行目, 逆=${r + 1}行目)` : '通常(1行)';
       lines.push(
-        `  - startRow="${r}": ${f.formName} (推奨name末尾="${f.enId}", jaName="${f.jaName}", 区分=${pLabel}, ${otrpText}${f.notes ? `, 備考:${f.notes}` : ''})`
+        `  - startRow="${r}": ${f.formName} (推奨name末尾="${f.enId}", jaName="${f.jaName}", 区分=${pLabel}, 向き=${dirText}, ${otrpText}${f.notes ? `, 備考:${f.notes}` : ''})`
       );
     });
     lines.push(
