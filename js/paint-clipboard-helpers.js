@@ -70,6 +70,51 @@ export function combineSelectionMask(oldMask, newMask, mode, total) {
   return hasAny ? result : null;
 }
 
+// 現在の選択マスクを反転する（未選択時は全体選択、全選択時は選択解除）
+export function invertSelectionMask(mask, total) {
+  if (total <= 0) return null;
+  const result = new Uint8Array(total);
+  if (!mask) {
+    result.fill(1);
+    return result;
+  }
+  let hasAny = false;
+  for (let i = 0; i < total; i++) {
+    if (mask[i] !== 1) {
+      result[i] = 1;
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : null;
+}
+
+// 貼り付け調整中のフローティングレイヤーと高視認性の2重枠線を描画する
+export function drawFloatingOverlayCanvas(oCtx, fl, zoomLevel) {
+  if (!fl) return;
+  oCtx.imageSmoothingEnabled = false;
+  oCtx.drawImage(fl.canvas, fl.x, fl.y);
+
+  const scale = Math.max(1, zoomLevel * 0.5);
+  const outerLw = 2 / scale;
+  const innerLw = 1 / scale;
+  const rx = fl.x + innerLw / 2;
+  const ry = fl.y + innerLw / 2;
+  const rw = Math.max(0.5, fl.width - innerLw);
+  const rh = Math.max(0.5, fl.height - innerLw);
+
+  oCtx.save?.();
+  oCtx.lineWidth = outerLw;
+  oCtx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+  oCtx.strokeRect(rx, ry, rw, rh);
+
+  oCtx.lineWidth = innerLw;
+  oCtx.setLineDash?.([Math.max(1.5, 4 / zoomLevel), Math.max(1.5, 3 / zoomLevel)]);
+  oCtx.strokeStyle = '#FFD400';
+  oCtx.strokeRect(rx, ry, rw, rh);
+  oCtx.setLineDash?.([]);
+  oCtx.restore?.();
+}
+
 export function extractSelectionCanvas(ed) {
   const srcData = ed.ctx.getImageData(0, 0, ed.width, ed.height);
   if (!ed.selectionMask) {

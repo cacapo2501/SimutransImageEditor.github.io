@@ -34,7 +34,7 @@ export class RoofEquipmentController {
     this.gridH = 32;
     this.pantoSeq = 1;
     this.rowConfigs = [
-      createEmptyRowConfig(this.length, [this._createDefaultPanto('diamond', true, 0.25)])
+      createEmptyRowConfig(this.length, [])
     ];
     this.activeRowIdx = 0;
     this._bindActiveRowRefs();

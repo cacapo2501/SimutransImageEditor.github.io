@@ -7,7 +7,7 @@ import {
 } from './paint-toolbar-layout.js';
 import { resolveRowFormLabelAtY } from './vehicle-series-state.js';
 import { bindVehicleClipboardControls, syncVehicleRowFromPointer } from './paint-vehicle-clipboard.js';
-import { executePaintKeybinding } from './paint-keybindings.js';
+import { bindPaintKeyboardShortcuts } from './paint-keybindings.js';
 
 export class PaintInputController {
   constructor(editor) {
@@ -84,9 +84,11 @@ export class PaintInputController {
     bindClick('btn-paint-cancel', () => ed._cancelAndClose());
     bindClick('btn-paint-undo', () => ed.undo());
     bindClick('btn-paint-redo', () => ed.redo());
+    bindClick('btn-paint-invert-sel', () => ed.clipMgr.invertSelection());
     bindClick('btn-paint-clear-sel', () => {
       ed.selectionMask = null;
       ed.polyPoints = [];
+      ed._pendingSelectionMode = null;
       if (ed.selMover) ed.selMover.reset();
       ed._drawOverlay();
       ed._updateStatus();
@@ -199,14 +201,14 @@ export class PaintInputController {
         ed.updateCursor();
         return;
       }
-      ed._handlePointerDown(px, py);
+      ed._handlePointerDown(px, py, { ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey });
     };
 
     vp.ondblclick = (e) => {
       if (e.target?.closest?.('.floating-bar')) return;
       if (ed.currentTool === 'polySelect' && ed.polyPoints.length >= 3) {
         e.preventDefault();
-        ed._finalizePolySelect();
+        ed._finalizePolySelect({ ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey });
       }
     };
 
@@ -343,52 +345,6 @@ export class PaintInputController {
   }
 
   _bindKeyboardShortcuts() {
-    const ed = this.editor;
-    window.addEventListener('keydown', (e) => {
-      if (!ed.modal || !ed.modal.open) return;
-      if (ed.textCtrl?.modal?.open) return;
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-
-      if (ed.dialogs?.colorReplace?.isPicking()) {
-        if (e.code === 'Escape') { e.preventDefault(); ed.dialogs.colorReplace.cancelCanvasPick(); return; }
-        if (e.code === 'Enter') { e.preventDefault(); ed.dialogs.colorReplace.confirmCanvasPick(); return; }
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') { e.preventDefault(); ed.clipMgr.copySelection(); return; }
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') { e.preventDefault(); ed.clipMgr.pasteClipboard(); return; }
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; }
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; }
-
-      if (ed.clipMgr.handleKeyDown(e)) return;
-
-      if (ed.currentTool === 'moveSel' && ed.selectionMask && ed.selMover) {
-        if (e.code === 'ArrowUp') { e.preventDefault(); ed.selMover.nudge(0, -1); return; }
-        if (e.code === 'ArrowDown') { e.preventDefault(); ed.selMover.nudge(0, 1); return; }
-        if (e.code === 'ArrowLeft') { e.preventDefault(); ed.selMover.nudge(-1, 0); return; }
-        if (e.code === 'ArrowRight') { e.preventDefault(); ed.selMover.nudge(1, 0); return; }
-      }
-
-      if (e.code === 'Enter' && ed.currentTool === 'polySelect' && ed.polyPoints.length >= 3) {
-        e.preventDefault();
-        ed._finalizePolySelect();
-        return;
-      }
-      if (e.code === 'Escape' || ((e.ctrlKey || e.metaKey) && e.code === 'KeyD')) {
-        if (ed.polyPoints.length > 0) {
-          ed.polyPoints = [];
-          ed._drawOverlay();
-        } else {
-          ed.selectionMask = null;
-          if (ed.selMover) ed.selMover.reset();
-          ed._drawOverlay();
-          ed._updateStatus();
-        }
-        return;
-      }
-
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        executePaintKeybinding(ed, ed.dialogs.keybindings, e.code);
-      }
-    });
+    bindPaintKeyboardShortcuts(this);
   }
 }

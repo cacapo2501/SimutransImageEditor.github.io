@@ -2,8 +2,10 @@ import { flipEditorTransform } from './paint-flip.js';
 import {
   buildImportedImageCanvas,
   combineSelectionMask,
+  invertSelectionMask,
   extractSelectionCanvas,
-  compositeFloatingWithSelectionMask
+  compositeFloatingWithSelectionMask,
+  drawFloatingOverlayCanvas
 } from './paint-clipboard-helpers.js';
 import {
   isVehicleClipboardTarget,
@@ -58,11 +60,24 @@ export class PaintClipboardManager {
     }
   }
 
-  applySelectionMask(newMask) {
+  applySelectionMask(newMask, modeOverride = null) {
     const ed = this.editor;
-    ed.selectionMask = combineSelectionMask(ed.selectionMask, newMask, ed.selectionMode, ed.width * ed.height);
+    const mode = modeOverride || ed.selectionMode;
+    ed.selectionMask = combineSelectionMask(ed.selectionMask, newMask, mode, ed.width * ed.height);
     ed._drawOverlay();
     ed._updateStatus();
+  }
+
+  // 現在の選択範囲を反転する（Ctrl+Shift+I）
+  invertSelection() {
+    const ed = this.editor;
+    ed.selectionMask = invertSelectionMask(ed.selectionMask, ed.width * ed.height);
+    ed.polyPoints = [];
+    ed._pendingSelectionMode = null;
+    if (ed.selMover) ed.selMover.reset();
+    ed._drawOverlay();
+    ed._updateStatus();
+    ed._showHint(ed.selectionMask ? '⇄ 選択範囲を反転しました' : '⇄ 選択範囲を反転しました（選択なし）');
   }
 
   copySelection() {
@@ -361,29 +376,6 @@ export class PaintClipboardManager {
   }
 
   drawFloatingOverlay(oCtx, zoomLevel) {
-    if (!this.floatingLayer) return;
-    const fl = this.floatingLayer;
-    oCtx.imageSmoothingEnabled = false;
-    oCtx.drawImage(fl.canvas, fl.x, fl.y);
-
-    const scale = Math.max(1, zoomLevel * 0.5);
-    const outerLw = 2 / scale;
-    const innerLw = 1 / scale;
-    const rx = fl.x + innerLw / 2;
-    const ry = fl.y + innerLw / 2;
-    const rw = Math.max(0.5, fl.width - innerLw);
-    const rh = Math.max(0.5, fl.height - innerLw);
-
-    oCtx.save?.();
-    oCtx.lineWidth = outerLw;
-    oCtx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-    oCtx.strokeRect(rx, ry, rw, rh);
-
-    oCtx.lineWidth = innerLw;
-    oCtx.setLineDash?.([Math.max(1.5, 4 / zoomLevel), Math.max(1.5, 3 / zoomLevel)]);
-    oCtx.strokeStyle = '#FFD400';
-    oCtx.strokeRect(rx, ry, rw, rh);
-    oCtx.setLineDash?.([]);
-    oCtx.restore?.();
+    drawFloatingOverlayCanvas(oCtx, this.floatingLayer, zoomLevel);
   }
 }

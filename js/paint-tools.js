@@ -13,6 +13,16 @@ import {
 
 const SELECT_TOOLS = new Set(['rectSelect', 'polySelect', 'wand', 'colorSelect']);
 
+export function resolveSelectionModeFromModifiers(baseMode, modifiers = null) {
+  if (!modifiers) return baseMode || 'replace';
+  const hasCtrl = Boolean(modifiers.ctrlKey || modifiers.metaKey);
+  const hasShift = Boolean(modifiers.shiftKey);
+  if (hasCtrl && hasShift) return 'intersect';
+  if (hasCtrl) return 'add';
+  if (hasShift) return 'subtract';
+  return baseMode || 'replace';
+}
+
 export class PaintToolHandler {
   constructor(editor) {
     this.editor = editor;
@@ -45,7 +55,7 @@ export class PaintToolHandler {
     return true;
   }
 
-  handlePointerDown(px, py) {
+  handlePointerDown(px, py, modifiers = null) {
     const ed = this.editor;
     if (ed.dialogs?.colorReplace?.handleCanvasPick(px, py)) return;
     if (ed.dialogs?.colorReplace?.isPicking()) return;
@@ -54,10 +64,15 @@ export class PaintToolHandler {
     if (ed.currentTool === 'hand') return;
     if (ed.selMover && ed.selMover.handlePointerDown(px, py)) return;
 
-    // 選択系ツール使用時かつ新規設定(replace)で既に選択範囲がある場合の挙動
+    const isSelectTool = SELECT_TOOLS.has(ed.currentTool);
+    const hasModifier = Boolean(modifiers && (modifiers.ctrlKey || modifiers.metaKey || modifiers.shiftKey));
+    const effectiveMode = isSelectTool ? resolveSelectionModeFromModifiers(ed.selectionMode, modifiers) : ed.selectionMode;
+
+    // 選択系ツール使用時かつ新規設定(replace)で既に選択範囲がある場合の挙動（Ctrl/Shift/Ctrl+Shift押下時は演算を優先）
     if (
-      SELECT_TOOLS.has(ed.currentTool) &&
-      ed.selectionMode === 'replace' &&
+      isSelectTool &&
+      effectiveMode === 'replace' &&
+      !hasModifier &&
       ed.selectionMask &&
       !(ed.currentTool === 'polySelect' && ed.polyPoints.length > 0)
     ) {
@@ -69,6 +84,7 @@ export class PaintToolHandler {
         // 範囲外クリックで選択範囲を解除
         ed.selectionMask = null;
         ed.polyPoints = [];
+        ed._pendingSelectionMode = null;
         if (ed.selMover) ed.selMover.reset();
         ed._drawOverlay();
         ed._updateStatus();
@@ -108,11 +124,15 @@ export class PaintToolHandler {
       if (ed.vehicleMirror && beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
       ed.isDrawing = false;
     } else if (ed.currentTool === 'rectSelect') {
+      ed._pendingSelectionMode = hasModifier ? effectiveMode : ed.selectionMode;
       ed.selStart = [px, py];
       this.drawOverlay([px, py]);
     } else if (ed.currentTool === 'polySelect') {
+      if (ed.polyPoints.length === 0 || hasModifier) {
+        ed._pendingSelectionMode = hasModifier ? effectiveMode : (ed._pendingSelectionMode || ed.selectionMode);
+      }
       if (ed.polyPoints.length >= 3 && Math.hypot(spx - ed.polyPoints[0][0], spy - ed.polyPoints[0][1]) <= 1.5) {
-        this.finalizePolySelect();
+        this.finalizePolySelect(modifiers);
       } else {
         const last = ed.polyPoints[ed.polyPoints.length - 1];
         if (!last || last[0] !== spx || last[1] !== spy) ed.polyPoints.push([spx, spy]);
@@ -120,10 +140,10 @@ export class PaintToolHandler {
       }
       ed.isDrawing = false;
     } else if (ed.currentTool === 'wand') {
-      ed.clipMgr.applySelectionMask(magicWandMask(ed.ctx, ed.width, ed.height, spx, spy));
+      ed.clipMgr.applySelectionMask(magicWandMask(ed.ctx, ed.width, ed.height, spx, spy), effectiveMode);
       ed.isDrawing = false;
     } else if (ed.currentTool === 'colorSelect') {
-      ed.clipMgr.applySelectionMask(colorSelectMask(ed.ctx, ed.width, ed.height, spx, spy));
+      ed.clipMgr.applySelectionMask(colorSelectMask(ed.ctx, ed.width, ed.height, spx, spy), effectiveMode);
       ed.isDrawing = false;
     } else if (ed.currentTool === 'text') {
       ed.isDrawing = false;
@@ -197,7 +217,9 @@ export class PaintToolHandler {
         for (let sx = b.x0; sx <= b.x1; sx++) newMask[sy * ed.width + sx] = 1;
       }
       ed.selStart = null;
-      ed.clipMgr.applySelectionMask(newMask);
+      const mode = ed._pendingSelectionMode || ed.selectionMode;
+      ed._pendingSelectionMode = null;
+      ed.clipMgr.applySelectionMask(newMask, mode);
     }
   }
 
@@ -213,12 +235,15 @@ export class PaintToolHandler {
     };
   }
 
-  finalizePolySelect() {
+  finalizePolySelect(modifiers = null) {
     const ed = this.editor;
     if (ed.polyPoints.length < 3) return;
     const newMask = rasterizePolygonMask(ed.width, ed.height, ed.polyPoints);
     ed.polyPoints = [];
-    ed.clipMgr.applySelectionMask(newMask);
+    const hasMod = Boolean(modifiers && (modifiers.ctrlKey || modifiers.metaKey || modifiers.shiftKey));
+    const mode = hasMod ? resolveSelectionModeFromModifiers(ed.selectionMode, modifiers) : (ed._pendingSelectionMode || ed.selectionMode);
+    ed._pendingSelectionMode = null;
+    ed.clipMgr.applySelectionMask(newMask, mode);
   }
 
   drawOverlay(curPos = null) {
@@ -326,7 +351,7 @@ export function updatePaintStatus(ed) {
   } else if (ed.currentTool === 'rectSelect' && ed.selectionMode === 'replace' && ed.selectionMask && ed.isTouchMode) {
     ed._showHint('矩形選択(新規): 四隅の制御点で範囲変更 / 範囲内ドラッグで移動 / 範囲外タップで解除');
   } else if (SELECT_TOOLS.has(ed.currentTool) && ed.selectionMode === 'replace' && ed.selectionMask) {
-    ed._showHint('選択範囲(新規): 範囲内をドラッグで移動 / 範囲外をクリックで選択解除');
+    ed._showHint('選択範囲: 範囲内ドラッグで移動 / 範囲外クリックで解除 (Ctrl:追加 / Shift:削除 / Ctrl+Shift:乗算)');
   } else if (ed.currentTool === 'moveSel') {
     if (ed.clipMgr && ed.clipMgr.floatingLayer) {
       ed._showHint(ed.clipMgr.floatingLayer.isText

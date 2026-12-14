@@ -14,6 +14,7 @@ export function renderPaintModalUI() {
               <button id="btn-paint-paste" title="貼り付け (Ctrl+V)">📌 貼付</button>
               <button id="btn-paint-import-img" title="外部画像を取り込んで貼り付け">🖼️ 画像貼付</button>
               <button id="btn-paint-reimport-img" title="前回貼り付けた外部画像をもう一度貼り付け" disabled>🔁 再貼付</button>
+              <button id="btn-paint-invert-sel" title="選択範囲を反転 (Ctrl+Shift+I)">⇄ 選択反転</button>
               <button id="btn-paint-clear-sel" title="選択解除 (Esc / Ctrl+D)">✕ 選択解除</button>
             </div>
             <div class="paint-tool-group">

@@ -99,3 +99,61 @@ export function executePaintKeybinding(editor, keybindings, code) {
   }
   return false;
 }
+
+// ペイントエディタ全体のキーボードショートカット（コピー/貼付/反転/Undo/Redo/矢印移動/ツール切替）をバインドする
+export function bindPaintKeyboardShortcuts(inputCtrl) {
+  const ed = inputCtrl.editor;
+  window.addEventListener('keydown', (e) => {
+    if (!ed.modal || !ed.modal.open) return;
+    if (ed.textCtrl?.modal?.open) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+
+    if (ed.dialogs?.colorReplace?.isPicking()) {
+      if (e.code === 'Escape') { e.preventDefault(); ed.dialogs.colorReplace.cancelCanvasPick(); return; }
+      if (e.code === 'Enter') { e.preventDefault(); ed.dialogs.colorReplace.confirmCanvasPick(); return; }
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyI') {
+      e.preventDefault();
+      ed.clipMgr.invertSelection();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyC') { e.preventDefault(); ed.clipMgr.copySelection(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyV') { e.preventDefault(); ed.clipMgr.pasteClipboard(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; }
+
+    if (ed.clipMgr.handleKeyDown(e)) return;
+
+    if (ed.currentTool === 'moveSel' && ed.selectionMask && ed.selMover) {
+      if (e.code === 'ArrowUp') { e.preventDefault(); ed.selMover.nudge(0, -1); return; }
+      if (e.code === 'ArrowDown') { e.preventDefault(); ed.selMover.nudge(0, 1); return; }
+      if (e.code === 'ArrowLeft') { e.preventDefault(); ed.selMover.nudge(-1, 0); return; }
+      if (e.code === 'ArrowRight') { e.preventDefault(); ed.selMover.nudge(1, 0); return; }
+    }
+
+    if (e.code === 'Enter' && ed.currentTool === 'polySelect' && ed.polyPoints.length >= 3) {
+      e.preventDefault();
+      ed._finalizePolySelect({ ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey });
+      return;
+    }
+    if (e.code === 'Escape' || ((e.ctrlKey || e.metaKey) && e.code === 'KeyD')) {
+      if (ed.polyPoints.length > 0) {
+        ed.polyPoints = [];
+        ed._pendingSelectionMode = null;
+        ed._drawOverlay();
+      } else {
+        ed.selectionMask = null;
+        ed._pendingSelectionMode = null;
+        if (ed.selMover) ed.selMover.reset();
+        ed._drawOverlay();
+        ed._updateStatus();
+      }
+      return;
+    }
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      executePaintKeybinding(ed, ed.dialogs.keybindings, e.code);
+    }
+  });
+}

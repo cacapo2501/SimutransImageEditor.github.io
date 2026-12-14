@@ -64,6 +64,7 @@ export class PaintEditor {
     this.lineStart = null; this.rectFillStart = null;
     this.selStart = null; this.polyPoints = [];
     this.selectionMask = null;
+    this._pendingSelectionMode = null;
 
     this.showGrid = false;
     this.gridStep = 8;
@@ -159,6 +160,7 @@ export class PaintEditor {
     this.rectFillStart = null;
     this.selStart = null;
     this.polyPoints = [];
+    this._pendingSelectionMode = null;
     if (this.currentTool === 'hand') {
       this.selectionMask = null;
       if (this.selMover) this.selMover.reset();
@@ -229,6 +231,7 @@ export class PaintEditor {
     }
 
     this.selectionMask = null;
+    this._pendingSelectionMode = null;
     this.polyPoints = [];
     this.lineStart = null;
     this.rectFillStart = null;
@@ -335,6 +338,7 @@ export class PaintEditor {
     }
 
     this.selectionMask = null;
+    this._pendingSelectionMode = null;
     this.polyPoints = [];
     this.selMover.reset();
     this._updateTransform();
@@ -377,13 +381,13 @@ export class PaintEditor {
   }
 
   _drawPixel(x, y) { this.repeatMgr.drawPixel(x, y); }
-  _handlePointerDown(px, py) { this.toolHandler.handlePointerDown(px, py); this._refreshDeftileLivePreview(); }
+  _handlePointerDown(px, py, modifiers = null) { this.toolHandler.handlePointerDown(px, py, modifiers); this._refreshDeftileLivePreview(); }
   _handlePointerMove(px, py) {
     this.toolHandler.handlePointerMove(px, py);
     if (this.isDrawing && this.currentTool === 'pencil') this._refreshDeftileLivePreview();
   }
   _handlePointerUp(px, py) { this.toolHandler.handlePointerUp(px, py); this._refreshDeftileLivePreview(); }
-  _finalizePolySelect() { this.toolHandler.finalizePolySelect(); }
+  _finalizePolySelect(modifiers = null) { this.toolHandler.finalizePolySelect(modifiers); }
   _drawOverlay(curPos = null) {
     this.toolHandler.drawOverlay(curPos);
     if (this.rectHandles) this.rectHandles.updateUI();
