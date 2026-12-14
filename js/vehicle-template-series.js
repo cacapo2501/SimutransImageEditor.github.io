@@ -12,7 +12,9 @@ import {
   reindexEnabledForms,
   getExpandedRowEntries,
   syncVehicleSeriesName,
-  sanitizeAsciiId
+  sanitizeAsciiId,
+  isMiddleCabPlacement,
+  isCabForm
 } from './vehicle-series-state.js';
 import {
   buildVehicleSeriesPrompt,
@@ -207,11 +209,11 @@ export class VehicleTemplateSeriesManager {
           form.role = form.isMotor ? 'middle_motor' : 'middle_trailer';
           form.otrpReverse = false;
         } else {
-          if (val === 'middle_cab') form.role = 'middle_cab';
+          if (isMiddleCabPlacement(val)) form.role = 'middle_cab';
           else if (form.role !== 'loco') form.role = 'head';
           form.otrpReverse = document.getElementById('chk-vt-series-otrp')?.checked !== false;
-          if (val === 'rear_only') form.couplingDirection = 'reverse';
-          else if (val === 'front_only') form.couplingDirection = 'forward';
+          if (val === 'rear_only' || val === 'middle_cab_rear') form.couplingDirection = 'reverse';
+          else if (val === 'front_only' || val === 'middle_cab_front') form.couplingDirection = 'forward';
         }
         this.applyCandidatesToSlots({ switchToSeriesMode: false });
       },
@@ -332,11 +334,7 @@ export class VehicleTemplateSeriesManager {
         if (id === 'chk-vt-series-otrp') {
           // 先頭車(head/middle_cab/loco)のみ一括切替し、非先頭中間車にはチェックを付けない
           (this.seriesState.forms || []).forEach((f) => {
-            if (f.role === 'head' || f.role === 'loco' || f.role === 'middle_cab' || f.headPlacement === 'middle_cab') {
-              f.otrpReverse = this.seriesState.otrpDefault;
-            } else {
-              f.otrpReverse = false;
-            }
+            f.otrpReverse = isCabForm(f) ? this.seriesState.otrpDefault : false;
           });
           this.applyCandidatesToSlots({ switchToSeriesMode: false });
         } else {

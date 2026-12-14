@@ -93,10 +93,11 @@ export function buildSeriesContextPromptSection(seriesState) {
       );
     });
     lines.push(
-      '- 【画像行・OTRP反転引継ルール（最優先）】:',
+      '- 【画像行・OTRP反転・中間先頭車引継ルール（最優先）】:',
       '  1. 各車両の common.startRow は必ず上記テンプレート行 (0〜' + (totalRows - 1) + ') に対応させてください。',
       '  2. OTRP反転有効の車両は common.imageFormat="vehicle_otrp_reverse"、values.reverseRowMode="custom_row"、values.reverseRow=逆方向行番号、values.reverseFlipDir=false を設定してください（中間車やOTRP無効車両は imageFormat="auto"、reverseRowMode="same_row"）。',
-      '  3. 区分が「先頭(前後1形式両対応)」(headPlacement="both") は前向き(_F: startRow=r, reverseRow=r+1) と後向き(_R: startRow=r+1, reverseRow=r) の両方を出力してください。'
+      '  3. 区分が「先頭(前後1形式両対応)」(headPlacement="both") は前向き(_F: startRow=r, reverseRow=r+1) と後向き(_R: startRow=r+1, reverseRow=r) の両方を出力してください。',
+      '  4. 中間先頭車(前向き・分割先頭)は運転台が前側にあるため constraintsPrev に必ず "none" と併合相手(後向き側)の両方を含めてそこで切って先頭にでき、constraintsNext に自ユニット内車両を設定してください。中間先頭車(後向き・分割後尾)は運転台が後側にあるため constraintsNext に必ず "none" と併合相手(前向き側)の両方を含めてそこで切って後尾にでき、constraintsPrev に自ユニット内車両を設定してください（前後両対応は _F と _R を出力）。'
     );
   }
 

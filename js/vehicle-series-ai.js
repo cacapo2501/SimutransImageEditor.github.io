@@ -5,7 +5,9 @@ import { isExcludedMaskPart } from './paint-ai-palette-service.js';
 import {
   normalizeCandidateForm,
   sanitizeAsciiId,
-  reindexEnabledForms
+  reindexEnabledForms,
+  isCabForm,
+  isMiddleCabPlacement
 } from './vehicle-series-state.js';
 
 // カタログ中のテンプレート一覧をプロンプト用テキストへ要約する
@@ -41,20 +43,24 @@ C. 出力する前に "consistSample" 配列へ**1号車から最終号車まで
    - 編成内に同一外観・同一仕様・同一連結向きの中間車が複数両含まれる場合（例: 同仕様・同向きのサハやモハ等）は、行を重複させず 1行にまとめてください（"notes" に該当号車や役割を記載）。
 2. 先頭車・中間先頭車・機関車および逆向き連結車両の登録ルール:
    - 先頭車 ("head")・中間先頭車 ("middle_cab")・機関車 ("loco") のみ【OTRP の反転対応（1形式で順方向と逆方向の2行テンプレート）】を基本とします（${otrpDefault ? 'role が "head" / "middle_cab" / "loco" は otrpReverse = true を基本に設定' : '必要に応じて head/middle_cab/loco に otrpReverse を設定'}）。
-   - **【重要・中間先頭車の誤分類防止】分割併合や増結用の連結面に位置する運転台付き車両・中間封じ込め先頭車（例: E233系/E231系の10号車・11号車、223系/313系/683系/115系併結面、E353系貫通型先頭車など）は、決して一般中間車 ("middle_motor"/"middle_trailer") にせず、必ず role = "middle_cab"、headPlacement = "middle_cab" として登録してください！**
+   - **【重要・中間先頭車の前後区分と誤分類防止】分割併合や増結用の連結面に位置する運転台付き車両・中間封じ込め先頭車（例: E233系/E231系の10号車・11号車、223系/313系/683系/115系併結面、E353系貫通型先頭車など）は、決して一般中間車 ("middle_motor"/"middle_trailer") にせず、必ず role = "middle_cab" として前後の向きを区別して登録してください！**
+     - 増結・分割ユニットの先頭側（運転台が前側 / そこで編成を切って始端にできる）: headPlacement = "middle_cab_front", couplingDirection = "forward"
+     - 基本・分割ユニットの後尾側（運転台が後側 / そこで編成を切って終端にできる）: headPlacement = "middle_cab_rear", couplingDirection = "reverse"
    - **【厳守】運転台のない中間車 ("middle_motor", "middle_trailer", "special") は OTRP 反転を行わないため、必ず otrpReverse = false、headPlacement = "none" にしてください。**
    - ${bothEndsDefault
-     ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、形式候補行を前後で2件に分けず【1形式】だけ出力し、"headPlacement" を片運転台前後両用なら "both"、両運転台なら "double_cab" にしてください（OTRP有効時はテンプレート画像上では順・逆の2行が生成されます）。'
-     : '【重要・同形式の正方向/逆方向1形式ずつ登録】実車で同一形式の車両が「正方向」と「連結方向が逆の逆方向」の両方で使われる場合（例: クハ103形・クハ205形・クハ111形等が前側(1号車)と後側(最終号車)に逆向きで連結される場合や、同一形式の中間車・中間先頭車が向きを反転して連結される場合など）は、1件にまとめず【正方向で1形式・逆方向で1形式】の計2件を別々に登録してください。正方向側は couplingDirection = "forward"（編成端先頭車なら headPlacement = "front_only", 中間先頭車なら "middle_cab", enId末尾 "_F", formName に "(正方向)"）、逆方向側は couplingDirection = "reverse"（編成端先頭車なら headPlacement = "rear_only", 中間先頭車なら "middle_cab", enId末尾 "_R", formName に "(逆方向)"）とし、headPlacement に "both" は使わないでください。単行運転する両運転台車（例: キハ40形単行）のみ "double_cab" を使用可とします。'}
+     ? '【重要・1形式前後両対応】実車で同一形式の先頭車が前側（1号車）と後側（最終号車）の両方に付く可能性がある場合（例: クハ103形・クハ205形・クハ111形・私鉄の同形式制御車など）や両運転台車（例: キハ40形）は、形式候補行を前後で2件に分けず【1形式】だけ出力し、"headPlacement" を編成端片運転台なら "both"、中間先頭車の前後両用なら "middle_cab_both"、両運転台なら "double_cab" にしてください（OTRP有効時はテンプレート画像上では順・逆の2行が生成されます）。'
+     : '【重要・同形式の正方向/逆方向1形式ずつ登録】実車で同一形式の車両が「正方向」と「連結方向が逆の逆方向」の両方で使われる場合（例: クハ103形・クハ205形・クハ111形等が前側(1号車)と後側(最終号車)に逆向きで連結される場合や、同一形式の中間車・中間先頭車が向きを反転して連結される場合など）は、1件にまとめず【正方向で1形式・逆方向で1形式】の計2件を別々に登録してください。正方向側は couplingDirection = "forward"（編成端先頭車なら headPlacement = "front_only", 中間先頭車なら "middle_cab_front", enId末尾 "_F", formName に "(正方向)"）、逆方向側は couplingDirection = "reverse"（編成端先頭車なら headPlacement = "rear_only", 中間先頭車なら "middle_cab_rear", enId末尾 "_R", formName に "(逆方向)"）とし、headPlacement に "both" や "middle_cab_both" は使わないでください。単行運転する両運転台車（例: キハ40形単行）のみ "double_cab" を使用可とします。'}
    - 前後や併合側で形式・設備が異なる場合（例: クハE233-0 と クハE232-0 と クハE233-500 等）も、実車通りそれぞれ別行として出力してください。
 3. 各形式の "role" と "headPlacement" と "couplingDirection" の選択基準:
    - "role": "head"（編成両端の先頭車）, "middle_cab"（中間先頭車：分割併合・増結・中封じ先頭車）, "middle_motor"（運転台なし中間電動車 M/M1/M2）, "middle_trailer"（運転台なし中間付随車 T/Ts/Td）, "loco"（機関車）, "special"（特殊車）
-   - "couplingDirection": "forward"（正方向連結・通常向き）, "reverse"（連結方向が逆の逆方向連結）
+   - "couplingDirection": "forward"（正方向連結・前向き）, "reverse"（逆方向連結・後向き）
    - "headPlacement":
      - "none": 運転台なし中間車（middle_motor / middle_trailer / special）
      - "front_only": 編成前端（前向き専用先頭車）
      - "rear_only": 編成後端（後向き専用先頭車）
-     - "middle_cab": 中間先頭車（分割併合・連結面・中封じ込み先頭車）
+     - "middle_cab_front": 中間先頭車（前向き・分割増結ユニットの先頭側。ここで編成が切れて先頭になれる）
+     - "middle_cab_rear": 中間先頭車（後向き・基本/分割ユニットの後尾側。ここで編成が切れて後尾になれる）
+     - "middle_cab_both": ${bothEndsDefault ? '1形式で前向き・後向きの両方に使う中間先頭車' : '原則使用不可（"middle_cab_front" と "middle_cab_rear" に分けて1形式ずつ出力）'}
      - "both": ${bothEndsDefault ? '1形式で編成の前後どちらにも連結する可能性がある片運転台先頭車' : '原則使用不可（正方向 "front_only" と逆方向 "rear_only" に分けて1形式ずつ出力）'}
      - "double_cab": 両運転台車（単行対応）
 4. "templateFile" は実車の種別（新幹線/在来線/路面/機関車）・実車のドア数(1/2/3/4door)・車体長(m)・屋根形状と照合し、下記テンプレート一覧から最も近いファイル名を 1つ選んでください:
@@ -67,8 +73,8 @@ ${tplList}
   "excludedConfused": "混同回避のため除外した類似仕様（例: T編成固定10両、1000番台京浜東北線 等）",
   "consistSample": [
     "1号車: クハE233-0 (前向き先頭・4ドア)",
-    "10号車: クハE232-500等 (中間先頭車・後向き連結)",
-    "11号車: クハE233-500等 (中間先頭車・前向き連結)"
+    "10号車: クハE232-500等 (中間先頭車・後向き middle_cab_rear)",
+    "11号車: クハE233-500等 (中間先頭車・前向き middle_cab_front)"
   ],
   "seriesName": "正規化した日本語シリーズ名（例: JR東日本 E233系0番台 中央線）",
   "seriesIdAscii": "半角英数の識別プレフィックス（例: JRE_E233_0）",
@@ -132,7 +138,7 @@ export function matchTemplateForCandidate(candidate, catalogTemplates = []) {
 
 // bothEndsDefault=false 時に both 指定の形式を正方向・逆方向の2形式に分割する
 function splitFormIntoForwardAndReverse(norm, idx) {
-  const isMidCab = norm.role === 'middle_cab' || norm.headPlacement === 'middle_cab';
+  const isMidCab = norm.role === 'middle_cab' || isMiddleCabPlacement(norm.headPlacement);
   const isCab = (norm.role === 'head' || norm.role === 'loco' || isMidCab);
   const stripDirLabel = (s) => String(s || '').replace(/\s*[（(](?:正方向|逆方向|前向き|後向き)[)）]\s*$/i, '').trim();
   const baseForm = stripDirLabel(norm.formName);
@@ -144,7 +150,7 @@ function splitFormIntoForwardAndReverse(norm, idx) {
     formName: `${baseForm} (正方向)`,
     enId: `${baseEn}_F`,
     jaName: `${baseJa} (正方向)`,
-    headPlacement: isMidCab ? 'middle_cab' : (isCab ? 'front_only' : 'none'),
+    headPlacement: isMidCab ? 'middle_cab_front' : (isCab ? 'front_only' : 'none'),
     couplingDirection: 'forward'
   }, idx);
 
@@ -153,7 +159,7 @@ function splitFormIntoForwardAndReverse(norm, idx) {
     formName: `${baseForm} (逆方向)`,
     enId: `${baseEn}_R`,
     jaName: `${baseJa} (逆方向)`,
-    headPlacement: isMidCab ? 'middle_cab' : (isCab ? 'rear_only' : 'none'),
+    headPlacement: isMidCab ? 'middle_cab_rear' : (isCab ? 'rear_only' : 'none'),
     couplingDirection: 'reverse'
   }, idx + 1);
 
@@ -209,8 +215,7 @@ export function parseVehicleSeriesResponse(
   const expandedForms = [];
   rawForms.forEach((rf, idx) => {
     const norm = normalizeCandidateForm(rf, idx);
-    const isCab = (norm.role === 'head' || norm.role === 'loco' || norm.role === 'middle_cab' || norm.headPlacement === 'middle_cab')
-      && norm.headPlacement !== 'none';
+    const isCab = isCabForm(norm) && norm.headPlacement !== 'none';
     if (!isCab) {
       norm.headPlacement = 'none';
       norm.otrpReverse = false;
@@ -224,7 +229,7 @@ export function parseVehicleSeriesResponse(
       norm.templateRowIndex = Math.max(0, Math.min((matched.rows || 1) - 1, norm.templateRowIndex || 0));
     }
 
-    if (!bothEndsDefault && norm.headPlacement === 'both') {
+    if (!bothEndsDefault && (norm.headPlacement === 'both' || norm.headPlacement === 'middle_cab_both')) {
       expandedForms.push(...splitFormIntoForwardAndReverse(norm, expandedForms.length));
     } else {
       expandedForms.push(norm);
