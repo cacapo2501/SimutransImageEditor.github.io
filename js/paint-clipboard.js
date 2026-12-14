@@ -366,9 +366,24 @@ export class PaintClipboardManager {
     oCtx.imageSmoothingEnabled = false;
     oCtx.drawImage(fl.canvas, fl.x, fl.y);
 
-    const lw = 1 / Math.max(1, zoomLevel * 0.5);
-    oCtx.lineWidth = lw;
-    oCtx.strokeStyle = '#00FF88';
-    oCtx.strokeRect(fl.x + lw / 2, fl.y + lw / 2, Math.max(0.5, fl.width - lw), Math.max(0.5, fl.height - lw));
+    const scale = Math.max(1, zoomLevel * 0.5);
+    const outerLw = 2 / scale;
+    const innerLw = 1 / scale;
+    const rx = fl.x + innerLw / 2;
+    const ry = fl.y + innerLw / 2;
+    const rw = Math.max(0.5, fl.width - innerLw);
+    const rh = Math.max(0.5, fl.height - innerLw);
+
+    oCtx.save?.();
+    oCtx.lineWidth = outerLw;
+    oCtx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+    oCtx.strokeRect(rx, ry, rw, rh);
+
+    oCtx.lineWidth = innerLw;
+    oCtx.setLineDash?.([Math.max(1.5, 4 / zoomLevel), Math.max(1.5, 3 / zoomLevel)]);
+    oCtx.strokeStyle = '#FFD400';
+    oCtx.strokeRect(rx, ry, rw, rh);
+    oCtx.setLineDash?.([]);
+    oCtx.restore?.();
   }
 }

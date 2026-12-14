@@ -293,11 +293,14 @@ export function renderSubModalsUI() {
           <div class="btn-group" style="margin-bottom:8px;">
             <button type="button" id="btn-export-keybindings">💾 キー設定出力</button>
             <button type="button" id="btn-import-keybindings">📂 キー設定入力</button>
+            <button type="button" id="btn-reset-keybindings">🔄 初期値に戻す</button>
           </div>
-          <table id="table-keybindings" style="width:100%; font-size:11px; margin-bottom:12px;">
-            <thead><tr><th>ツール名</th><th>キー</th></tr></thead>
-            <tbody></tbody>
-          </table>
+          <div style="max-height:55vh; overflow-y:auto; margin-bottom:12px;">
+            <table id="table-keybindings" style="width:100%; font-size:11px;">
+              <thead><tr><th>ツール / 操作名</th><th>キー</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
           <button id="btn-close-keybindings" class="btn-primary w-100">閉じる</button>
         </div>
       </dialog>

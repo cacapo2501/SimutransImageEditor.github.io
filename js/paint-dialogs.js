@@ -1,6 +1,11 @@
 import { rgbaToHex, colorHexToCss } from './color-utils.js';
 import { PaintColorReplaceController } from './paint-color-replace.js';
 import { PaintPaletteBlendController } from './paint-palette-blend.js';
+import {
+  PAINT_KEYBINDINGS_STORAGE_KEY,
+  DEFAULT_PAINT_KEYBINDINGS,
+  PAINT_KEYBINDING_LABELS
+} from './paint-keybindings.js';
 
 export class PaintDialogs {
   constructor(editor) {
@@ -21,32 +26,27 @@ export class PaintDialogs {
     this.samplerPanStart = [0, 0];
     this.samplerMouseDownPos = [0, 0];
 
-    this.keybindings = {
-      pencil: 'KeyB',
-      line: 'KeyL',
-      rectFill: 'KeyR',
-      bucket: 'KeyG',
-      picker: 'KeyI',
-      rectSelect: 'KeyM',
-      polySelect: 'KeyP',
-      wand: 'KeyW',
-      colorSelect: 'KeyC',
-      text: 'KeyT'
-    };
+    this.keybindings = { ...DEFAULT_PAINT_KEYBINDINGS };
 
     this._loadKeybindings();
     this._bindSamplerEvents();
   }
 
   _loadKeybindings() {
-    const saved = localStorage.getItem('paint_keybindings');
+    const saved = localStorage.getItem(PAINT_KEYBINDINGS_STORAGE_KEY);
     if (saved) {
       try { Object.assign(this.keybindings, JSON.parse(saved)); } catch (e) {}
     }
   }
 
   saveKeybindings() {
-    localStorage.setItem('paint_keybindings', JSON.stringify(this.keybindings));
+    localStorage.setItem(PAINT_KEYBINDINGS_STORAGE_KEY, JSON.stringify(this.keybindings));
+  }
+
+  resetKeybindings() {
+    this.keybindings = { ...DEFAULT_PAINT_KEYBINDINGS };
+    this.saveKeybindings();
+    this._renderKeybindingTable();
   }
 
   openColorReplaceDialog() {
@@ -250,6 +250,11 @@ export class PaintDialogs {
       btnImport.onclick = () => this.importKeybindingsFromFile();
     }
 
+    const btnReset = document.getElementById('btn-reset-keybindings');
+    if (btnReset) {
+      btnReset.onclick = () => this.resetKeybindings();
+    }
+
     d.showModal();
     document.getElementById('btn-close-keybindings').onclick = () => d.close();
   }
@@ -259,22 +264,9 @@ export class PaintDialogs {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    const labels = {
-      pencil: 'ドットブラシ',
-      line: '直線 (連続)',
-      rectFill: '矩形塗りつぶし',
-      bucket: '塗りつぶし',
-      picker: 'スポイト (色取得)',
-      rectSelect: '矩形選択',
-      polySelect: '多角形選択',
-      wand: '自動選択 (Magic Wand)',
-      colorSelect: '同色選択',
-      text: 'テキスト挿入'
-    };
-
     for (const [tool, code] of Object.entries(this.keybindings)) {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${labels[tool] || tool}</td><td><button class="btn-bind" data-tool="${tool}">${code}</button></td>`;
+      tr.innerHTML = `<td>${PAINT_KEYBINDING_LABELS[tool] || tool}</td><td><button class="btn-bind" data-tool="${tool}">${code}</button></td>`;
       tbody.appendChild(tr);
     }
 

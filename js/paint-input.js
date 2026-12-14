@@ -7,6 +7,7 @@ import {
 } from './paint-toolbar-layout.js';
 import { resolveRowFormLabelAtY } from './vehicle-series-state.js';
 import { bindVehicleClipboardControls, syncVehicleRowFromPointer } from './paint-vehicle-clipboard.js';
+import { executePaintKeybinding } from './paint-keybindings.js';
 
 export class PaintInputController {
   constructor(editor) {
@@ -385,11 +386,8 @@ export class PaintInputController {
         return;
       }
 
-      for (const [tool, code] of Object.entries(ed.dialogs.keybindings)) {
-        if (e.code === code) {
-          ed.selectTool(tool);
-          break;
-        }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        executePaintKeybinding(ed, ed.dialogs.keybindings, e.code);
       }
     });
   }

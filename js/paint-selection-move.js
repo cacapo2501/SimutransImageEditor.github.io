@@ -1,6 +1,3 @@
-import { getSelectionOverlayStyle } from './paint-selection-overlay.js';
-import { isRectangularSelection } from './paint-rect-handles.js';
-
 export class PaintSelectionMover {
   constructor(editor) {
     this.editor = editor;
@@ -201,7 +198,6 @@ export class PaintSelectionMover {
     oCtx.imageSmoothingEnabled = false;
     oCtx.drawImage(this.floatingPreview, dx, dy);
 
-    const isRect = Boolean(isRectangularSelection(this.origMask, w, h));
     let lastStyle = '';
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -217,7 +213,9 @@ export class PaintSelectionMover {
           y === 0 || !this.origMask[srcPos - w] ||
           y === h - 1 || !this.origMask[srcPos + w];
 
-        const style = getSelectionOverlayStyle(nx, ny, isEdge, { isRect });
+        const style = isEdge
+          ? (((nx + ny) & 1) === 0 ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 212, 0, 0.95)')
+          : 'rgba(255, 212, 0, 0.14)';
         if (style !== lastStyle) {
           oCtx.fillStyle = style;
           lastStyle = style;

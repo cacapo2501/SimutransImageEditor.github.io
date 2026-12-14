@@ -1,22 +1,16 @@
-// 選択範囲（矩形選択は控えめ、多角形・自動選択など非矩形は強視認性）のオーバーレイ描画ヘルパー
+// 選択範囲（矩形選択・多角形・自動選択・同色選択で目に優しい統一スカイブルー系配色）のオーバーレイ描画ヘルパー
 import { isRectangularSelection } from './paint-rect-handles.js';
 
-/** 選択範囲ピクセルのスタイルを返す（isRect=trueで主張を抑え、falseで強めに視認性を上げる） */
+/** 選択範囲ピクセルのスタイルを返す（矩形・非矩形とも同系統の落ち着いた配色） */
 export function getSelectionOverlayStyle(x, y, isEdge, { isRect = false } = {}) {
-  if (isRect) {
-    if (isEdge) {
-      return ((x + y) & 1) === 0 ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.65)';
-    }
-    return 'rgba(56, 189, 248, 0.08)';
-  }
-
   if (isEdge) {
-    return ((x + y) & 1) === 0 ? 'rgba(255, 0, 128, 0.98)' : 'rgba(255, 245, 0, 0.98)';
+    const darkAlpha = isRect ? 0.55 : 0.72;
+    const lightAlpha = isRect ? 0.65 : 0.80;
+    return ((x + y) & 1) === 0
+      ? `rgba(15, 23, 42, ${darkAlpha})`
+      : `rgba(255, 255, 255, ${lightAlpha})`;
   }
-  const mod = (x + y) & 3;
-  if (mod === 0) return 'rgba(255, 0, 128, 0.44)';
-  if (mod === 2) return 'rgba(255, 235, 0, 0.40)';
-  return 'rgba(0, 210, 255, 0.28)';
+  return isRect ? 'rgba(56, 189, 248, 0.08)' : 'rgba(56, 189, 248, 0.14)';
 }
 
 /** 矩形範囲の選択プレビューを控えめな境界点線＋薄ティントで描画する */
