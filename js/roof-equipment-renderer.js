@@ -17,7 +17,36 @@ import {
 } from './roof-equipment-rasterizer.js';
 import { buildPantographGeometry } from './roof-pantograph-templates.js';
 
-const BG_NEUTRAL_RGB = [187, 187, 187]; // #BBBBBB 基準背景色
+const ALPHA_BG_RGB = [170, 170, 170]; // #AAAAAA / #AAAAAA00 基本背景色
+
+function isOpaqueGrayBgMode(bgMode) {
+  return bgMode === 'aaaaaa' || bgMode === 'bbbbbb';
+}
+
+// 24bit（非アルファ）画像の背景 #E7FFFF を #AAAAAA00 へ変換し、32bitアルファ付きキャンバスを生成する
+export function convert24BitTo32BitAlphaCanvas(srcImg, createCanvas = null) {
+  if (!srcImg) return null;
+  const makeCanvas = createCanvas || defaultMakeCanvas;
+  const w = srcImg.naturalWidth || srcImg.width;
+  const h = srcImg.naturalHeight || srcImg.height;
+  const out = makeCanvas(w, h);
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(srcImg, 0, 0);
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] === 231 && d[i + 1] === 255 && d[i + 2] === 255) {
+      d[i] = ALPHA_BG_RGB[0];
+      d[i + 1] = ALPHA_BG_RGB[1];
+      d[i + 2] = ALPHA_BG_RGB[2];
+      d[i + 3] = 0;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
 
 // セル高さ(0..255)を実pxへ変換（非スムース時も小数点第一位 0.1px 単位で保持）
 export function resolveCellZ(heightMap, colorMap, ix, iy, gridW, gridH, maxHeightPx, smooth) {
@@ -173,10 +202,10 @@ export function renderRoofEquipment8Dirs({
       if (sharpHits === 0) {
         if (bgMode === 'e7ffff') {
           data[dOff] = 231; data[dOff + 1] = 255; data[dOff + 2] = 255; data[dOff + 3] = 255;
-        } else if (bgMode === 'bbbbbb') {
-          data[dOff] = BG_NEUTRAL_RGB[0]; data[dOff + 1] = BG_NEUTRAL_RGB[1]; data[dOff + 2] = BG_NEUTRAL_RGB[2]; data[dOff + 3] = 255;
+        } else if (isOpaqueGrayBgMode(bgMode)) {
+          data[dOff] = ALPHA_BG_RGB[0]; data[dOff + 1] = ALPHA_BG_RGB[1]; data[dOff + 2] = ALPHA_BG_RGB[2]; data[dOff + 3] = 255;
         } else {
-          data[dOff] = BG_NEUTRAL_RGB[0]; data[dOff + 1] = BG_NEUTRAL_RGB[1]; data[dOff + 2] = BG_NEUTRAL_RGB[2]; data[dOff + 3] = 0;
+          data[dOff] = ALPHA_BG_RGB[0]; data[dOff + 1] = ALPHA_BG_RGB[1]; data[dOff + 2] = ALPHA_BG_RGB[2]; data[dOff + 3] = 0;
         }
         continue;
       }
@@ -196,10 +225,10 @@ export function renderRoofEquipment8Dirs({
         } else {
           data[dOff] = 231; data[dOff + 1] = 255; data[dOff + 2] = 255; data[dOff + 3] = 255;
         }
-      } else if (bgMode === 'bbbbbb') {
-        data[dOff] = Math.round(er * cov + BG_NEUTRAL_RGB[0] * (1.0 - cov));
-        data[dOff + 1] = Math.round(eg * cov + BG_NEUTRAL_RGB[1] * (1.0 - cov));
-        data[dOff + 2] = Math.round(eb * cov + BG_NEUTRAL_RGB[2] * (1.0 - cov));
+      } else if (isOpaqueGrayBgMode(bgMode)) {
+        data[dOff] = Math.round(er * cov + ALPHA_BG_RGB[0] * (1.0 - cov));
+        data[dOff + 1] = Math.round(eg * cov + ALPHA_BG_RGB[1] * (1.0 - cov));
+        data[dOff + 2] = Math.round(eb * cov + ALPHA_BG_RGB[2] * (1.0 - cov));
         data[dOff + 3] = 255;
       } else {
         data[dOff] = Math.round(er);
@@ -242,10 +271,10 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
       if (bgMode === 'e7ffff') {
         if (isSep) { opx[off] = 0; opx[off + 1] = 0; opx[off + 2] = 0; opx[off + 3] = 255; }
         else { opx[off] = 231; opx[off + 1] = 255; opx[off + 2] = 255; opx[off + 3] = 255; }
-      } else if (bgMode === 'bbbbbb') {
-        opx[off] = BG_NEUTRAL_RGB[0]; opx[off + 1] = BG_NEUTRAL_RGB[1]; opx[off + 2] = BG_NEUTRAL_RGB[2]; opx[off + 3] = 255;
+      } else if (isOpaqueGrayBgMode(bgMode)) {
+        opx[off] = ALPHA_BG_RGB[0]; opx[off + 1] = ALPHA_BG_RGB[1]; opx[off + 2] = ALPHA_BG_RGB[2]; opx[off + 3] = 255;
       } else {
-        opx[off] = BG_NEUTRAL_RGB[0]; opx[off + 1] = BG_NEUTRAL_RGB[1]; opx[off + 2] = BG_NEUTRAL_RGB[2]; opx[off + 3] = 0;
+        opx[off] = ALPHA_BG_RGB[0]; opx[off + 1] = ALPHA_BG_RGB[1]; opx[off + 2] = ALPHA_BG_RGB[2]; opx[off + 3] = 0;
       }
     }
   }
@@ -279,7 +308,8 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
 }
 
 // 生成された屋上機器キャンバス（単一行または複数行連結シート）を既存ベース画像へアルファ合成する
-export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1, length = 8, layoutMode = 'standard' } = {}, createCanvas = null) {
+// baseImg が 24bit（非アルファ）の場合は背景 #E7FFFF を #AAAAAA00 とした 32bit アルファ画像へ変換して出力する
+export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1, length = 8, layoutMode = 'standard', convert24BitToAlpha = true } = {}, createCanvas = null) {
   if (!baseImg || !roofCanvas) return null;
   const makeCanvas = createCanvas || defaultMakeCanvas;
 
@@ -294,6 +324,25 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
   const rData = rCtx.getImageData(0, 0, roofCanvas.width, roofCanvas.height).data;
   const outData = ctx.getImageData(0, 0, bw, bh);
   const opx = outData.data;
+
+  // 24bit画像（全ピクセルのアルファが255）の場合は、背景 #E7FFFF 部分を #AAAAAA00 へ変換する
+  let hasBaseAlpha = false;
+  for (let i = 3; i < opx.length; i += 4) {
+    if (opx[i] < 255) {
+      hasBaseAlpha = true;
+      break;
+    }
+  }
+  if (!hasBaseAlpha && convert24BitToAlpha) {
+    for (let i = 0; i < opx.length; i += 4) {
+      if (opx[i] === 231 && opx[i + 1] === 255 && opx[i + 2] === 255) {
+        opx[i] = ALPHA_BG_RGB[0];
+        opx[i + 1] = ALPHA_BG_RGB[1];
+        opx[i + 2] = ALPHA_BG_RGB[2];
+        opx[i + 3] = 0;
+      }
+    }
+  }
 
   const { outH } = getVehicleDirectionRects(length, layoutMode);
   const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
@@ -323,12 +372,21 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
           opx[dOff + 1] = g;
           opx[dOff + 2] = b;
           opx[dOff + 3] = a;
-        } else {
+        } else if (da === 255) {
           const sa = a / 255.0;
           opx[dOff] = Math.round(dr * (1.0 - sa) + r * sa);
           opx[dOff + 1] = Math.round(dg * (1.0 - sa) + g * sa);
           opx[dOff + 2] = Math.round(db * (1.0 - sa) + b * sa);
-          opx[dOff + 3] = Math.min(255, Math.round(da + a * (1.0 - da / 255.0)));
+          opx[dOff + 3] = 255;
+        } else {
+          const sa = a / 255.0;
+          const daF = da / 255.0;
+          const outA = sa + daF * (1.0 - sa);
+          if (outA <= 0) continue;
+          opx[dOff] = Math.round((r * sa + dr * daF * (1.0 - sa)) / outA);
+          opx[dOff + 1] = Math.round((g * sa + dg * daF * (1.0 - sa)) / outA);
+          opx[dOff + 2] = Math.round((b * sa + db * daF * (1.0 - sa)) / outA);
+          opx[dOff + 3] = Math.min(255, Math.round(outA * 255));
         }
       }
     }

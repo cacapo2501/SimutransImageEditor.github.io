@@ -266,8 +266,8 @@ export function drawRoofPreviewCanvas({
     }
   } else {
     if (renderOpts.bgMode === 'transparent') {
-      // 透過アルファ出力時は #BBBBBB をプレビュー基準背景色として敷いて視認性を確保する
-      ctx.fillStyle = '#BBBBBB';
+      // 透過アルファ出力時は #AAAAAA をプレビュー基準背景色として敷いて視認性を確保する
+      ctx.fillStyle = '#AAAAAA';
       ctx.fillRect(0, 0, outW, outH);
     }
     ctx.drawImage(generated, 0, 0);

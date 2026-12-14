@@ -15,6 +15,40 @@ export function loadImageFromFileReliable(file) {
   });
 }
 
+// 外部画像ファイルを読み込み、24bit透過色(#E7FFFF)抜けまたは32bitアルファ保持キャンバスを返す
+export async function buildImportedImageCanvas(file) {
+  const img = await loadImageFromFileReliable(file);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const cCtx = c.getContext('2d');
+  cCtx.imageSmoothingEnabled = false;
+  cCtx.drawImage(img, 0, 0);
+
+  const imgData = cCtx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  let hasNativeAlpha = false;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 255) {
+      hasNativeAlpha = true;
+      break;
+    }
+  }
+  // 24bit画像（全ピクセルアルファ255）のみ #E7FFFF を透過にし、32bit画像は元アルファを保持する
+  if (!hasNativeAlpha) {
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] === 231 && d[i + 1] === 255 && d[i + 2] === 255) {
+        d[i + 3] = 0;
+      }
+    }
+    cCtx.putImageData(imgData, 0, 0);
+  }
+  c.dataset.hasNativeAlpha = hasNativeAlpha ? '1' : '0';
+  return c;
+}
+
 export function combineSelectionMask(oldMask, newMask, mode, total) {
   if (mode === 'replace' || !oldMask) {
     return (mode === 'subtract' || mode === 'intersect') ? null : newMask;

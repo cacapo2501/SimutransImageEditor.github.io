@@ -1,10 +1,14 @@
 import { flipEditorTransform } from './paint-flip.js';
 import {
-  loadImageFromFileReliable,
+  buildImportedImageCanvas,
   combineSelectionMask,
   extractSelectionCanvas,
   compositeFloatingWithSelectionMask
 } from './paint-clipboard-helpers.js';
+import {
+  isVehicleClipboardTarget,
+  resolveVehiclePasteInitY
+} from './paint-vehicle-clipboard.js';
 
 export class PaintClipboardManager {
   constructor(editor) {
@@ -29,13 +33,11 @@ export class PaintClipboardManager {
 
   _updateFloatingBarUI() {
     const bar = document.getElementById('floating-action-bar');
-    if (bar) {
-      bar.style.display = this.floatingLayer ? 'flex' : 'none';
-    }
+    if (bar) bar.style.display = this.floatingLayer ? 'flex' : 'none';
     const btnEditText = document.getElementById('btn-edit-floating-text');
-    if (btnEditText) {
-      btnEditText.style.display = (this.floatingLayer && this.floatingLayer.isText) ? '' : 'none';
-    }
+    if (btnEditText) btnEditText.style.display = (this.floatingLayer && this.floatingLayer.isText) ? '' : 'none';
+    const btnSwap = document.getElementById('btn-floating-vehicle-swap');
+    if (btnSwap) btnSwap.style.display = (this.floatingLayer && !this.floatingLayer.isText && isVehicleClipboardTarget(this.editor)) ? '' : 'none';
   }
 
   _updateReimportBtnUI() {
@@ -116,13 +118,16 @@ export class PaintClipboardManager {
       ed.selectionMask = null;
     }
 
+    const initY = resolveVehiclePasteInitY(ed, this.clipboard);
     this.floatingLayer = {
       canvas: c,
       width: c.width,
       height: c.height,
       x: Math.max(0, Math.min(ed.width - c.width, this.clipboard.srcX)),
-      y: Math.max(0, Math.min(ed.height - c.height, this.clipboard.srcY)),
+      y: Math.max(0, Math.min(ed.height - c.height, initY)),
       isImported: false,
+      vehicleRowCopy: Boolean(this.clipboard.vehicleRowCopy),
+      vehicleDirectionSwapped: Boolean(this.clipboard.vehicleDirectionSwapped),
       copyMask: this.clipboard.mask ? new Uint8Array(this.clipboard.mask) : null
     };
 
@@ -241,40 +246,10 @@ export class PaintClipboardManager {
       if (!file) return;
 
       try {
-        const img = await loadImageFromFileReliable(file);
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        const cCtx = c.getContext('2d');
-        cCtx.imageSmoothingEnabled = false;
-        cCtx.drawImage(img, 0, 0);
-
-        const imgData = cCtx.getImageData(0, 0, w, h);
-        const d = imgData.data;
-        let hasNativeAlpha = false;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] < 255) {
-            hasNativeAlpha = true;
-            break;
-          }
-        }
-        // 24bit画像（全ピクセルのアルファが255）の場合のみ Simutrans透過色 #E7FFFF を抜く。32bit画像は元のアルファをそのまま保持する
-        if (!hasNativeAlpha) {
-          for (let i = 0; i < d.length; i += 4) {
-            if (d[i] === 231 && d[i + 1] === 255 && d[i + 2] === 255) {
-              d[i + 3] = 0;
-            }
-          }
-          cCtx.putImageData(imgData, 0, 0);
-        }
-        c.dataset.hasNativeAlpha = hasNativeAlpha ? '1' : '0';
-
+        const c = await buildImportedImageCanvas(file);
         this.lastImportedCanvas = c;
         this.lastImportedName = file.name;
         this.lastImportedPos = null;
-
         this._placeImportedCanvas(c, file.name, null);
       } catch (err) {
         alert('画像の読み込みに失敗しました: ' + (err.message || err));
@@ -299,9 +274,9 @@ export class PaintClipboardManager {
       this.lastImportedPos = [this.floatingLayer.x, this.floatingLayer.y];
     }
     ed._pushHistory();
+    const skipMirror = Boolean(this.floatingLayer.vehicleRowCopy || this.floatingLayer.vehicleDirectionSwapped);
     const before = ed.repeatMgr ? ed.repeatMgr.snapshotBefore() : null;
-    const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
-
+    const beforeMirror = (!skipMirror && ed.vehicleMirror) ? ed.vehicleMirror.snapshotBefore() : null;
     if (ed.selectionMask) {
       compositeFloatingWithSelectionMask(ed, this.floatingLayer);
       if (ed.repeatMgr && before) ed.repeatMgr.applyDiff(before);
@@ -338,7 +313,6 @@ export class PaintClipboardManager {
     flipEditorTransform(this.editor, this, false, true);
     if (this.floatingLayer && prevAlpha !== undefined) this.floatingLayer.hasNativeAlpha = prevAlpha;
   }
-
   handlePointerDown(px, py) {
     if (!this.floatingLayer) return false;
     const fl = this.floatingLayer;

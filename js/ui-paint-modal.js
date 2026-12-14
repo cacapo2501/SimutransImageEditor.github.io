@@ -73,6 +73,14 @@ export function renderPaintModalUI() {
               </label>
               <button type="button" id="btn-paint-mirror-opts" class="btn-sm" title="影の強さ・窓色自動変換・車体長の詳細設定を開きます">⚙️</button>
             </div>
+
+            <div class="paint-tool-group guide-control-group" id="paint-vehicle-row-group" style="display:none;" title="鉄道車両(標準/圧縮)の行単位コピー＆ペースト・8方向180°反転(N⇔S・E⇔W・NE⇔SW・NW⇔SE)コピーを行います">
+              <span style="font-size:10px; color:#9cdcfe; font-weight:bold;">🚃 行・反転:</span>
+              <select id="sel-paint-vehicle-row" class="snap-select-mini" style="max-width:165px;" title="コピー元または貼り付け先の車両行を選択"></select>
+              <button type="button" id="btn-paint-row-copy" title="選択中の行全体をコピーします">📋 行コピー</button>
+              <button type="button" id="btn-paint-row-copy-rev" title="選択範囲(あれば範囲内、なければ指定行全体)を N⇔S・E⇔W・NE⇔SW・NW⇔SE 反転してコピーします">🔄 N⇔S等反転コピー</button>
+              <button type="button" id="btn-paint-row-paste" title="コピー内容を選択中の行へ貼り付けます">📌 行へ貼付</button>
+            </div>
           </div>
 
           <div id="paint-toolbar-extra" class="paint-toolbar-row">
@@ -301,6 +309,7 @@ export function renderPaintModalUI() {
           <div id="paint-viewport">
             <div class="paint-tool-group floating-bar" id="floating-action-bar" style="display:none;">
               <span style="font-size:10px; color:#00ff88; font-weight:bold;">貼付調整中:</span>
+              <button type="button" id="btn-floating-vehicle-swap" style="display:none;" title="貼り付け中の画像を車両8方向 (N⇔S・E⇔W・NE⇔SW・NW⇔SE) へ反転します">🔄 N⇔S等反転</button>
               <button type="button" id="btn-edit-floating-text" style="display:none;" title="確定前に文字入力ウィンドウへ戻って再編集します">✏️ 文字編集</button>
               <button id="btn-commit-floating" class="btn-primary">✓ 確定 (Enter)</button>
               <button id="btn-cancel-floating">✕ 破棄 (Esc)</button>

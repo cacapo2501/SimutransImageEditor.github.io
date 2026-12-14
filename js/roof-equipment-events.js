@@ -1,7 +1,7 @@
 // 屋上機器モーダルのイベントバインド（グリッドマウス描画・パンタ設定・出力操作）
 import { hexToRgb, rgbToHex } from './color-utils.js';
 import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
-import { renderMultiRowRoofEquipment8Dirs } from './roof-equipment-renderer.js';
+import { renderMultiRowRoofEquipment8Dirs, convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
 import {
   normalizeSelectionRect,
@@ -353,6 +353,13 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('btn-re-apply-layer').onclick = () => {
     const opts = ctrl._getRenderOpts();
     const isE7 = opts.bgMode === 'e7ffff';
+    if (!isE7 && ctrl.app?.baseImage && !ctrl.app.baseHasAlpha) {
+      // 24bit編集中の場合は背景#E7FFFFを#AAAAAA00とした32bitアルファ付きベースへ変換してから出力する
+      const converted = convert24BitTo32BitAlphaCanvas(ctrl.app.baseImage);
+      if (converted) {
+        ctrl.app.applyBaseImage(converted, ctrl.app.baseName, { resetMask: false, resetDat: false, isTransform: true });
+      }
+    }
     const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, bgMode: isE7 ? 'e7ffff' : 'transparent' });
     if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7)) modal.close();
   };

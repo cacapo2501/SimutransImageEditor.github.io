@@ -6,6 +6,7 @@ import {
   applyDefaultPaintCompactLayout
 } from './paint-toolbar-layout.js';
 import { resolveRowFormLabelAtY } from './vehicle-series-state.js';
+import { bindVehicleClipboardControls, syncVehicleRowFromPointer } from './paint-vehicle-clipboard.js';
 
 export class PaintInputController {
   constructor(editor) {
@@ -76,6 +77,7 @@ export class PaintInputController {
 
     bindPaintGuideControls(ed);
     bindPaintToolbarToggles(this);
+    bindVehicleClipboardControls(ed);
 
     bindClick('btn-paint-apply', () => ed.applyAndClose());
     bindClick('btn-paint-cancel', () => ed._cancelAndClose());
@@ -176,6 +178,7 @@ export class PaintInputController {
         if (ed.rectHandles) ed.rectHandles.updateUI();
       }
       const { px, py } = getPixelCoords(e.clientX, e.clientY);
+      if (e.button === 0) syncVehicleRowFromPointer(ed, px, py);
 
       // 描画系ツール使用時の右クリック：短クリックはスポイト、4px以上ドラッグ時はスクロール(パン)
       if (e.button === 2 && ed.isDrawingTool() && !ed.dialogs?.colorReplace?.isPicking()) {

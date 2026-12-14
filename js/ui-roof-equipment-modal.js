@@ -217,8 +217,8 @@ export function renderRoofEquipmentModalUI() {
                 </select>
                 <label style="font-size:11px;">背景:</label>
                 <select id="sel-re-bg">
-                  <option value="transparent" selected>透過RGBA (#BBBBBB基準・アルファ付)</option>
-                  <option value="bbbbbb">#BBBBBB (グレー背景へアルファ合成)</option>
+                  <option value="transparent" selected>透過RGBA (#AAAAAA00基準・アルファ付)</option>
+                  <option value="aaaaaa">#AAAAAA (グレー背景へアルファ合成)</option>
                   <option value="e7ffff">#E7FFFF (Simutrans 2値透過色)</option>
                 </select>
               </div>

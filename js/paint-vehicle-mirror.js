@@ -11,6 +11,7 @@ import {
 import { analyzeAllRegionsForRow } from './paint-vehicle-region-solver.js';
 import { parseHexColor, rgbaToHex } from './color-utils.js';
 import { syncPaintToolbarToggleUI } from './paint-toolbar-layout.js';
+import { syncVehicleRowUi } from './paint-vehicle-clipboard.js';
 
 function writePixelToCtx(ctx, x, y, [r, g, b, a]) {
   if (a < 255) ctx.clearRect(x, y, 1, 1);
@@ -60,6 +61,7 @@ export class PaintVehicleMirrorManager {
       const el = document.getElementById(id);
       if (el) el.disabled = same;
     });
+    syncVehicleRowUi(this.editor);
   }
 
   getLayoutInfo() {
@@ -374,7 +376,7 @@ export class PaintVehicleMirrorManager {
       this.shadowStrengthPct = Number.isFinite(v) ? Math.max(0, Math.min(250, v)) : 100;
     };
     if (selWin) selWin.onchange = (e) => { this.windowMode = e.target.value; };
-    if (selLen) selLen.onchange = (e) => { this.overrideLen = e.target.value; this.editor._drawOverlay(); };
+    if (selLen) selLen.onchange = (e) => { this.overrideLen = e.target.value; syncVehicleRowUi(this.editor); this.editor._drawOverlay(); };
     if (chkSeNwFlip) chkSeNwFlip.onchange = (e) => { this.seNwFlip = e.target.checked; };
     if (btnOpts) {
       btnOpts.onclick = () => {
