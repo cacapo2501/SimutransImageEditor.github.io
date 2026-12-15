@@ -223,11 +223,10 @@ export class PaintEditor {
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.drawImage(srcImg, 0, 0);
 
-    // 32bit画像の場合は含まれる透明・半透明アルファ色を自動的にパレットへ追加
+    // 32bitベース画像の場合は含まれる透明・半透明アルファ色を自動的にパレットへ追加（マスク編集時は勝手に増やさない）
     let autoAlphaInfo = null;
-    if (targetType === 'base' || targetType === 'mask' || targetType === 'roofBase' || targetType === 'roofMask') {
-      const palKind = (targetType === 'roofMask' || targetType === 'mask') ? 'mask' : 'base';
-      autoAlphaInfo = this.app.paletteManager.autoRegisterAlphaColors(palKind, this.ctx.getImageData(0, 0, this.width, this.height).data);
+    if (targetType === 'base' || targetType === 'roofBase') {
+      autoAlphaInfo = this.app.paletteManager.autoRegisterAlphaColors('base', this.ctx.getImageData(0, 0, this.width, this.height).data);
     }
 
     this.selectionMask = null;

@@ -41,10 +41,8 @@ export class PaintToolHandler {
       : rgbaToHex(p[0], p[1], p[2], allowAlpha ? p[3] : 255);
     ed.currentColor = hex;
     ed.selectedPaletteIndex = -1;
-    if (ed.targetType === 'mask' || ed.targetType === 'roofMask') {
-      ed.app.paletteManager.addColorToMaskPalette(hex);
-      ed._renderPaletteUI();
-    } else if ((ed.targetType === 'base' || ed.targetType === 'roofBase') && p[3] < 255) {
+    // マスク編集時はスポイト取得のたびにパレットへ自動追加せず、既存パレット一致時のみ選択・強調表示する
+    if ((ed.targetType === 'base' || ed.targetType === 'roofBase') && p[3] < 255) {
       ed.app.paletteManager.addColorToBasePalette(hex);
       ed._renderPaletteUI();
     }
