@@ -1,7 +1,6 @@
 import { generateBuildingFromDeftile, getBuildingOutputSize } from './deftile-generator.js';
 import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { loadImageAsync } from './project-io.js';
-import { createWheelStepGate } from './wheel-step-gate.js';
 
 export class DeftileBuilder {
   constructor(app, pickFileFn) {
@@ -218,12 +217,9 @@ export class DeftileBuilder {
     document.getElementById('btn-deftile-zoom-fit').onclick = () => this.zoomFit();
 
     const vp = document.getElementById('deftile-preview-viewport');
-    const deftileWheelGate = createWheelStepGate();
     vp.onwheel = (e) => {
       e.preventDefault();
-      const step = deftileWheelGate(e);
-      if (step === 0) return;
-      const delta = step < 0 ? 1.25 : 0.8;
+      const delta = e.deltaY < 0 ? 1.25 : 0.8;
       this.zoom = Math.max(0.25, Math.min(16, this.zoom * delta));
       this._updatePreviewTransform();
     };

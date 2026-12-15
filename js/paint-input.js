@@ -8,7 +8,6 @@ import {
 import { resolveRowFormLabelAtY } from './vehicle-series-state.js';
 import { bindVehicleClipboardControls, syncVehicleRowFromPointer } from './paint-vehicle-clipboard.js';
 import { bindPaintKeyboardShortcuts } from './paint-keybindings.js';
-import { createWheelStepGate } from './wheel-step-gate.js';
 
 export class PaintInputController {
   constructor(editor) {
@@ -129,20 +128,15 @@ export class PaintInputController {
       }
     }, true);
 
-    const zoomWheelGate = createWheelStepGate();
-    const colorWheelGate = createWheelStepGate();
     vp.addEventListener('wheel', (e) => {
       if (e.target?.closest?.('.floating-bar')) return;
       e.preventDefault();
       // パレット選択中にキャンバス上で Ctrl+ホイール を回したときは隣の色へ切り替える
       if (e.ctrlKey || e.metaKey) {
-        const step = colorWheelGate(e);
-        if (step !== 0) stepPaletteColorByDelta(ed, step);
+        stepPaletteColorByDelta(ed, e.deltaY);
         return;
       }
-      const step = zoomWheelGate(e);
-      if (step === 0) return;
-      const delta = step < 0 ? 1.25 : 0.8;
+      const delta = e.deltaY < 0 ? 1.25 : 0.8;
       const newZoom = Math.max(1, Math.min(64, ed.zoomLevel * delta));
       const rect = vp.getBoundingClientRect();
       const cx = e.clientX - rect.left;

@@ -1,5 +1,3 @@
-import { createWheelStepGate } from './wheel-step-gate.js';
-
 export class CanvasController {
   constructor(app) {
     this.app = app;
@@ -69,16 +67,13 @@ export class CanvasController {
       }
     }, true);
 
-    const wheelGate = createWheelStepGate();
     vp.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (!app.baseW) return;
-      const step = wheelGate(e);
-      if (step === 0) return;
       const rect = vp.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
-      const factor = step < 0 ? 1.25 : 0.8;
+      const factor = e.deltaY < 0 ? 1.25 : 0.8;
       app.setZoom(app.zoomLevel * factor, [cx, cy]);
     }, { passive: false });
 
@@ -158,7 +153,7 @@ export class CanvasController {
       app.render();
     });
 
-    window.addEventListener('mouseup', (e) => {
+    window.addEventListener('mouseup', () => {
       if (app.isPanning) {
         if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         app.isPanning = false;
