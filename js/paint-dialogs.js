@@ -6,6 +6,7 @@ import {
   DEFAULT_PAINT_KEYBINDINGS,
   PAINT_KEYBINDING_LABELS
 } from './paint-keybindings.js';
+import { createWheelStepGate } from './wheel-step-gate.js';
 
 export class PaintDialogs {
   constructor(editor) {
@@ -124,9 +125,12 @@ export class PaintDialogs {
     };
     document.getElementById('btn-sampler-zoom-fit').onclick = () => this._fitSamplerImage();
 
+    const samplerWheelGate = createWheelStepGate();
     this.samplerViewport.onwheel = (e) => {
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 1.25 : 0.8;
+      const step = samplerWheelGate(e);
+      if (step === 0) return;
+      const delta = step < 0 ? 1.25 : 0.8;
       const newZoom = Math.max(0.2, Math.min(32, this.samplerZoom * delta));
       const rect = this.samplerViewport.getBoundingClientRect();
       const cx = e.clientX - rect.left;

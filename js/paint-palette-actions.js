@@ -7,9 +7,11 @@ import {
   getAircraftTotalHeightMeters,
   syncAircraftRampUI,
   isAlphaSupportedTarget,
+  resolveSelectedPaletteIndex,
   stepPaletteColorByDelta
 } from './paint-palette-ui.js';
 import { PaintAiPaletteController } from './paint-ai-palette.js';
+import { createWheelStepGate } from './wheel-step-gate.js';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -235,11 +237,15 @@ export function bindPaletteControls(editor) {
     editor._renderPaletteUI();
   });
 
-  // パレット色選択中にパレット上でマウスホイールを回すと隣の色へ切り替える
+  // パレット色選択中にパレット上でマウスホイールを回すと隣の色へ切り替える（連続発火抑止付き）
+  const paletteWheelGate = createWheelStepGate();
   const onPaletteWheel = (e) => {
     if (!e || !e.deltaY) return;
-    if (stepPaletteColorByDelta(editor, e.deltaY)) {
-      e.preventDefault();
+    if (resolveSelectedPaletteIndex(editor) < 0) return;
+    e.preventDefault();
+    const step = paletteWheelGate(e);
+    if (step !== 0) {
+      stepPaletteColorByDelta(editor, step);
     }
   };
   ['paint-palette-slots', 'paint-current-color-panel'].forEach((id) => {

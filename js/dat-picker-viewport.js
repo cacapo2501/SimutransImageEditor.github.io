@@ -1,4 +1,5 @@
 // DAT画像ピッカーのキャンバス描画・ズーム・パン操作ヘルパー
+import { createWheelStepGate } from './wheel-step-gate.js';
 
 export function buildPickerSourceCanvas(app, objType = null) {
   if (!app || !app.baseImage || !app.baseW || !app.baseH) return null;
@@ -51,10 +52,13 @@ export function bindPickerViewportEvents(picker, modal) {
   const canvas = document.getElementById('dat-picker-canvas');
   const targetEl = canvas || vp;
   if (targetEl) {
+    const pickerWheelGate = createWheelStepGate();
     targetEl.addEventListener('wheel', (e) => {
       e.preventDefault();
+      const step = pickerWheelGate(e);
+      if (step === 0) return;
       const rect = targetEl.getBoundingClientRect();
-      picker.zoomAt(picker.zoom * (e.deltaY < 0 ? 1.25 : 0.8), [e.clientX - rect.left, e.clientY - rect.top]);
+      picker.zoomAt(picker.zoom * (step < 0 ? 1.25 : 0.8), [e.clientX - rect.left, e.clientY - rect.top]);
     }, { passive: false });
 
     targetEl.addEventListener('mousedown', (e) => {
