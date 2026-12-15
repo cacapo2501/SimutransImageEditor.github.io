@@ -116,7 +116,8 @@ export class PaintInputController {
     const rectHandlesEl = document.getElementById('paint-rect-handles');
     if (canvasWrap) canvasWrap.addEventListener('contextmenu', preventCtx);
     if (rectHandlesEl) rectHandlesEl.addEventListener('contextmenu', preventCtx);
-    if (ed.canvas) ed.canvas.addEventListener('contextmenu', preventCtx);
+    if (ed.displayCanvas) ed.displayCanvas.addEventListener('contextmenu', preventCtx);
+    else if (ed.canvas) ed.canvas.addEventListener('contextmenu', preventCtx);
     if (ed.overlayCanvas) ed.overlayCanvas.addEventListener('contextmenu', preventCtx);
 
     // キャンバス上での右クリック・右ドラッグ後に要素外で mouseup してもブラウザメニューが出ないよう抑止する

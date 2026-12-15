@@ -1,12 +1,16 @@
 // 屋上機器ツールの行別構成（複数両・複数行）管理・UI同期ヘルパー
-import { getVehicleDirectionRects } from './roof-equipment-projection.js';
+import {
+  getVehicleDirectionRects,
+  DEFAULT_ROOF_OFFSET_Y,
+  resolveRoofOffsetY
+} from './roof-equipment-projection.js';
 import { PANTOGRAPH_TYPES } from './roof-pantograph-templates.js';
 
 export const ROOF_GRID_WIDTH = 12;
 export const ROOF_GRID_ROWS_PER_LEN = 4;
 
 // 空の1行分屋上機器構成を生成する
-export function createEmptyRowConfig(length = 8, pantographs = []) {
+export function createEmptyRowConfig(length = 8, pantographs = [], roofOffsetY = DEFAULT_ROOF_OFFSET_Y) {
   const len = Math.max(4, Math.min(12, parseInt(length, 10) || 8));
   const gridW = ROOF_GRID_WIDTH;
   const gridH = ROOF_GRID_ROWS_PER_LEN * len;
@@ -15,6 +19,7 @@ export function createEmptyRowConfig(length = 8, pantographs = []) {
     length: len,
     gridW,
     gridH,
+    roofOffsetY: resolveRoofOffsetY(roofOffsetY),
     heightMap: new Uint8Array(gridW * gridH),
     colorMap: new Uint8ClampedArray(gridW * gridH * 4),
     pantographs: pList,
@@ -23,7 +28,7 @@ export function createEmptyRowConfig(length = 8, pantographs = []) {
   };
 }
 
-// 別行の構成（高さマップ・色マップ・パンタグラフ）をディープコピーする
+// 別行の構成（高さマップ・色マップ・パンタグラフ・屋根オフセット）をディープコピーする
 export function cloneRowConfig(src, allocPantoId) {
   const len = src?.length || 8;
   const gridW = src?.gridW || ROOF_GRID_WIDTH;
@@ -37,6 +42,7 @@ export function cloneRowConfig(src, allocPantoId) {
     length: len,
     gridW,
     gridH,
+    roofOffsetY: resolveRoofOffsetY(src?.roofOffsetY),
     heightMap: new Uint8Array(src?.heightMap || (gridW * gridH)),
     colorMap: new Uint8ClampedArray(src?.colorMap || (gridW * gridH * 4)),
     pantographs: pList,
@@ -118,6 +124,10 @@ export function summarizeRowBadge(cfg) {
   const parts = [];
   if (pCount > 0) parts.push(`P${pCount}`);
   if (hasCells) parts.push('機');
+  const oy = resolveRoofOffsetY(cfg.roofOffsetY);
+  if (Math.abs(oy - DEFAULT_ROOF_OFFSET_Y) >= 0.05) {
+    parts.push(`Y:${oy.toFixed(1)}`);
+  }
   return parts.length > 0 ? parts.join('+') : '空';
 }
 

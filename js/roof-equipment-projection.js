@@ -2,6 +2,14 @@
 import { getCompressedUnitSize, parseVehicleLength } from './vehicle-layout.js';
 
 export const ROOF_DIRS_8 = ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'];
+export const DEFAULT_ROOF_OFFSET_Y = 0.4;
+
+// 屋上面オフセット値(px)を安全に正規化する（未指定時は 0.4px、明示 0.0 は維持）
+export function resolveRoofOffsetY(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return DEFAULT_ROOF_OFFSET_Y;
+  const num = Number(rawVal);
+  return Number.isFinite(num) ? Math.max(-4.0, Math.min(4.0, num)) : DEFAULT_ROOF_OFFSET_Y;
+}
 
 // 車両長(1〜32)に応じた 8方向スロット矩形 (標準512×64 または 圧縮配置) を返す
 export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
@@ -47,14 +55,14 @@ export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
 
 // 屋根ローカル 3D 座標 (u∈[-0.5,0.5]右, v∈[-0.5,0.5]前, z∈[0,4]上) を各方向のスクリーン座標と深度へ投影する
 // 各テンプレート車両の足元(台車底面)から厳密に 7px 上を基準屋根高さ (z=0) として配置する
-export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = 0) {
+export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = DEFAULT_ROOF_OFFSET_Y) {
   const { x: rx, y: ry, w: rw, h: rh } = rect;
   // Simutrans アイソメトリック比 (水平2 : 垂直1) を厳密維持して車両傾きと一致させる
   const L_dx = 1.6 * length;
   const L_dy = 0.8 * length;
   const W_dx = 4.0;
   const W_dy = 2.0;
-  const baseOffset = Number(roofOffsetY) || 0;
+  const baseOffset = resolveRoofOffsetY(roofOffsetY);
 
   if (dirName === 'S' || dirName === 'N') {
     const cx = rx + (rw - 1) * 0.5 + 0.3;

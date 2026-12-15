@@ -12,6 +12,11 @@ import { PaintGridSnapManager } from './paint-grid-snap.js';
 import { PaintRectHandlesController } from './paint-rect-handles.js';
 import { renderEditorPaletteUI, updateEditorCurrentColorUI } from './paint-palette-ui.js';
 import { renderPaintModalUI } from './ui-paint-modal.js';
+import {
+  ensureDisplayCanvases,
+  renderPaintDisplay,
+  renderPaintOverlayWithDisplay
+} from './paint-display-renderer.js';
 import { renderSubModalsUI } from './ui-sub-modals.js';
 import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { renderPaintTextModalUI } from './ui-paint-text-modal.js';
@@ -31,6 +36,8 @@ export class PaintEditor {
     this.modal = null;
     this.canvas = null;
     this.ctx = null;
+    this.displayCanvas = null;
+    this.dCtx = null;
     this.overlayCanvas = null;
     this.oCtx = null;
     this.viewport = null;
@@ -88,17 +95,10 @@ export class PaintEditor {
     renderPaintTextModalUI();
 
     this.modal = document.getElementById('modal-paint-editor');
-    this.canvas = document.getElementById('paint-canvas');
-    this.overlayCanvas = document.getElementById('paint-overlay-canvas');
-    this.viewport = document.getElementById('paint-viewport');
-
-    if (!this.modal || !this.canvas || !this.overlayCanvas || !this.viewport) {
+    if (!ensureDisplayCanvases(this)) {
       alert('ペイントエディタのUI初期化に失敗しました。ページを再読み込みしてください。');
       return false;
     }
-
-    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
-    this.oCtx = this.overlayCanvas.getContext('2d');
     this.clipMgr = new PaintClipboardManager(this);
     this.dialogs = new PaintDialogs(this);
     this.resizeCtrl = new PaintResizeController(this);
@@ -187,7 +187,7 @@ export class PaintEditor {
       cur = 'move';
     }
     this.viewport.style.cursor = cur;
-    if (this.canvas) this.canvas.style.cursor = cur;
+    if (this.displayCanvas) this.displayCanvas.style.cursor = cur;
     if (this.overlayCanvas) this.overlayCanvas.style.cursor = cur;
   }
 
@@ -362,15 +362,15 @@ export class PaintEditor {
   _renderPaletteUI() { renderEditorPaletteUI(this); }
   _updateCurrentColorUI(opts) { updateEditorCurrentColorUI(this, opts); }
 
+  _renderDisplay() {
+    renderPaintDisplay(this);
+  }
+
   _updateTransform() {
     const s = this.zoomLevel;
-    const tStr = `translate(${this.panX}px, ${this.panY}px) scale(${s})`;
-    this.canvas.style.transformOrigin = '0 0';
-    this.canvas.style.transform = tStr;
-    this.overlayCanvas.style.transformOrigin = '0 0';
-    this.overlayCanvas.style.transform = tStr;
     const lbl = document.getElementById('paint-lbl-zoom');
     if (lbl) lbl.textContent = `${Math.round(s * 100)}%`;
+    renderPaintOverlayWithDisplay(this);
     if (this.rectHandles) this.rectHandles.updateUI();
   }
 
@@ -388,7 +388,7 @@ export class PaintEditor {
   _handlePointerUp(px, py) { this.toolHandler.handlePointerUp(px, py); this._refreshDeftileLivePreview(); }
   _finalizePolySelect(modifiers = null) { this.toolHandler.finalizePolySelect(modifiers); }
   _drawOverlay(curPos = null) {
-    this.toolHandler.drawOverlay(curPos);
+    renderPaintOverlayWithDisplay(this, curPos);
     if (this.rectHandles) this.rectHandles.updateUI();
     this._refreshDeftileLivePreview();
   }

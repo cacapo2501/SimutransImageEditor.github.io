@@ -195,8 +195,8 @@ export function renderRoofEquipmentModalUI() {
               <div class="row" style="gap:8px; flex-wrap:wrap;">
                 <label style="font-size:11px;">最大高さ(px):</label>
                 <input type="number" id="inp-re-max-h" value="4.0" min="0.1" max="4.0" step="0.1" style="width:52px;">
-                <label style="font-size:11px;">屋根Y微調整:</label>
-                <input type="number" id="inp-re-roof-oy" value="0.0" min="-4.0" max="4.0" step="0.1" style="width:50px;">
+                <label style="font-size:11px;" title="現在選択中の行(車両)ごとに屋根上面の高さ微調整 (px) を設定できます">屋根Y微調整(行別):</label>
+                <input type="number" id="inp-re-roof-oy" value="0.4" min="-4.0" max="4.0" step="0.1" style="width:52px;" title="現在選択中の行(車両)ごとに個別設定できます（既定: 0.4px）">
                 <label><input type="checkbox" id="chk-re-smooth" checked> 滑らか高さ</label>
                 <label><input type="checkbox" id="chk-re-shading" checked> 3D立体陰影</label>
                 <label style="font-size:11px;">光影強さ:</label>

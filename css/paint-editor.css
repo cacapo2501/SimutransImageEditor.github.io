@@ -329,9 +329,8 @@
 
 #paint-canvas-wrapper {
   position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
+  inset: 0;
+  pointer-events: none;
 }
 
 #paint-canvas,
@@ -343,9 +342,8 @@
 }
 
 #paint-canvas {
-  background-color: #1f1f1f;
-  background-image: conic-gradient(#2c2c2c 90deg, #1d1d1d 90deg 180deg, #2c2c2c 180deg 270deg, #1d1d1d 270deg);
-  background-size: 8px 8px;
+  pointer-events: auto;
+  background-color: transparent;
 }
 
 #paint-overlay-canvas {

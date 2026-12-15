@@ -334,7 +334,17 @@ export function bindRoofModalEvents(ctrl) {
     const lbl = document.getElementById('lbl-re-shade-str');
     if (lbl) lbl.textContent = `${(parseFloat(e.target.value) || 1.0).toFixed(1)}×`;
   });
-  ['inp-re-max-h', 'inp-re-roof-oy', 'chk-re-smooth', 'chk-re-shading', 'rng-re-shade-str', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
+  const syncRoofOy = (rawVal) => {
+    const v = parseFloat(rawVal);
+    if (!Number.isFinite(v)) return;
+    ctrl.roofOffsetY = Math.max(-4.0, Math.min(4.0, Math.round(v * 10) / 10));
+    ctrl._commitActiveRowMeta();
+    ctrl._renderRowBar();
+    ctrl._redrawPreview();
+  };
+  document.getElementById('inp-re-roof-oy')?.addEventListener('input', (e) => syncRoofOy(e.target.value));
+  document.getElementById('inp-re-roof-oy')?.addEventListener('change', (e) => syncRoofOy(e.target.value));
+  ['inp-re-max-h', 'chk-re-smooth', 'chk-re-shading', 'rng-re-shade-str', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });

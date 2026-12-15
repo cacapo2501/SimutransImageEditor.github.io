@@ -108,11 +108,12 @@ export class PaintToolHandler {
       ed._pushHistory();
       ed.vehicleMirror?.beginStroke();
       ed._drawPixel(spx, spy);
+      ed._renderDisplay?.();
     } else if (ed.currentTool === 'line') {
       ed.lineStart = [spx, spy];
     } else if (ed.currentTool === 'rectFill') {
       ed.rectFillStart = [px, py];
-      this.drawOverlay([px, py]);
+      this._syncOverlay([px, py]);
     } else if (ed.currentTool === 'bucket') {
       ed._pushHistory();
       const before = ed.repeatMgr ? ed.repeatMgr.snapshotBefore() : null;
@@ -121,10 +122,11 @@ export class PaintToolHandler {
       if (ed.repeatMgr && before) ed.repeatMgr.applyDiff(before);
       if (ed.vehicleMirror && beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
       ed.isDrawing = false;
+      ed._renderDisplay?.();
     } else if (ed.currentTool === 'rectSelect') {
       ed._pendingSelectionMode = hasModifier ? effectiveMode : ed.selectionMode;
       ed.selStart = [px, py];
-      this.drawOverlay([px, py]);
+      this._syncOverlay([px, py]);
     } else if (ed.currentTool === 'polySelect') {
       if (ed.polyPoints.length === 0 || hasModifier) {
         ed._pendingSelectionMode = hasModifier ? effectiveMode : (ed._pendingSelectionMode || ed.selectionMode);
@@ -134,7 +136,7 @@ export class PaintToolHandler {
       } else {
         const last = ed.polyPoints[ed.polyPoints.length - 1];
         if (!last || last[0] !== spx || last[1] !== spy) ed.polyPoints.push([spx, spy]);
-        this.drawOverlay([spx, spy]);
+        this._syncOverlay([spx, spy]);
       }
       ed.isDrawing = false;
     } else if (ed.currentTool === 'wand') {
@@ -162,16 +164,17 @@ export class PaintToolHandler {
         const [lx, ly] = ed.lastDrawPos;
         drawLineContinuous(lx, ly, spx, spy, (x, y) => ed._drawPixel(x, y));
         ed.lastDrawPos = [spx, spy];
+        ed._renderDisplay?.();
       } else if (ed.currentTool === 'line') {
-        this.drawOverlay([spx, spy]);
+        this._syncOverlay([spx, spy]);
       } else if (ed.currentTool === 'rectFill' || ed.currentTool === 'rectSelect') {
-        this.drawOverlay([px, py]);
+        this._syncOverlay([px, py]);
       }
     } else if (ed.currentTool === 'polySelect' && ed.polyPoints.length > 0) {
-      this.drawOverlay([spx, spy]);
+      this._syncOverlay([spx, spy]);
     } else {
       if (ed.gridSnap && ed.gridSnap.isPointSnapTool(ed.currentTool)) {
-        this.drawOverlay([spx, spy]);
+        this._syncOverlay([spx, spy]);
       }
       ed.updateCursor(px, py);
     }
@@ -195,7 +198,7 @@ export class PaintToolHandler {
       drawLineContinuous(ed.lineStart[0], ed.lineStart[1], spx, spy, (x, y) => ed._drawPixel(x, y));
       ed.vehicleMirror?.endStroke();
       ed.lineStart = null;
-      this.drawOverlay();
+      this._syncOverlay();
     } else if (ed.currentTool === 'rectFill' && ed.rectFillStart) {
       ed._pushHistory();
       const b = this._resolveRectBounds(ed.rectFillStart, [px, py]);
@@ -207,7 +210,7 @@ export class PaintToolHandler {
         }
       }
       ed.rectFillStart = null;
-      this.drawOverlay();
+      this._syncOverlay();
     } else if (ed.currentTool === 'rectSelect' && ed.selStart) {
       const b = this._resolveRectBounds(ed.selStart, [px, py]);
       const newMask = new Uint8Array(ed.width * ed.height);
@@ -242,6 +245,15 @@ export class PaintToolHandler {
     const mode = hasMod ? resolveSelectionModeFromModifiers(ed.selectionMode, modifiers) : (ed._pendingSelectionMode || ed.selectionMode);
     ed._pendingSelectionMode = null;
     ed.clipMgr.applySelectionMask(newMask, mode);
+  }
+
+  // エディタ本体の表示＋ビューポート座標変換付きオーバーレイ描画を経由して再描画する
+  _syncOverlay(curPos = null) {
+    if (this.editor && typeof this.editor._drawOverlay === 'function') {
+      this.editor._drawOverlay(curPos);
+    } else {
+      this.drawOverlay(curPos);
+    }
   }
 
   drawOverlay(curPos = null) {

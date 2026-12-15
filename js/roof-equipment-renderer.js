@@ -7,7 +7,8 @@ import {
   shadeRgbColor,
   computeTopShadeFactor,
   computeSideShadeFactor,
-  getVisibleSideFacesForDir
+  getVisibleSideFacesForDir,
+  resolveRoofOffsetY
 } from './roof-equipment-projection.js';
 import {
   SS_SCALE,
@@ -68,11 +69,7 @@ function defaultMakeCanvas(w, h) {
 
 // 高さマップ・色マップ＋パンタグラフ配列を 1行分の 8方向画像キャンバスへレンダリングする（屋根自体は描かない）
 export function renderRoofEquipment8Dirs({
-  gridW = 12,
-  gridH = 32,
-  heightMap,
-  colorMap,
-  pantographs = []
+  gridW = 12, gridH = 32, heightMap, colorMap, pantographs = [], roofOffsetY: rowRoofOffsetY
 }, rawOpts = {}, createCanvas = null) {
   const makeCanvas = createCanvas || defaultMakeCanvas;
   const maxHeightPx = Math.max(0.1, Math.min(4.0, Number(rawOpts.maxHeightPx) || 4.0));
@@ -82,7 +79,7 @@ export function renderRoofEquipment8Dirs({
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
   const bgMode = rawOpts.bgMode || 'transparent'; // 'transparent' (#BBBBBB下地+アルファ) | 'bbbbbb' | 'e7ffff'
   const aaMode = rawOpts.aaMode || 'weak'; // 'none' | 'weak' | 'normal'
-  const roofOffsetY = Number(rawOpts.roofOffsetY) || 0;
+  const roofOffsetY = resolveRoofOffsetY(rawOpts.roofOffsetY !== undefined ? rawOpts.roofOffsetY : rowRoofOffsetY);
 
   const { length, outW, outH, rects } = getVehicleDirectionRects(rawOpts.length || 8, layoutMode);
   const ssW = outW * SS_SCALE;
@@ -247,7 +244,9 @@ export function renderRoofEquipment8Dirs({
 export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, createCanvas = null) {
   const rows = Array.isArray(rowConfigs) ? rowConfigs : [];
   if (rows.length <= 1) {
-    return renderRoofEquipment8Dirs(rows[0] || { gridW: 12, gridH: 32, pantographs: [] }, rawOpts, createCanvas);
+    const first = rows[0] || { gridW: 12, gridH: 32, pantographs: [] };
+    const oy = resolveRoofOffsetY(first.roofOffsetY !== undefined ? first.roofOffsetY : rawOpts.roofOffsetY);
+    return renderRoofEquipment8Dirs(first, { ...rawOpts, roofOffsetY: oy }, createCanvas);
   }
 
   const makeCanvas = createCanvas || defaultMakeCanvas;
@@ -281,7 +280,8 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
 
   for (let rIdx = 0; rIdx < rows.length; rIdx++) {
     const cfg = rows[rIdx];
-    const rowOpts = { ...rawOpts, length: cfg?.length || baseLength };
+    const rowOy = resolveRoofOffsetY(cfg?.roofOffsetY !== undefined ? cfg.roofOffsetY : rawOpts.roofOffsetY);
+    const rowOpts = { ...rawOpts, length: cfg?.length || baseLength, roofOffsetY: rowOy };
     const rowCanvas = renderRoofEquipment8Dirs(cfg, rowOpts, makeCanvas);
     const rCtx = rowCanvas.getContext('2d');
     const rData = rCtx.getImageData(0, 0, rowCanvas.width, rowCanvas.height).data;

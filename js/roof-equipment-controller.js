@@ -7,6 +7,10 @@ import {
   ROOF_EQUIPMENT_STAMPS
 } from './roof-pantograph-templates.js';
 import {
+  DEFAULT_ROOF_OFFSET_Y,
+  resolveRoofOffsetY
+} from './roof-equipment-projection.js';
+import {
   renderMultiRowRoofEquipment8Dirs,
   compositeRoofOnBaseCanvas
 } from './roof-equipment-renderer.js';
@@ -83,11 +87,14 @@ export class RoofEquipmentController {
     this.length = cur.length;
     this.gridW = cur.gridW;
     this.gridH = cur.gridH;
+    this.roofOffsetY = resolveRoofOffsetY(cur.roofOffsetY);
     this.heightMap = cur.heightMap;
     this.colorMap = cur.colorMap;
     this.pantographs = cur.pantographs;
     this.selectedPantoId = cur.selectedPantoId;
     this.undoStack = cur.undoStack;
+    const oyInp = document.getElementById('inp-re-roof-oy');
+    if (oyInp) oyInp.value = this.roofOffsetY.toFixed(1);
   }
 
   // コントローラ直下プロパティの変更を行配列へ書き戻す
@@ -96,6 +103,7 @@ export class RoofEquipmentController {
     if (!cur) return;
     cur.length = this.length;
     cur.gridH = this.gridH;
+    cur.roofOffsetY = resolveRoofOffsetY(this.roofOffsetY);
     cur.heightMap = this.heightMap;
     cur.colorMap = this.colorMap;
     cur.pantographs = this.pantographs;
@@ -247,11 +255,12 @@ export class RoofEquipmentController {
 
   _getRenderOpts() {
     const maxH = parseFloat(document.getElementById('inp-re-max-h')?.value);
-    const oy = parseFloat(document.getElementById('inp-re-roof-oy')?.value);
+    const rawOy = document.getElementById('inp-re-roof-oy')?.value;
+    const oy = (rawOy !== undefined && rawOy !== '') ? resolveRoofOffsetY(rawOy) : resolveRoofOffsetY(this.roofOffsetY);
     return {
       length: this.length,
       maxHeightPx: Number.isFinite(maxH) ? Math.max(0.1, Math.min(4.0, maxH)) : 4.0,
-      roofOffsetY: Number.isFinite(oy) ? oy : 0,
+      roofOffsetY: oy,
       smooth: Boolean(document.getElementById('chk-re-smooth')?.checked),
       shading: document.getElementById('chk-re-shading')?.checked !== false,
       shadeStrength: parseFloat(document.getElementById('rng-re-shade-str')?.value) || 1.0,
