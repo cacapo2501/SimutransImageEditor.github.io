@@ -236,8 +236,8 @@ export function renderSidebarUI() {
 
           <label class="mt-05">最大の明るさ % [=白/ハイライト開始]:</label>
           <div class="row">
-            <span class="val-badge" id="lbl-max-bright">100.0%</span>
-            <input type="range" id="slider-max-bright" min="0" max="100" step="0.5" value="100">
+            <span class="val-badge" id="lbl-max-bright">75.0%</span>
+            <input type="range" id="slider-max-bright" min="0" max="100" step="0.5" value="75">
           </div>
 
           <label class="mt-05">適用後の出力アルファ (不透明度) %:</label>
@@ -256,8 +256,8 @@ export function renderSidebarUI() {
             </div>
             <label class="mt-05">ブレンド最大強さ %:</label>
             <div class="row">
-              <span class="val-badge" id="lbl-dodge-strength">100.0%</span>
-              <input type="range" id="slider-dodge-strength" min="0" max="150" step="1" value="100">
+              <span class="val-badge" id="lbl-dodge-strength">20.0%</span>
+              <input type="range" id="slider-dodge-strength" min="0" max="150" step="1" value="20">
             </div>
           </fieldset>
         </fieldset>

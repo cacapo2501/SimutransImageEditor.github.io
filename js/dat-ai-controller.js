@@ -134,6 +134,7 @@ export class DatAiController {
     this.gen.syncImagePrefixWithApp?.();
     const objType = this.gen.currentObjType;
     const seriesContextSection = objType === 'vehicle' ? buildSeriesContextPromptSection(this.gen.app?.vehicleSeriesState) : '';
+    const promptCommon = { ...this.gen.common };
     if (!seriesContextSection && promptCommon.imageFormat === 'vehicle_otrp_reverse') promptCommon.imageFormat = 'auto';
     return {
       objType,

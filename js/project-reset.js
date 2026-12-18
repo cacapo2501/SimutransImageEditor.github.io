@@ -6,10 +6,10 @@ export function createDefaultGlobalTone() {
   return {
     dark_color_hex: '#000018',
     min_dark_pct: 0.0,
-    max_bright_pct: 100.0,
+    max_bright_pct: 75.0,
     alpha_pct: 100.0,
     dodge_color_hex: '#FFFFFF',
-    dodge_max_strength: 100.0,
+    dodge_max_strength: 20.0,
     enable_dodge: true
   };
 }

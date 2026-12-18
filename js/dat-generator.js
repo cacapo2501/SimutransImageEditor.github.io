@@ -136,7 +136,6 @@ export class DatGeneratorController {
 
   open(initialObjType = null) {
     this._ensureInitialized();
-
     if (initialObjType && DAT_OBJECT_TEMPLATES[initialObjType]) {
       this.currentObjType = initialObjType;
     }
@@ -144,7 +143,7 @@ export class DatGeneratorController {
 
     this.syncImagePrefixWithApp();
     const defaultObjName = DAT_OBJECT_TEMPLATES[this.currentObjType]?.defaults?.name;
-    if (!this.hasOpenedOnce || !this.common.name || this.common.name === 'new_building' || this.common.name === defaultObjName) {
+    if ((!this.hasOpenedOnce && !this.collectionMgr.hasCollection() && !this.app?.vehicleSeriesState?.enabled) || !this.common.name || this.common.name === 'new_building' || this.common.name === defaultObjName) {
       this.common.name = this._deriveAddonNameFromApp(this.currentObjType);
     }
     if (!this.hasOpenedOnce) {
@@ -154,6 +153,7 @@ export class DatGeneratorController {
     }
 
     this._applyControllerStateToForm();
+    this.collectionMgr.refreshUI(); // 初回表示時にも複数車両バーを反映する
     this.liveryMgr.refreshUI();
     if (this.autoSync) this.regenerateOutput();
 

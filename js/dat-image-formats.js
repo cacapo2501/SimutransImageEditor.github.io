@@ -51,10 +51,11 @@ export function getImageFormatOptionsForObjType(objType) {
 
 // セレクト要素の選択肢を対象オブジェクト種別に合わせて再構築する
 export function populateImageFormatSelect(selectEl, objType, currentVal = 'auto') {
-  if (!selectEl) return 'auto';
   const opts = getImageFormatOptionsForObjType(objType);
-  selectEl.innerHTML = opts.map(o => `<option value="${o.value}" title="${o.label}">${o.label}</option>`).join('');
   const next = opts.some(o => o.value === currentVal) ? currentVal : 'auto';
+  // モーダル未生成で selectEl が null の間も、有効な imageFormat をそのまま維持する
+  if (!selectEl) return next;
+  selectEl.innerHTML = opts.map(o => `<option value="${o.value}" title="${o.label}">${o.label}</option>`).join('');
   selectEl.value = next;
   selectEl.title = opts.find(o => o.value === next)?.label || '';
   return next;
