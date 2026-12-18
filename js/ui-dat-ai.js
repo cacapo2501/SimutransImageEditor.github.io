@@ -125,7 +125,7 @@ export function renderDatAiSectionHtml() {
           </div>
           <div class="dat-field mt-05" id="dat-ai-custom-model-wrap" style="display:none;">
             <label>カスタムモデル名</label>
-            <input type="text" id="inp-dat-ai-custom-model" placeholder="例: gemini-4-hydrogen">
+            <input type="text" id="inp-dat-ai-custom-model" placeholder="例: gemini-helium">
           </div>
         </details>
 

@@ -1,5 +1,10 @@
 // Gemini API へ Google Search Grounding（Web検索裏付け）付きでリクエストし、非対応時は通常JSON生成へフォールバックする共通クライアント
-import { DEFAULT_GEMINI_MODEL, requestDatFromGemini } from './dat-ai-service.js';
+import {
+  DEFAULT_GEMINI_MODEL,
+  normalizeGeminiModelId,
+  extractGeminiCandidateText,
+  requestDatFromGemini
+} from './dat-ai-service.js';
 
 export async function requestGeminiWithSearchFallback({
   apiKey,
@@ -10,7 +15,7 @@ export async function requestGeminiWithSearchFallback({
 }) {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) throw new Error('Gemini API Key を入力してください。');
-  const cleanModel = String(model || DEFAULT_GEMINI_MODEL).trim();
+  const cleanModel = normalizeGeminiModelId(model);
 
   if (useSearchGrounding) {
     try {
@@ -26,8 +31,7 @@ export async function requestGeminiWithSearchFallback({
       });
       if (res.ok) {
         const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const text = parts.map(p => p.text || '').join('\n').trim();
+        const text = extractGeminiCandidateText(data);
         const queries = data?.candidates?.[0]?.groundingMetadata?.webSearchQueries || [];
         if (text) {
           return { text, searchQueries: Array.isArray(queries) ? queries : [], usedSearch: true };

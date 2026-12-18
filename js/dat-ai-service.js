@@ -5,24 +5,24 @@ import { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt } from './dat-ai
 import { applyStandardGearBalance } from './dat-ai-gear.js';
 import { applyDatMakerCostBalance } from './dat-vehicle-cost.js';
 import { applySeriesOtrpToDatItems } from './vehicle-series-dat-bridge.js';
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODELS,
+  normalizeGeminiModelId,
+  extractGeminiCandidateText
+} from './gemini-models.js';
 
-export { PAKSET_OPTIONS, describeFieldsSchema, buildDatAiPrompt };
+export {
+  PAKSET_OPTIONS,
+  describeFieldsSchema,
+  buildDatAiPrompt,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODELS,
+  normalizeGeminiModelId,
+  extractGeminiCandidateText
+};
 
 const STORAGE_KEY = 'simutrans_editor_gemini_cfg_v1';
-
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
-
-export const GEMINI_MODELS = [
-  { value: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen (最新・高速推奨)' },
-  { value: 'gemini-4-carbon', label: 'gemini-4-carbon (最新・高精度推論)' },
-  { value: 'gemini-4-argon', label: 'gemini-4-argon (最新・フラッグシップ推論)' },
-  { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Flash 高速)' },
-  { value: 'gemini-3.6-flash', label: 'gemini-3.6-flash' },
-  { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (超軽量)' },
-  { value: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview' },
-  { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash (旧世代)' },
-  { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro (旧世代)' }
-];
 
 export function loadGeminiConfig() {
   try {
@@ -31,7 +31,7 @@ export function loadGeminiConfig() {
     const parsed = JSON.parse(raw);
     return {
       apiKey: String(parsed.apiKey || ''),
-      model: String(parsed.model || DEFAULT_GEMINI_MODEL),
+      model: normalizeGeminiModelId(parsed.model),
       saveKey: Boolean(parsed.apiKey)
     };
   } catch (e) {
@@ -356,7 +356,7 @@ async function readGeminiError(res, prefix) {
 export async function fetchAvailableGeminiModels(apiKey) {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) throw new Error('モデル一覧を取得するには Gemini API Key を入力してください。');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(cleanKey)}`;
   const res = await fetch(url);
   if (!res.ok) await readGeminiError(res, 'モデル一覧取得エラー');
   const data = await res.json();
@@ -375,7 +375,7 @@ export async function fetchAvailableGeminiModels(apiKey) {
 export async function requestDatFromGemini({ apiKey, model = DEFAULT_GEMINI_MODEL, prompt }) {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) throw new Error('Gemini API Key を入力してください。');
-  const cleanModel = String(model || DEFAULT_GEMINI_MODEL).trim();
+  const cleanModel = normalizeGeminiModelId(model);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
   const res = await fetch(url, {
@@ -389,8 +389,7 @@ export async function requestDatFromGemini({ apiKey, model = DEFAULT_GEMINI_MODE
   if (!res.ok) await readGeminiError(res, 'Gemini API エラー');
 
   const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.map(p => p.text || '').join('\n').trim();
+  const text = extractGeminiCandidateText(data);
   if (!text) throw new Error('Gemini API から空の応答が返されました。');
   return text;
 }
