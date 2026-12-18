@@ -306,11 +306,13 @@ export function bindRoofModalEvents(ctrl) {
   document.querySelectorAll('input[name="re-panto-state"]').forEach(r => {
     r.onchange = (e) => updPanto(p => { p.raised = e.target.value === 'up'; });
   });
-  document.getElementById('rng-re-panto-v').oninput = (e) => updPanto(p => { p.vNorm = (parseInt(e.target.value, 10) || 0) / 100; });
+  // スライダーは左が前(+vNorm)・右が後(-vNorm)になるよう符号を反転して対応付ける
+  document.getElementById('rng-re-panto-v').oninput = (e) => updPanto(p => { p.vNorm = -(parseInt(e.target.value, 10) || 0) / 100; });
   document.querySelectorAll('.btn-re-pv').forEach(b => {
     b.onclick = () => {
-      document.getElementById('rng-re-panto-v').value = b.dataset.v;
-      updPanto(p => { p.vNorm = (parseInt(b.dataset.v, 10) || 0) / 100; });
+      const vPct = parseInt(b.dataset.v, 10) || 0;
+      document.getElementById('rng-re-panto-v').value = String(-vPct);
+      updPanto(p => { p.vNorm = vPct / 100; });
     };
   });
   document.getElementById('sel-re-panto-facing').onchange = (e) => updPanto(p => { p.facing = parseInt(e.target.value, 10) || 1; });

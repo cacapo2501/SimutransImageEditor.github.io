@@ -2,9 +2,9 @@
 import { getCompressedUnitSize, parseVehicleLength } from './vehicle-layout.js';
 
 export const ROOF_DIRS_8 = ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'];
-export const DEFAULT_ROOF_OFFSET_Y = 0.4;
+export const DEFAULT_ROOF_OFFSET_Y = -0.4;
 
-// 屋上面オフセット値(px)を安全に正規化する（未指定時は 0.4px、明示 0.0 は維持）
+// 屋上面オフセット値(px)を安全に正規化する（未指定時は -0.4px、明示 0.0 は維持）
 export function resolveRoofOffsetY(rawVal) {
   if (rawVal === null || rawVal === undefined || rawVal === '') return DEFAULT_ROOF_OFFSET_Y;
   const num = Number(rawVal);

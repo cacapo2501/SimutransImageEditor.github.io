@@ -171,7 +171,9 @@ export function renderRoofEquipmentModalUI() {
 
                 <div class="row mt-05" style="gap:6px; flex-wrap:wrap;">
                   <label style="min-width:48px;">前後:</label>
-                  <input type="range" id="rng-re-panto-v" min="-42" max="42" value="24" style="flex:1;">
+                  <span style="font-size:10px; color:#9eb0c7;">前</span>
+                  <input type="range" id="rng-re-panto-v" min="-42" max="42" value="-25" style="flex:1;" title="左へ動かすと前(Front)・右へ動かすと後(Rear)へ移動します">
+                  <span style="font-size:10px; color:#9eb0c7;">後</span>
                   <button type="button" class="btn-re-pv" data-v="26">前</button>
                   <button type="button" class="btn-re-pv" data-v="0">中央</button>
                   <button type="button" class="btn-re-pv" data-v="-26">後</button>
@@ -198,7 +200,7 @@ export function renderRoofEquipmentModalUI() {
                 <label style="font-size:11px;">最大高さ(px):</label>
                 <input type="number" id="inp-re-max-h" value="4.0" min="0.1" max="4.0" step="0.1" style="width:52px;">
                 <label style="font-size:11px;" title="現在選択中の行(車両)ごとに屋根上面の高さ微調整 (px) を設定できます">屋根Y微調整(行別):</label>
-                <input type="number" id="inp-re-roof-oy" value="0.4" min="-4.0" max="4.0" step="0.1" style="width:52px;" title="現在選択中の行(車両)ごとに個別設定できます（既定: 0.4px）">
+                <input type="number" id="inp-re-roof-oy" value="-0.4" min="-4.0" max="4.0" step="0.1" style="width:52px;" title="現在選択中の行(車両)ごとに個別設定できます（既定: -0.4px）">
                 <label><input type="checkbox" id="chk-re-smooth" checked> 滑らか高さ</label>
                 <label><input type="checkbox" id="chk-re-shading" checked> 3D立体陰影</label>
                 <label style="font-size:11px;">光影強さ:</label>

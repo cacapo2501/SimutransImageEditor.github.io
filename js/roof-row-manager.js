@@ -188,7 +188,9 @@ export function renderPantoListDOM(ctrl) {
     const row = document.createElement('div');
     row.className = `re-panto-row${p.id === ctrl.selectedPantoId ? ' active' : ''}`;
     const typeLabel = PANTOGRAPH_TYPES.find(t => t.id === p.type)?.label || p.type;
-    row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / 位置:${Math.round(p.vNorm * 100)}%</span>`;
+    const pct = Math.round((Number(p.vNorm) || 0) * 100);
+    const posText = pct > 0 ? `前${pct}%` : (pct < 0 ? `後${Math.abs(pct)}%` : '中央(0%)');
+    row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / 位置:${posText}</span>`;
     row.onclick = () => {
       ctrl.selectedPantoId = p.id;
       ctrl._commitActiveRowMeta();
@@ -210,7 +212,8 @@ export function syncPantoControlsDOM(ctrl) {
 
   const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
   setV('sel-re-panto-type', p.type);
-  setV('rng-re-panto-v', Math.round((Number(p.vNorm) || 0) * 100));
+  // スライダーは左が前(+vNorm)・右が後(-vNorm)のため反転値を設定
+  setV('rng-re-panto-v', -Math.round((Number(p.vNorm) || 0) * 100));
   setV('sel-re-panto-facing', p.facing);
   setV('sel-re-panto-preset', p.presetId || 'dark_steel');
   setV('inp-re-pc-frame', p.colors.frame);

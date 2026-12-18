@@ -44,7 +44,7 @@ description: >-
 
 ## 4. 3D屋上機器ツール規約
 
-- 屋上面オフセット `roofOffsetY` のデフォルト値は **`0.4px`** とし、車両（行）ごとに保持・切り替え可能とする。
+- 屋上面オフセット `roofOffsetY` のデフォルト値は **`-0.4px`** とし、車両（行）ごとに保持・切り替え可能とする。
 - 屋上機器パレット（[`roof-pantograph-templates.js`](../../../js/roof-pantograph-templates.js), [`roof-palette-controller.js`](../../../js/roof-palette-controller.js)）には交流電気機関車の碍子色（緑・淡緑・濃茶）を既定で含め、AI採色・マスクパレットからの取り込みに対応する。
 
 ---
