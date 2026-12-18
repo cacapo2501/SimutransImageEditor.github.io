@@ -26,6 +26,7 @@ import {
   syncPantoControlsDOM
 } from './roof-row-manager.js';
 import { syncSelectionUIDOM } from './roof-selection-manager.js';
+import { RoofPaletteController } from './roof-palette-controller.js';
 
 export class RoofEquipmentController {
   constructor(app, pickFileFn = null) {
@@ -60,6 +61,7 @@ export class RoofEquipmentController {
     this.previewZoom = 3.0;
     this.generatedCanvas = null;
     this.underlayCache = new Map();
+    this.paletteCtrl = new RoofPaletteController(this);
   }
 
   _allocPantoId() {

@@ -106,6 +106,46 @@ ${hint || '(特になし)'}
 }`;
 }
 
+// 3D屋上機器編集パレット用・屋上機器専用採色プロンプトを構築する
+export function buildRoofAiPalettePrompt({
+  subject,
+  disambig = '',
+  countRange = '6-10',
+  hint = ''
+}) {
+  return `あなたは日本の鉄道・交通車両および Simutrans アドオン開発（3D屋上機器レンダリング）の専門家です。
+以下の対象車両について、**3D屋上機器パレット（クーラー・換気装置・抵抗器・高圧機器・碍子・ヒューズ箱・避雷器・高圧配線・ランボード・パンタグラフ周り等）専用の色パレット**を実車に基づき JSON 形式で出力してください。
+
+【対象形式】
+${subject}
+
+【路線・番台・塗装バリエーション指定】
+${disambig || '(形式名から一意特定、または最も代表的な仕様を特定)'}
+
+【補足・特徴】
+${hint || '(特になし)'}
+
+【抽出ルール（厳守）】
+1. まず「事業者名」「系列・形式」「番台」「電化方式(直流/交流/交直/非電化)」を 1つの実車仕様に特定し、"identified" と "excludedConfused" に明記してください。
+2. 屋上に搭載される機器の実物色を ${countRange} 色程度抽出してください（クーラーキセ・ファン部陰影・モニタ屋根/ランボード・抵抗器・高圧碍子[白磁・交流用緑グリス・青磁・茶碍子]・避雷器・配管銅色・錆色など）。
+3. Simutrans 背景透過色 #E7FFFF および夜間発光特殊色（#FFFF53, #FF211D, #01DD01, #0101FF, #57656F, #4D4D4D 等）は出力しないでください。
+
+【出力JSONスキーマ（厳守・Markdownコードブロック不要・純粋なJSONのみ）】
+{
+  "identified": "厳密特定した対象（例: 国鉄 ED75形700番台 交流電気機関車）",
+  "excludedConfused": "混同回避のため除外した仕様（例: 直流機 EF65、交直機 EF81 等）",
+  "summary": "屋上機器の配色の要約（1文）",
+  "liverySummary": "屋上機器構成の簡潔な要約",
+  "colors": [
+    {
+      "hex": "#RRGGBB",
+      "role": "屋上機器部位名（例: 交流高圧碍子(緑グリス) / クーラーキセ銀 / 高圧導体銅）",
+      "note": "実車機器上の根拠"
+    }
+  ]
+}`;
+}
+
 // Gemini API へ採色リクエストを送信する（Web検索照合 ON 時は Google Search Grounding を使用し、非対応モデル時は自動フォールバック）
 export async function requestAiPaletteFromGemini({
   apiKey,
@@ -117,7 +157,7 @@ export async function requestAiPaletteFromGemini({
 }
 
 // AI返却JSONを解析し、不要部位(サッシ/窓/灯火/床下)の除外と特殊色回避を適用する
-export function parseAiPaletteResponse(rawText, { avoidSpecial = true, specialColors = null } = {}) {
+export function parseAiPaletteResponse(rawText, { avoidSpecial = true, specialColors = null, excludeParts = true } = {}) {
   const jsonStr = extractJsonText(rawText);
   let parsed;
   try {
@@ -138,7 +178,7 @@ export function parseAiPaletteResponse(rawText, { avoidSpecial = true, specialCo
   rawColors.forEach((c, idx) => {
     const role = String(c?.role || c?.label || `色 ${idx + 1}`).trim();
     const note = String(c?.note || '').trim();
-    if (isExcludedMaskPart(role, note)) {
+    if (excludeParts && isExcludedMaskPart(role, note)) {
       excludedCount++;
       return;
     }

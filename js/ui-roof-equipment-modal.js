@@ -112,15 +112,17 @@ export function renderRoofEquipmentModalUI() {
                 <button type="button" id="btn-re-undo" style="margin-left:auto;">↩ 戻す</button>
               </div>
 
-              <div class="row mt-05" style="gap:6px;">
+              <div class="row mt-05" style="gap:6px; flex-wrap:wrap;">
                 <label style="min-width:44px;">機器色:</label>
                 <input type="color" id="inp-re-color" value="#D0D6DC" class="color-input-mini">
                 <span id="lbl-re-color-hex" style="font-family:Consolas,monospace; font-size:11px;">#D0D6DC</span>
+                <button type="button" id="btn-re-ai-palette" style="padding:2px 6px; font-size:10px;" title="生成AI（Gemini / JSON / 車両解析・マスクパレット）から屋上機器用の色を取り込みます">✨ AIから取込</button>
+                <button type="button" id="btn-re-palette-reset" style="padding:2px 6px; font-size:10px;" title="パレットを初期色（交流電気機関車の碍子色を含む）に戻します">↺ 初期色</button>
                 <label style="margin-left:auto; font-size:10px; display:flex; align-items:center; gap:3px; cursor:pointer;">
                   <input type="checkbox" id="chk-re-mirror"> 左右対称描画
                 </label>
               </div>
-              <div class="re-palette-grid mt-05">${swatchesHtml}</div>
+              <div class="re-palette-grid mt-05" id="re-palette-grid">${swatchesHtml}</div>
 
               <div id="re-stamp-row" class="row mt-05" style="gap:5px;">
                 <select id="sel-re-stamp" style="flex:1;">${stampOpts}</select>

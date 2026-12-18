@@ -77,7 +77,7 @@ ${tplList}
     "11号車: クハE233-500等 (中間先頭車・前向き middle_cab_front)"
   ],
   "seriesName": "正規化した日本語シリーズ名（例: JR東日本 E233系0番台 中央線）",
-  "seriesIdAscii": "半角英数の識別プレフィックス（例: JRE_E233_0）",
+  "seriesIdAscii": "半角英数の『{会社略称}_{形式名}』（例: JRE_E233_0 / JNR_103 / JRW_223 / Tokyu_5050。末尾に _def は付けない）",
   "waytype": "track",
   "engineType": "electric",
   "liverySummary": "塗装・カラーリング特徴（例: ステンレス銀車体に中央線オレンジバーミリオン帯）",
@@ -250,9 +250,16 @@ export function parseVehicleSeriesResponse(
     : [];
 
   const seriesName = String(parsed?.seriesName || fallbackSeriesName || '').trim();
+  const rawSeriesId = sanitizeAsciiId(parsed?.seriesIdAscii || '');
+  const companyAbbr = sanitizeAsciiId(parsed?.companyAbbr || '');
+  const seriesCode = sanitizeAsciiId(parsed?.seriesCode || '');
+  const combinedId = (!rawSeriesId && (companyAbbr || seriesCode))
+    ? sanitizeAsciiId([companyAbbr, seriesCode].filter(Boolean).join('_'))
+    : rawSeriesId;
+  const cleanSeriesId = (combinedId || 'RailSeries').replace(/(?:_def)+$/i, '') || 'RailSeries';
   return {
     seriesName,
-    seriesIdAscii: sanitizeAsciiId(parsed?.seriesIdAscii || '') || 'RailSeries',
+    seriesIdAscii: cleanSeriesId,
     waytype: String(parsed?.waytype || 'track'),
     engineType: String(parsed?.engineType ?? 'electric'),
     identified: String(parsed?.identified || '').trim(),

@@ -93,6 +93,33 @@ export function floodFill(ctx, width, height, startX, startY, fillHex, selection
   ctx.putImageData(imgData, 0, 0);
 }
 
+// 同色全塗りつぶし (32bit RGBA完全一致判定・選択範囲指定時は範囲内のみ一括置換)
+export function fillAllSameColor(ctx, width, height, startX, startY, fillHex, selectionMask = null) {
+  if (startX < 0 || startX >= width || startY < 0 || startY >= height) return;
+  const startPos = startY * width + startX;
+  if (selectionMask && !selectionMask[startPos]) return;
+
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+  const startIdx = startPos * 4;
+  const [sr, sg, sb, sa] = [d[startIdx], d[startIdx + 1], d[startIdx + 2], d[startIdx + 3]];
+  const [fr, fg, fb, fa] = parseHexColor(fillHex);
+  if (sr === fr && sg === fg && sb === fb && sa === fa) return;
+
+  const total = width * height;
+  for (let pos = 0; pos < total; pos++) {
+    if (selectionMask && !selectionMask[pos]) continue;
+    const idx = pos * 4;
+    if (d[idx] === sr && d[idx + 1] === sg && d[idx + 2] === sb && d[idx + 3] === sa) {
+      d[idx] = fr;
+      d[idx + 1] = fg;
+      d[idx + 2] = fb;
+      d[idx + 3] = fa;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 // 自動選択マスク生成 (Magic Wand / 32bit RGBA一致判定・高速Int32Arrayスタック)
 export function magicWandMask(ctx, width, height, startX, startY) {
   const total = width * height;

@@ -60,6 +60,7 @@ export class PaintEditor {
     this.selectedPaletteIndex = -1;
     this.currentTool = 'pencil';
     this.previousTool = 'pencil';
+    this.fillMode = 'contiguous'; // 'contiguous'(隣接) | 'global'(同色全)
     this.lastSelectTool = 'rectSelect';
     this.selectionMode = 'replace';
     this.zoomLevel = 8.0;

@@ -148,7 +148,8 @@
   font-weight: bold;
 }
 
-.sel-mode-btn.active {
+.sel-mode-btn.active,
+.fill-mode-btn.active {
   background: #007a5a !important;
   border-color: #00b386 !important;
   color: #fff !important;

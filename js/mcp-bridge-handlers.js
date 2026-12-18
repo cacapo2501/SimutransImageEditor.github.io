@@ -163,8 +163,9 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
       });
       if (!canvas) throw new Error('車両テンプレート画像の構築に失敗しました。');
 
-      const outName = seriesState.seriesIdAscii
-        ? `${seriesState.seriesIdAscii}_${slots.length}rows_${layoutMode === 'standard' ? 's' : 'c'}${slots[0].form.length}def.png`
+      const cleanId = String(seriesState.seriesIdAscii || '').trim().replace(/(?:_def)+$/i, '');
+      const outName = cleanId
+        ? `${cleanId}_def.png`
         : suggestConsistBaseName(slots, layoutMode);
 
       app.applyBaseImage(canvas, outName, {

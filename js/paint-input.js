@@ -47,6 +47,15 @@ export class PaintInputController {
       };
     });
 
+    document.querySelectorAll('.fill-mode-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.fill-mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ed.fillMode = btn.dataset.fillMode === 'global' ? 'global' : 'contiguous';
+        ed.selectTool('bucket');
+      };
+    });
+
     bindClick('btn-paint-resize', () => ed.resizeCtrl.openDialog());
     bindClick('btn-paint-trim', () => ed.trimCtrl.openDialog());
     bindClick('btn-paint-copy', () => ed.clipMgr.copySelection());

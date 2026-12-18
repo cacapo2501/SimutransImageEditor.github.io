@@ -65,11 +65,16 @@ export function bindRoofGridMouseEvents(ctrl) {
         const maxH = Number.isFinite(maxHRaw) ? Math.max(0.1, Math.min(4.0, maxHRaw)) : 4.0;
         const px = Math.max(0.1, Math.round(((ctrl.heightMap[idx] / 255) * maxH) * 10) / 10);
         syncBrushHeightPx(ctrl, px);
-        ctrl.brushColor = rgbToHex(ctrl.colorMap[idx * 4], ctrl.colorMap[idx * 4 + 1], ctrl.colorMap[idx * 4 + 2]);
-        const cInp = document.getElementById('inp-re-color');
-        const cHex = document.getElementById('lbl-re-color-hex');
-        if (cInp) cInp.value = ctrl.brushColor;
-        if (cHex) cHex.textContent = ctrl.brushColor.toUpperCase();
+        const pickedHex = rgbToHex(ctrl.colorMap[idx * 4], ctrl.colorMap[idx * 4 + 1], ctrl.colorMap[idx * 4 + 2]);
+        if (ctrl.paletteCtrl) {
+          ctrl.paletteCtrl.setBrushColor(pickedHex);
+        } else {
+          ctrl.brushColor = pickedHex;
+          const cInp = document.getElementById('inp-re-color');
+          const cHex = document.getElementById('lbl-re-color-hex');
+          if (cInp) cInp.value = ctrl.brushColor;
+          if (cHex) cHex.textContent = ctrl.brushColor.toUpperCase();
+        }
       }
       return;
     }
@@ -261,13 +266,7 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('inp-re-height').oninput = (e) => syncBrushHeightPx(ctrl, e.target.value);
   document.querySelectorAll('.btn-re-hpreset').forEach(b => { b.onclick = () => syncBrushHeightPx(ctrl, b.dataset.hpx); });
 
-  const setBrushColor = (hex) => {
-    ctrl.brushColor = hex;
-    document.getElementById('inp-re-color').value = hex;
-    document.getElementById('lbl-re-color-hex').textContent = hex.toUpperCase();
-  };
-  document.getElementById('inp-re-color').oninput = (e) => setBrushColor(e.target.value);
-  document.querySelectorAll('.re-swatch-btn').forEach(b => { b.onclick = () => setBrushColor(b.dataset.color); });
+  ctrl.paletteCtrl?.bindEvents();
   document.getElementById('chk-re-mirror').onchange = (e) => { ctrl.mirrorX = e.target.checked; };
   document.getElementById('btn-re-stamp-center').onclick = () => ctrl._applyStampAt(10, Math.floor(ctrl.gridH / 2));
 

@@ -34,6 +34,11 @@ export const PANTOGRAPH_COLOR_PRESETS = [
     id: 'white_shinkansen',
     label: '明灰・新幹線系 (カバー・碍子映え)',
     colors: { frame: '#C8D0D8', frameHi: '#EEF2F6', shoe: '#D4B46A', base: '#6E7680', insulator: '#FFFFFF' }
+  },
+  {
+    id: 'ac_green_insulator',
+    label: '交流電機 (緑碍子・標準枠)',
+    colors: { frame: '#8E98A4', frameHi: '#B8C0CA', shoe: '#D6A454', base: '#484E56', insulator: '#3FA36C' }
   }
 ];
 
@@ -44,6 +49,9 @@ export const ROOF_PALETTE_SWATCHES = [
   { name: '濃灰', hex: '#5A626A' },
   { name: '暗鉄', hex: '#3E444A' },
   { name: '白(碍子)', hex: '#EEF2F6' },
+  { name: '交流碍子(緑)', hex: '#3FA36C' },
+  { name: '交流碍子(淡緑)', hex: '#74C69D' },
+  { name: '交流碍子(濃茶)', hex: '#6C3B2A' },
   { name: '銅/真鍮', hex: '#D0A458' },
   { name: '茶/錆', hex: '#8A6048' }
 ];

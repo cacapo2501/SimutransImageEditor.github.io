@@ -126,16 +126,10 @@ export class VehicleTemplateSeriesManager {
     }
   }
 
-  // 形式候補から提案するベース画像ファイル名を生成する
-  suggestBaseFilename(layoutMode = 'compressed') {
-    const slots = this.buildSlotsFromForms();
-    const firstTpl = slots[0]?.template;
-    const len = this.seriesState.forms.find(f => f.enabled !== false)?.length || firstTpl?.length || 8;
-    const lenTag = formatVehicleLengthTag(len);
-    const modeChar = layoutMode === 'standard' ? 's' : 'c';
-    const stem = sanitizeAsciiId(this.seriesState.seriesIdAscii || '') || 'rail_series';
-    const rows = Math.max(1, slots.length);
-    return `${stem}_${rows}rows_${modeChar}${lenTag}def.png`;
+  // 形式候補から提案するベース画像ファイル名 ({会社略称}_{形式名}_def.png) を生成する
+  suggestBaseFilename(_layoutMode = 'compressed') {
+    const stem = sanitizeAsciiId(this.seriesState.seriesIdAscii || '').replace(/(?:_def)+$/i, '') || 'rail_series';
+    return `${stem}_def.png`;
   }
 
   // 候補リストを確定し、モーダル内の編成モードを「形式候補」へ切り替える

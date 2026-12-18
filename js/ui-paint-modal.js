@@ -56,6 +56,12 @@ export function renderPaintModalUI() {
               <button class="sel-mode-btn" data-sel-mode="intersect" title="現在の選択範囲と重なる部分のみ残す（乗算）">×乗算</button>
             </div>
 
+            <div class="paint-tool-group sel-mode-group" title="塗りつぶし(🪣)の範囲モード">
+              <span style="font-size:10px; color:#aaa;">塗潰:</span>
+              <button type="button" class="fill-mode-btn active" data-fill-mode="contiguous" title="隣接して繋がっている同じ色のみ塗りつぶします">隣接</button>
+              <button type="button" class="fill-mode-btn" data-fill-mode="global" title="画像全体(選択範囲がある場合は範囲内)の同じ色をすべて一括塗りつぶします">同色全</button>
+            </div>
+
             <div class="paint-tool-group">
               <button id="btn-paint-flip-h" title="左右反転 (貼付中/選択範囲/全体)">↔ 左右反転</button>
               <button id="btn-paint-flip-v" title="上下反転 (貼付中/選択範囲/全体)">↕ 上下反転</button>

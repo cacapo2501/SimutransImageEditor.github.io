@@ -3,6 +3,7 @@ import { isAlphaSupportedTarget } from './paint-palette-ui.js';
 import {
   drawLineContinuous,
   floodFill,
+  fillAllSameColor,
   magicWandMask,
   colorSelectMask,
   rasterizePolygonMask,
@@ -118,7 +119,11 @@ export class PaintToolHandler {
       ed._pushHistory();
       const before = ed.repeatMgr ? ed.repeatMgr.snapshotBefore() : null;
       const beforeMirror = ed.vehicleMirror ? ed.vehicleMirror.snapshotBefore() : null;
-      floodFill(ed.ctx, ed.width, ed.height, px, py, ed.currentColor, ed.selectionMask);
+      if (ed.fillMode === 'global') {
+        fillAllSameColor(ed.ctx, ed.width, ed.height, px, py, ed.currentColor, ed.selectionMask);
+      } else {
+        floodFill(ed.ctx, ed.width, ed.height, px, py, ed.currentColor, ed.selectionMask);
+      }
       if (ed.repeatMgr && before) ed.repeatMgr.applyDiff(before);
       if (ed.vehicleMirror && beforeMirror) ed.vehicleMirror.applyDiff(beforeMirror);
       ed.isDrawing = false;
@@ -351,11 +356,16 @@ export function updatePaintStatus(ed) {
     const mirrorTag = (ed.vehicleMirror && ed.vehicleMirror.isActive())
       ? ` | 🚃同時編集: ${ed.vehicleMirror.mode}${ed.vehicleMirror.isSameColorMode() ? '(同色)' : ''}`
       : '';
-    toolLbl.textContent = `ツール: ${ed.currentTool} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText}${mirrorTag} (${ed.width}×${ed.height}px)`;
+    const fillTag = ed.currentTool === 'bucket' ? (ed.fillMode === 'global' ? '(同色全)' : '(隣接)') : '';
+    toolLbl.textContent = `ツール: ${ed.currentTool}${fillTag} | 選択モード: ${modeNames[ed.selectionMode] || ed.selectionMode}${snapText}${mirrorTag} (${ed.width}×${ed.height}px)`;
   }
 
   if (ed.currentTool === 'hand') {
     ed._showHint('✋ ハンドスクロールモード: 1本指または左ドラッグでキャンバスをスクロール移動できます');
+  } else if (ed.currentTool === 'bucket') {
+    ed._showHint(ed.fillMode === 'global'
+      ? '🪣 同色全塗潰し: クリックした色と同じ色を画像全体(選択範囲がある時は範囲内)で一括塗りつぶし'
+      : '🪣 隣接塗りつぶし: クリック位置に繋がる同色領域を塗りつぶし (上部の「同色全」で全体一括塗潰し)');
   } else if (ed.currentTool === 'picker') {
     ed._showHint(`🎯 スポイト: 色をクリックで取得し、自動的に「${ed.previousTool}」へ戻ります`);
   } else if (ed.currentTool === 'rectSelect' && ed.selectionMode === 'replace' && ed.selectionMask && ed.isTouchMode) {
