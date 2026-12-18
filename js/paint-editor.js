@@ -22,7 +22,7 @@ import { renderDeftileModalUI } from './ui-deftile-modal.js';
 import { renderPaintTextModalUI } from './ui-paint-text-modal.js';
 import { PaintTextController } from './paint-text-modal.js';
 
-const DRAWING_TOOLS = new Set(['pencil', 'line', 'rectFill', 'bucket', 'text']);
+const DRAWING_TOOLS = new Set(['pencil', 'line', 'rectFill', 'bucket', 'globalBucket', 'text']);
 const SELECT_TOOLS = new Set(['rectSelect', 'polySelect', 'wand', 'colorSelect']);
 
 export class PaintEditor {
@@ -60,7 +60,6 @@ export class PaintEditor {
     this.selectedPaletteIndex = -1;
     this.currentTool = 'pencil';
     this.previousTool = 'pencil';
-    this.fillMode = 'contiguous'; // 'contiguous'(隣接) | 'global'(同色全)
     this.lastSelectTool = 'rectSelect';
     this.selectionMode = 'replace';
     this.zoomLevel = 8.0;

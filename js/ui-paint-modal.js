@@ -36,6 +36,7 @@ export function renderPaintModalUI() {
               <button class="paint-tool-btn" data-tool="line" title="直線 (右クリック: スポイト / 右ドラッグ: スクロール)">📏 直線</button>
               <button class="paint-tool-btn" data-tool="rectFill" title="矩形塗りつぶし (右クリック: スポイト / 右ドラッグ: スクロール)">⬛ 矩形塗潰</button>
               <button class="paint-tool-btn" data-tool="bucket" title="塗りつぶし (右クリック: スポイト / 右ドラッグ: スクロール)">🪣 塗潰</button>
+              <button class="paint-tool-btn" data-tool="globalBucket" title="同色全塗潰し: 画像全体(選択範囲がある場合は範囲内)の同じ色を一括塗りつぶし (右クリック: スポイト / 右ドラッグ: スクロール)">🪣✨ 同色全塗潰</button>
               <button class="paint-tool-btn" data-tool="picker" title="スポイト (色取得後、前のツールに自動で戻ります)">🎯 スポイト</button>
               <button class="paint-tool-btn" data-tool="rectSelect" title="矩形選択 (新規時は範囲内ドラッグで移動・範囲外クリックで解除)">🔲 矩形選択</button>
               <button class="paint-tool-btn" data-tool="polySelect" title="多角形選択 (ダブルクリック/始点クリック/Enterで確定)">📐 多角形選択</button>
@@ -54,12 +55,6 @@ export function renderPaintModalUI() {
               <button class="sel-mode-btn" data-sel-mode="add" title="現在の選択範囲に追加">＋追加</button>
               <button class="sel-mode-btn" data-sel-mode="subtract" title="現在の選択範囲から一部削除">－削除</button>
               <button class="sel-mode-btn" data-sel-mode="intersect" title="現在の選択範囲と重なる部分のみ残す（乗算）">×乗算</button>
-            </div>
-
-            <div class="paint-tool-group sel-mode-group" title="塗りつぶし(🪣)の範囲モード">
-              <span style="font-size:10px; color:#aaa;">塗潰:</span>
-              <button type="button" class="fill-mode-btn active" data-fill-mode="contiguous" title="隣接して繋がっている同じ色のみ塗りつぶします">隣接</button>
-              <button type="button" class="fill-mode-btn" data-fill-mode="global" title="画像全体(選択範囲がある場合は範囲内)の同じ色をすべて一括塗りつぶします">同色全</button>
             </div>
 
             <div class="paint-tool-group">

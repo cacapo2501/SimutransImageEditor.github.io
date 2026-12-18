@@ -1,6 +1,6 @@
 // ペイントエディタのツール・車両同時編集ショートカットキー既定値およびアクション実行モジュール
 
-export const PAINT_KEYBINDINGS_STORAGE_KEY = 'paint_keybindings_v2';
+export const PAINT_KEYBINDINGS_STORAGE_KEY = 'paint_keybindings_v3';
 
 // ツールアイコン左順(Q,W,E,R...)および同時編集選択肢左順(A,S,D,F,G)の既定キー割り当て
 export const DEFAULT_PAINT_KEYBINDINGS = {
@@ -9,13 +9,14 @@ export const DEFAULT_PAINT_KEYBINDINGS = {
   line: 'KeyE',
   rectFill: 'KeyR',
   bucket: 'KeyT',
-  picker: 'KeyY',
-  rectSelect: 'KeyU',
-  polySelect: 'KeyI',
-  wand: 'KeyO',
-  colorSelect: 'KeyP',
-  moveSel: 'BracketLeft',
-  text: 'BracketRight',
+  globalBucket: 'KeyY',
+  picker: 'KeyU',
+  rectSelect: 'KeyI',
+  polySelect: 'KeyO',
+  wand: 'KeyP',
+  colorSelect: 'BracketLeft',
+  moveSel: 'BracketRight',
+  text: 'Backslash',
   mirrorOff: 'KeyA',
   mirror2way: 'KeyS',
   mirror4way: 'KeyD',
@@ -29,6 +30,7 @@ export const PAINT_KEYBINDING_LABELS = {
   line: '📏 直線 (連続)',
   rectFill: '⬛ 矩形塗りつぶし',
   bucket: '🪣 塗りつぶし',
+  globalBucket: '🪣✨ 同色全塗潰',
   picker: '🎯 スポイト (色取得)',
   rectSelect: '🔲 矩形選択',
   polySelect: '📐 多角形選択',

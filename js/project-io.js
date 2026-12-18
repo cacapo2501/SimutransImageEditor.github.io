@@ -58,6 +58,27 @@ export function buildAlphaPreservedCanvas(source, app) {
   return c;
 }
 
+// ファイル名に使えない文字を置換し、プロジェクトの初期保存名({形式名}.proj.json)を生成する
+export function buildDefaultProjectFilename(app) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const domSeries = doc?.getElementById?.('inp-vt-series-name')?.value?.trim()
+    || doc?.getElementById?.('inp-dat-ai-prompt')?.value?.trim()
+    || '';
+  const seriesCandidate = app?.vehicleSeriesState?.seriesName
+    || app?.vehicleSeriesState?.seriesIdAscii
+    || domSeries
+    || '';
+  const fallbackBase = String(app?.baseName || 'project').replace(/\.png$/i, '');
+  const rawStem = String(seriesCandidate || fallbackBase)
+    .trim()
+    .replace(/(?:\.proj\.json|\.json)$/i, '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const safeStem = rawStem || 'project';
+  return `${safeStem}.proj.json`;
+}
+
 export class ProjectIO {
   static async save(app, { saveAs = false } = {}) {
     if (!app.baseImage) {
@@ -120,7 +141,7 @@ export class ProjectIO {
     };
 
     const jsonStr = JSON.stringify(projData, null, 2);
-    const defaultName = app.currentProjectName || (app.baseName.replace(/\.png$/i, '') + '.proj.json');
+    const defaultName = app.currentProjectName || buildDefaultProjectFilename(app);
 
     const savedName = await app.storage.saveJsonFile(jsonStr, defaultName, { saveAs });
     if (savedName) {
