@@ -127,6 +127,7 @@ export class MakeobjModalController {
       const inpHint = document.getElementById('inp-mk-ai-hint');
       if (inpHint) inpHint.value = this.app?.makeobjAiHint || '';
       this._refreshObjectSummary();
+      this._updateJaTabSummary();
     }
 
     const modal = document.getElementById('modal-makeobj-compile');
@@ -178,6 +179,7 @@ export class MakeobjModalController {
 
     this.rebuildJaTabFromDat();
     this._refreshObjectSummary();
+    this._updateJaTabSummary();
   }
 
   _refreshObjectSummary() {
@@ -198,12 +200,32 @@ export class MakeobjModalController {
       : `検出オブジェクト: 1件 (${breakdown})`;
   }
 
+  // .dat 内の name= 数と ja.tab の翻訳定義数を照合して表示を更新する
+  _updateJaTabSummary() {
+    const el = document.getElementById('lbl-mk-jatab-count');
+    if (!el) return;
+    const datText = document.getElementById('txt-mk-dat')?.value || '';
+    const tabText = document.getElementById('txt-mk-jatab')?.value || '';
+    const datNames = new Set(parseDatObjectsSummary(datText).map(o => String(o.name || '').trim()).filter(Boolean));
+    const tabMap = parseJaTabText(tabText);
+    if (datNames.size === 0) {
+      el.textContent = `翻訳: ${tabMap.size}件`;
+      return;
+    }
+    let missing = 0;
+    datNames.forEach((n) => { if (!tabMap.has(n)) missing++; });
+    el.textContent = missing > 0
+      ? `翻訳: ${tabMap.size}件 / dat: ${datNames.size}件 (未登録 ${missing}件)`
+      : `翻訳: ${tabMap.size}件 / dat: ${datNames.size}件 (一致)`;
+  }
+
   rebuildJaTabFromDat() {
     const datText = document.getElementById('txt-mk-dat')?.value || '';
     const known = this._collectKnownJaNames();
     const entries = collectJaTabEntries(datText, known);
     const tabEl = document.getElementById('txt-mk-jatab');
     if (tabEl) tabEl.value = buildJaTabText(entries);
+    this._updateJaTabSummary();
   }
 
   _updateExtraPngLabel() {
@@ -278,7 +300,18 @@ export class MakeobjModalController {
     document.getElementById('inp-mk-pak-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });
     document.getElementById('inp-mk-dat-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });
     document.getElementById('inp-mk-jatab-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });
-    document.getElementById('txt-mk-dat')?.addEventListener('input', () => this._refreshObjectSummary());
+    document.getElementById('txt-mk-dat')?.addEventListener('input', () => {
+      this._refreshObjectSummary();
+      this._updateJaTabSummary();
+    });
+    document.getElementById('txt-mk-jatab')?.addEventListener('input', () => this._updateJaTabSummary());
+
+    const flashCopyLabel = (btnId, origLabel) => {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.textContent = '✓ コピー済';
+      setTimeout(() => { btn.textContent = origLabel; }, 1200);
+    };
 
     document.getElementById('btn-mk-sync-dat')?.addEventListener('click', () => this.syncFromDatEditor({ keepUserNames: false }));
     document.getElementById('btn-mk-open-dat-editor')?.addEventListener('click', () => {
@@ -299,6 +332,12 @@ export class MakeobjModalController {
       }
       this.rebuildJaTabFromDat();
       this._refreshObjectSummary();
+    });
+    document.getElementById('btn-mk-copy-dat')?.addEventListener('click', async () => {
+      const txt = document.getElementById('txt-mk-dat')?.value || '';
+      if (!txt.trim()) return;
+      await navigator.clipboard.writeText(txt);
+      flashCopyLabel('btn-mk-copy-dat', '📋 コピー');
     });
     document.getElementById('btn-mk-save-dat')?.addEventListener('click', () => {
       const txt = document.getElementById('txt-mk-dat')?.value || '';
@@ -323,11 +362,15 @@ export class MakeobjModalController {
       if (!f) return;
       const tabEl = document.getElementById('txt-mk-jatab');
       if (tabEl) tabEl.value = await f.text();
+      const inpTab = document.getElementById('inp-mk-jatab-name');
+      if (inpTab) { inpTab.value = f.name; inpTab.dataset.userEdited = '1'; }
+      this._updateJaTabSummary();
     });
     document.getElementById('btn-mk-copy-jatab')?.addEventListener('click', async () => {
       const txt = document.getElementById('txt-mk-jatab')?.value || '';
       if (!txt.trim()) return;
       await navigator.clipboard.writeText(txt);
+      flashCopyLabel('btn-mk-copy-jatab', '📋 コピー');
     });
     document.getElementById('btn-mk-save-jatab')?.addEventListener('click', () => {
       const txt = document.getElementById('txt-mk-jatab')?.value || '';

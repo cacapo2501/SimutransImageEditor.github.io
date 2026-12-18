@@ -143,6 +143,7 @@ export function applyMakeobjAssistToModal(ctrl, res) {
   const entries = collectJaTabEntries(datText, map);
   const tabEl = document.getElementById('txt-mk-jatab');
   if (tabEl) tabEl.value = buildJaTabText(entries);
+  ctrl._updateJaTabSummary?.();
 
   if (adviceEl) {
     adviceEl.style.color = '#9cdcfe';

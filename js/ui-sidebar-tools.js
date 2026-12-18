@@ -191,13 +191,13 @@ export function renderSidebarToolAccordions() {
       </div>
     </details>
 
-    <!-- セクション11: Simutrans datファイル生成 -->
+    <!-- セクション11: Simutrans dat / ja.tab / pak 生成 -->
     <details class="accordion-panel">
-      <summary>📄 datファイル生成 (makeobj用)</summary>
+      <summary>📄 dat ＆ ja.tab / makeobj 出力</summary>
       <div class="panel-body">
-        <p class="desc-text">建物・車両・CityCar・インフラ・自然物・工場等のテンプレートから pak 生成用の .dat ファイルを作成・編集します。</p>
-        <button id="btn-open-dat-generator" class="btn-primary w-100 mt-05">📝 dat生成・編集エディタを開く</button>
-        <button id="btn-tool-open-makeobj" class="w-100 mt-05">⚙️ makeobj (.pak / ja.tab 出力)</button>
+        <p class="desc-text">テンプレート・AI支援で .dat を作成・保存し、ja.tab（日本語表示名）編集や makeobj での .pak 化を行います。</p>
+        <button id="btn-open-dat-generator" class="btn-primary w-100 mt-05">📝 dat 編集・保存 エディタ</button>
+        <button id="btn-tool-open-makeobj" class="w-100 mt-05">🇯🇵 ja.tab 編集・保存 / ⚙️ .pak 作成</button>
         <div class="info-text" id="lbl-dat-sidebar-status">選択中: 未起動</div>
       </div>
     </details>

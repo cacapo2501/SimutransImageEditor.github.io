@@ -9,11 +9,11 @@ function buildGeminiModelOptions() {
     '<option value="__custom__">カスタムモデル名を指定...</option>';
 }
 
-// 2. 生成AI連携パネル
+// 生成AI連携パネル
 export function renderDatAiSectionHtml() {
   return `
     <details class="sub-panel dat-ai-panel" id="details-dat-ai">
-      <summary style="cursor:pointer; font-size:11px; font-weight:bold; color:#9cdcfe;">2. ✨ 生成AIでパラメータ自動設定 (Gemini)</summary>
+      <summary style="cursor:pointer; font-size:11px; font-weight:bold; color:#9cdcfe;">✨ 生成AIでパラメータ自動設定 (Gemini)</summary>
       <div class="dat-ai-body">
         <div class="dat-field-grid">
           <div class="dat-field">
@@ -189,7 +189,7 @@ export function renderDatCollectionBarHtml() {
 export function renderDatLiveryPanelHtml() {
   return `
     <details class="sub-panel" id="fs-dat-livery-panel">
-      <summary style="cursor:pointer; font-size:11px; font-weight:bold; color:#e5c07b;">6. 🎭 マスク画像(塗装)バリエーション連携</summary>
+      <summary style="cursor:pointer; font-size:11px; font-weight:bold; color:#e5c07b;">🎭 マスク画像(塗装)バリエーション連携</summary>
       <div class="dat-ai-body">
         <div class="info-text" id="lbl-dat-livery-mask">選択中マスク: なし</div>
         <div class="dat-field mt-05">

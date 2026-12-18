@@ -1,0 +1,168 @@
+/* DAT編集・保存モーダル ＆ ja.tab/makeobj デュアルエディタ用レイアウト */
+
+.dat-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.dat-img-adv-group {
+  border-top: 1px dashed #3d4b59;
+  padding-top: 7px;
+}
+
+.dat-output-actions-box {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: #1b2026;
+}
+
+.dat-save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-top: 1px solid #383838;
+  background: #202730;
+}
+
+.dat-save-bar-label {
+  font-size: 11px;
+  font-weight: bold;
+  color: #9cdcfe;
+  white-space: nowrap;
+}
+
+.dat-save-bar input[type="text"] {
+  background: #14181d;
+  border: 1px solid #445364;
+  color: #eee;
+  padding: 4px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.btn-dat-jatab-jump {
+  background: #2a3a4a;
+  border-color: #4b7094;
+  color: #f0d799;
+  font-weight: bold;
+}
+
+.btn-dat-jatab-jump:hover {
+  background: #354b60;
+}
+
+/* ja.tab / makeobj モーダル（左設定ペイン + 右 .dat/ja.tab 上下デュアルカード） */
+.mk-settings-pane {
+  width: 380px;
+  min-width: 300px;
+}
+
+.mk-dual-editor-pane {
+  padding: 8px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.mk-editor-card {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #353f4b;
+  border-radius: 5px;
+  background: #1c2026;
+  overflow: hidden;
+}
+
+.mk-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #232931;
+  border-bottom: 1px solid #353f4b;
+  flex-shrink: 0;
+}
+
+.mk-card-title {
+  font-size: 12px;
+  font-weight: bold;
+  color: #9cdcfe;
+  white-space: nowrap;
+}
+
+.mk-card-title-jatab {
+  color: #e5c07b;
+}
+
+.mk-filename-inp {
+  width: 155px;
+  min-width: 105px;
+  background: #14181d;
+  border: 1px solid #445364;
+  color: #eee;
+  padding: 3px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.mk-editor-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #181c22;
+  border-bottom: 1px solid #2b333d;
+  font-size: 10px;
+  color: #aaa;
+  flex-shrink: 0;
+}
+
+.mk-editor-subbar code {
+  color: #d7ba7d;
+  background: #242933;
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+.mk-code-area {
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  background: #121212;
+  color: #d8e8d8;
+  border: none;
+  padding: 10px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  tab-size: 2;
+}
+
+.mk-log-panel {
+  margin-top: auto;
+}
+
+@media (max-width: 820px) {
+  .mk-settings-pane {
+    width: 100%;
+    max-height: 38%;
+  }
+  .mk-dual-editor-pane {
+    flex: 1 1 62%;
+    overflow-y: auto;
+  }
+  .mk-editor-card {
+    min-height: 180px;
+  }
+}
