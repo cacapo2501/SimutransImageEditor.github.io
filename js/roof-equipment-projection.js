@@ -54,19 +54,20 @@ export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
 }
 
 // 屋根ローカル 3D 座標 (u∈[-0.5,0.5]右, v∈[-0.5,0.5]前, z∈[0,4]上) を各方向のスクリーン座標と深度へ投影する
-// 各テンプレート車両の足元(台車底面)から厳密に 7px 上を基準屋根高さ (z=0) として配置する
+// 各方向グループ (S/E/N/W, SE/NW, SW/NE) ごとにテンプレートの緑(屋根)領域へぴったり一致する長さと幅を使用する
 export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = DEFAULT_ROOF_OFFSET_Y) {
   const { x: rx, y: ry, w: rw, h: rh } = rect;
-  // Simutrans アイソメトリック比 (水平2 : 垂直1) を厳密維持して車両傾きと一致させる
-  const L_dx = 1.6 * length;
-  const L_dy = 0.8 * length;
-  const W_dx = 4.0;
-  const W_dy = 2.0;
+  const len = Math.max(1, Number(length) || 8);
   const baseOffset = resolveRoofOffsetY(roofOffsetY);
 
   if (dirName === 'S' || dirName === 'N') {
-    const cx = rx + (rw - 1) * 0.5 + 0.3;
-    const cy = ry + 3.8 + length * 0.5 + baseOffset;
+    // 斜め4方向: 屋根長辺(2:1)と車幅辺(6.0×2.0)をテンプレート緑領域の4隅へ一致させる
+    const L_dx = Math.max(1.0, 2.0 * len - 1.4);
+    const L_dy = Math.max(0.5, len - 0.7);
+    const W_dx = 6.0;
+    const W_dy = 2.0;
+    const cx = rx + rw * 0.5;
+    const cy = ry + 4.4 + len * 0.5 + baseOffset;
     const sign = dirName === 'S' ? 1.0 : -1.0;
     return {
       x: cx + sign * (-v * L_dx - u * W_dx),
@@ -76,8 +77,12 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = D
   }
 
   if (dirName === 'E' || dirName === 'W') {
-    const cx = rx + (rw - 1) * 0.5 - 0.3;
-    const cy = ry + 3.8 + length * 0.5 + baseOffset;
+    const L_dx = Math.max(1.0, 2.0 * len - 1.4);
+    const L_dy = Math.max(0.5, len - 0.7);
+    const W_dx = 6.0;
+    const W_dy = 2.0;
+    const cx = rx + rw * 0.5;
+    const cy = ry + 4.4 + len * 0.5 + baseOffset;
     const sign = dirName === 'E' ? 1.0 : -1.0;
     return {
       x: cx + sign * (v * L_dx - u * W_dx),
@@ -87,28 +92,29 @@ export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = D
   }
 
   if (dirName === 'SE' || dirName === 'NW') {
-    // 8px幅(0..7)の視覚中央から+0.5px右寄せ(rx+4.25)とし、高さz分を見込んで屋根中央へ配置
-    const cx = rx + (rw - 1) * 0.5 + 0.75;
-    const roofBackY = ry + 4.2;
-    const roofFrontY = ry + Math.max(7.0, rh - 8.5);
+    // 縦向き(SE/NW): 8px全幅(0..7)および縦屋根範囲(y=2..rh-8)に一致させる
+    const cx = rx + rw * 0.5;
+    const roofBackY = ry + 2.5;
+    const roofFrontY = ry + Math.max(6.5, rh - 7.7);
     const roofLenV = Math.max(4.0, roofFrontY - roofBackY);
     const cy = (roofBackY + roofFrontY) * 0.5 + baseOffset;
     const sign = dirName === 'SE' ? 1.0 : -1.0;
     return {
-      x: cx + sign * (-u * 5.8),
+      x: cx + sign * (-u * 7.8),
       y: cy + sign * (v * roofLenV) - z,
       depth: sign * (v * 10.0 - u * 2.0) + z * 0.25
     };
   }
 
-  // SW / NE (屋根中心 y=5.8、連続ピクセル中心 rw*0.5 基準で左右1px余白に一致させる)
+  // 横向き(SW/NE): 左右1px余白を除く全幅(rw-2)および縦5px屋根(y=2..6)に一致させる
   const cx = rx + rw * 0.5;
-  const cy = ry + 5.8 + baseOffset;
+  const cy = ry + 4.9 + baseOffset;
   const roofLenH = Math.max(4.0, rw - 2.0);
+  const roofWidthV = 4.8;
   const sign = dirName === 'SW' ? 1.0 : -1.0;
   return {
     x: cx + sign * (-v * roofLenH),
-    y: cy + sign * (-u * 2.6) - z,
+    y: cy + sign * (-u * roofWidthV) - z,
     depth: sign * (-u * 10.0 - v * 0.5) + z * 0.25
   };
 }

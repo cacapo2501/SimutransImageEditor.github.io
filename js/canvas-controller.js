@@ -153,9 +153,9 @@ export class CanvasController {
       app.render();
     });
 
-    window.addEventListener('mouseup', () => {
+    const endInteraction = (e) => {
       if (app.isPanning) {
-        if (e.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
+        if (e?.button === 2) this.suppressContextMenuUntil = Date.now() + 500;
         app.isPanning = false;
         vp.style.cursor = app.isEyedropper ? 'crosshair' : 'default';
       }
@@ -164,7 +164,9 @@ export class CanvasController {
         this.dragCornerIdx = -1;
         this.origCorners = null;
       }
-    });
+    };
+    window.addEventListener('mouseup', endInteraction);
+    window.addEventListener('blur', () => endInteraction(null));
 
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
