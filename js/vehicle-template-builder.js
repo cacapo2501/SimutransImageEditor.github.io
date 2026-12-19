@@ -58,16 +58,16 @@ export function reverseSingleCarDirections180(unitCanvas, targetLayout = 'compre
 // ファイル名から車体長ヒント (1〜32) を推定する（見つからない場合は null）
 export function inferVehicleLengthFromName(filename) {
   const name = String(filename || '');
-  // 例: _c8def, _sAdef, _c10def 等
-  const tagMatch = name.match(/_[sc]([0-9A])(def|paint|combined)/i);
+  // 例: _c8def, _sAdef, _s11def, _sBdef 等
+  const tagMatch = name.match(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)/i);
   if (tagMatch) {
     return parseVehicleLength(tagMatch[1]);
   }
-  // 例: len80, lenA0, len40, len100 等
-  const lenMatch = name.match(/len([0-9]+|A)0?(?:_|\.|$)/i);
+  // 例: len80, lenA0, len40, len100, len110, len120 等
+  const lenMatch = name.match(/len([0-9]+|[A-C])0?(?:_|\.|$)/i);
   if (lenMatch) {
     const raw = lenMatch[1].toUpperCase();
-    if (raw === 'A') return 10;
+    if (raw === 'A' || raw === 'B' || raw === 'C') return parseVehicleLength(raw);
     const n = parseInt(raw, 10);
     if (Number.isFinite(n)) {
       if (n >= 10 && n % 10 === 0 && n / 10 <= 32) return n / 10;

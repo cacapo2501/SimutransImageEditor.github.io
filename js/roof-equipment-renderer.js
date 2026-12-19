@@ -348,13 +348,14 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
   const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
   const rows = Math.max(1, Math.floor((bh + (layoutMode === 'compressed' ? 1 : 0)) / stepY));
   const isMultiRowSheet = roofCanvas.height > stepY && targetRow < 0;
+  const copyRowH = isMultiRowSheet ? roofCanvas.height : Math.min(roofCanvas.height, layoutMode === 'compressed' ? outH : 64);
   const rowList = isMultiRowSheet
     ? [0]
     : (targetRow >= 0 && targetRow < rows ? [targetRow] : Array.from({ length: rows }, (_, i) => i));
 
   for (const rIdx of rowList) {
     const dy = rIdx * stepY;
-    for (let y = 0; y < roofCanvas.height; y++) {
+    for (let y = 0; y < copyRowH; y++) {
       const ty = dy + y;
       if (ty < 0 || ty >= bh) continue;
       for (let x = 0; x < Math.min(bw, roofCanvas.width); x++) {

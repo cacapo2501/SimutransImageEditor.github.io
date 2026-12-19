@@ -3,27 +3,17 @@ import { hexToRgb } from './color-utils.js';
 import { loadImageAsync } from './project-io.js';
 import { renderRoofEquipmentModalUI } from './ui-roof-equipment-modal.js';
 import {
-  PANTOGRAPH_COLOR_PRESETS,
-  ROOF_EQUIPMENT_STAMPS
+  PANTOGRAPH_COLOR_PRESETS, ROOF_EQUIPMENT_STAMPS
 } from './roof-pantograph-templates.js';
+import { resolveRoofOffsetY } from './roof-equipment-projection.js';
 import {
-  DEFAULT_ROOF_OFFSET_Y,
-  resolveRoofOffsetY
-} from './roof-equipment-projection.js';
-import {
-  renderMultiRowRoofEquipment8Dirs,
-  compositeRoofOnBaseCanvas
+  renderMultiRowRoofEquipment8Dirs, compositeRoofOnBaseCanvas
 } from './roof-equipment-renderer.js';
 import { drawRoofGridCanvas, drawRoofPreviewCanvas } from './roof-equipment-io.js';
 import { bindRoofModalEvents } from './roof-equipment-events.js';
 import {
-  createEmptyRowConfig,
-  cloneRowConfig,
-  resizeRowConfigLength,
-  detectBaseImageRowSpec,
-  renderRoofRowBarDOM,
-  renderPantoListDOM,
-  syncPantoControlsDOM
+  createEmptyRowConfig, cloneRowConfig, resizeRowConfigLength, detectBaseImageRowSpec,
+  computeFitPreviewZoom, resolveTargetLayoutForBase, renderRoofRowBarDOM, renderPantoListDOM, syncPantoControlsDOM
 } from './roof-row-manager.js';
 import { syncSelectionUIDOM } from './roof-selection-manager.js';
 import { RoofPaletteController } from './roof-palette-controller.js';
@@ -58,7 +48,8 @@ export class RoofEquipmentController {
     this.floatingDrag = null;
     this.clipboard = null;
 
-    this.previewZoom = 3.0;
+    this.previewZoom = 1.5;
+    this._lastBaseKey = '';
     this.generatedCanvas = null;
     this.underlayCache = new Map();
     this.paletteCtrl = new RoofPaletteController(this);
@@ -69,17 +60,7 @@ export class RoofEquipmentController {
   }
 
   _createDefaultPanto(type = 'diamond', raised = true, vNorm = 0.25) {
-    return {
-      id: this._allocPantoId(),
-      type,
-      raised,
-      uNorm: 0,
-      vNorm,
-      facing: 1,
-      scale: 1.0,
-      presetId: 'dark_steel',
-      colors: { ...PANTOGRAPH_COLOR_PRESETS[0].colors }
-    };
+    return { id: this._allocPantoId(), type, raised, uNorm: 0, vNorm, facing: 1, scale: 1.0, presetId: 'dark_steel', colors: { ...PANTOGRAPH_COLOR_PRESETS[0].colors } };
   }
 
   // アクティブ行の参照をコントローラ直下プロパティへ同期
@@ -120,35 +101,50 @@ export class RoofEquipmentController {
     this.initialized = true;
   }
 
+  _fitPreviewZoom(layoutMode) {
+    const vp = document.getElementById('re-preview-viewport');
+    this.previewZoom = computeFitPreviewZoom(layoutMode, vp?.clientWidth || 0);
+  }
+
   async open() {
     this._ensureInitialized();
     const curVehLen = parseInt(document.getElementById('inp-vehicle-length')?.value, 10);
     const preferredLen = (Number.isFinite(curVehLen) && curVehLen >= 4 && curVehLen <= 12) ? curVehLen : this.length;
+    const selLayout = document.getElementById('sel-re-layout');
+    let nextLayout = selLayout?.value || 'standard';
+    let shouldFitZoom = !this._lastBaseKey;
 
     if (this.app?.baseImage) {
-      const spec = detectBaseImageRowSpec(this.app.baseImage, preferredLen);
-      const selLayout = document.getElementById('sel-re-layout');
+      const bw = this.app.baseImage.naturalWidth || this.app.baseImage.width || 0;
+      const bh = this.app.baseImage.naturalHeight || this.app.baseImage.height || 0;
+      const baseKey = `${this.app.baseName || ''}|${bw}x${bh}`;
+      const isNewBase = baseKey !== this._lastBaseKey;
+      const spec = detectBaseImageRowSpec(this.app.baseImage, preferredLen, this.app.baseName || '');
+      nextLayout = spec.layoutMode;
       if (selLayout) selLayout.value = spec.layoutMode;
-      if (spec.length !== this.length) {
-        this._resizeLength(spec.length);
-      }
-      if (spec.rows > this.rowConfigs.length) {
-        while (this.rowConfigs.length < spec.rows) {
-          this.rowConfigs.push(createEmptyRowConfig(this.length, []));
-        }
+      if (spec.length !== this.length) this._resizeLength(spec.length, true);
+      if (isNewBase) {
+        this._commitActiveRowMeta();
+        while (this.rowConfigs.length < spec.rows) this.rowConfigs.push(createEmptyRowConfig(this.length, []));
+        if (this.rowConfigs.length > spec.rows) this.rowConfigs.length = spec.rows;
+        this.activeRowIdx = Math.min(this.activeRowIdx, this.rowConfigs.length - 1);
+        this._bindActiveRowRefs();
+        this._lastBaseKey = baseKey;
+        shouldFitZoom = true;
+      } else if (spec.rows > this.rowConfigs.length) {
+        while (this.rowConfigs.length < spec.rows) this.rowConfigs.push(createEmptyRowConfig(this.length, []));
       }
     } else if (preferredLen !== this.length) {
-      this._resizeLength(preferredLen);
+      this._resizeLength(preferredLen, true);
     }
 
     const selLen = document.getElementById('sel-re-length');
     if (selLen) selLen.value = String(this.length);
-
     const modal = document.getElementById('modal-roof-equipment');
     if (!modal) return;
     if (typeof modal.showModal === 'function') modal.showModal();
     else modal.setAttribute('open', '');
-
+    if (shouldFitZoom) this._fitPreviewZoom(nextLayout);
     this._syncPantoControls();
     this._redrawAll();
     await this._ensureUnderlayLoaded();
@@ -219,11 +215,7 @@ export class RoofEquipmentController {
   }
 
   _pushUndo() {
-    this.undoStack.push({
-      length: this.length,
-      heightMap: new Uint8Array(this.heightMap),
-      colorMap: new Uint8ClampedArray(this.colorMap)
-    });
+    this.undoStack.push({ length: this.length, heightMap: new Uint8Array(this.heightMap), colorMap: new Uint8ClampedArray(this.colorMap) });
     if (this.undoStack.length > 25) this.undoStack.shift();
   }
 
@@ -242,15 +234,14 @@ export class RoofEquipmentController {
     this._redrawAll();
   }
 
-  _resizeLength(nextLen) {
+  _resizeLength(nextLen, silent = false) {
     const len = Math.max(4, Math.min(12, parseInt(nextLen, 10) || 8));
     this._commitActiveRowMeta();
     if (len === this.length && this.rowConfigs.every(c => c.length === len)) return;
-    this._pushUndo();
-    for (const cfg of this.rowConfigs) {
-      resizeRowConfigLength(cfg, len);
-    }
+    if (!silent) this._pushUndo();
+    for (const cfg of this.rowConfigs) resizeRowConfigLength(cfg, len);
     this._bindActiveRowRefs();
+    if (silent) return;
     this._redrawAll();
     this._ensureUnderlayLoaded().then(() => this._redrawPreview());
   }
@@ -374,11 +365,11 @@ export class RoofEquipmentController {
     }
     const opts = this._getRenderOpts();
     const rows = this.getRowConfigsForExport();
-    const roof = renderMultiRowRoofEquipment8Dirs(rows, { ...opts, bgMode: 'transparent' });
+    // ベース画像が車両フォーマットの場合、UI上の配置選択と異なっていてもベース配置に合わせて合成する
+    const target = resolveTargetLayoutForBase(app.baseImage, opts.layoutMode, this.length, app.baseName || '');
+    const roof = renderMultiRowRoofEquipment8Dirs(rows, { ...opts, layoutMode: target.layoutMode, bgMode: 'transparent' });
     const merged = compositeRoofOnBaseCanvas(app.baseImage, roof, {
-      targetRow: -1,
-      length: this.length,
-      layoutMode: opts.layoutMode
+      targetRow: -1, length: this.length, layoutMode: target.layoutMode
     });
     if (!merged) return;
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;

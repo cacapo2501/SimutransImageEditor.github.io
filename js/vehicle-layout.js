@@ -68,6 +68,8 @@ export function getCompressedDirectionRects(len) {
 export function parseVehicleLength(rawVal) {
   const s = String(rawVal || '8').trim().toUpperCase();
   if (s === 'A') return 10;
+  if (s === 'B') return 11;
+  if (s === 'C') return 12;
   const n = parseInt(s, 10);
   return Number.isFinite(n) && n >= 1 ? Math.min(32, n) : 8;
 }
@@ -143,7 +145,7 @@ export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true)
 
 function swapLayoutTagInName(filename, toChar) {
   if (!filename) return filename;
-  const replaced = filename.replace(/_[sc]([0-9A])(def|paint|combined)/i, (_, lenChar, kind) => {
+  const replaced = filename.replace(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)/i, (_, lenChar, kind) => {
     return `_${toChar}${lenChar}${kind}`;
   });
   return replaced;
@@ -163,12 +165,10 @@ export class VehicleLayoutController {
 
   syncLengthFromFilename(filename) {
     if (!filename) return;
-    const m = filename.match(/_[sc]([0-9A])(def|paint|combined)/i);
+    const m = filename.match(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)/i);
     if (m) {
-      const rawLen = m[1].toUpperCase();
-      const numVal = rawLen === 'A' ? '10' : rawLen;
       const inp = document.getElementById('inp-vehicle-length');
-      if (inp) inp.value = numVal;
+      if (inp) inp.value = String(parseVehicleLength(m[1]));
     }
   }
 

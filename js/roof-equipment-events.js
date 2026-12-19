@@ -3,17 +3,11 @@ import { hexToRgb, rgbToHex } from './color-utils.js';
 import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
 import { renderMultiRowRoofEquipment8Dirs, convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
+import { resolveTargetLayoutForBase } from './roof-row-manager.js';
 import {
-  normalizeSelectionRect,
-  isPointInSelection,
-  extractRegionFromState,
-  clearRegionInState,
-  pasteBufferIntoState,
-  copySelectionToClipboard,
-  cutSelectionToClipboard,
-  pasteClipboardAtSelection,
-  deleteSelectionCells,
-  nudgeSelection
+  normalizeSelectionRect, isPointInSelection, extractRegionFromState, clearRegionInState,
+  pasteBufferIntoState, copySelectionToClipboard, cutSelectionToClipboard,
+  pasteClipboardAtSelection, deleteSelectionCells, nudgeSelection
 } from './roof-selection-manager.js';
 
 // ブラシ高さ(px・小数点第一位)とUI表示・内部バイト値を同期する
@@ -345,7 +339,11 @@ export function bindRoofModalEvents(ctrl) {
   };
   document.getElementById('inp-re-roof-oy')?.addEventListener('input', (e) => syncRoofOy(e.target.value));
   document.getElementById('inp-re-roof-oy')?.addEventListener('change', (e) => syncRoofOy(e.target.value));
-  ['inp-re-max-h', 'chk-re-smooth', 'chk-re-shading', 'rng-re-shade-str', 'sel-re-layout', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
+  document.getElementById('sel-re-layout')?.addEventListener('change', (e) => {
+    ctrl._fitPreviewZoom?.(e.target.value);
+    ctrl._redrawPreview();
+  });
+  ['inp-re-max-h', 'chk-re-smooth', 'chk-re-shading', 'rng-re-shade-str', 'sel-re-aa', 'sel-re-bg', 'chk-re-underlay', 'chk-re-preview-all'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl._redrawPreview());
     document.getElementById(id)?.addEventListener('input', () => ctrl._redrawPreview());
   });
@@ -358,7 +356,7 @@ export function bindRoofModalEvents(ctrl) {
   document.getElementById('btn-re-cell-out')?.addEventListener('click', () => updateCellSize(ctrl.cellSize - 1));
   document.getElementById('btn-re-cell-in')?.addEventListener('click', () => updateCellSize(ctrl.cellSize + 1));
 
-  document.getElementById('btn-re-zoom-out').onclick = () => { ctrl.previewZoom = Math.max(1.0, ctrl.previewZoom - 0.5); ctrl._redrawPreview(); };
+  document.getElementById('btn-re-zoom-out').onclick = () => { ctrl.previewZoom = Math.max(0.5, ctrl.previewZoom - 0.5); ctrl._redrawPreview(); };
   document.getElementById('btn-re-zoom-in').onclick = () => { ctrl.previewZoom = Math.min(8.0, ctrl.previewZoom + 0.5); ctrl._redrawPreview(); };
 
   document.getElementById('btn-re-apply-layer').onclick = () => {
@@ -367,11 +365,11 @@ export function bindRoofModalEvents(ctrl) {
     if (!isE7 && ctrl.app?.baseImage && !ctrl.app.baseHasAlpha) {
       // 24bit編集中の場合は背景#E7FFFFを#AAAAAA00とした32bitアルファ付きベースへ変換してから出力する
       const converted = convert24BitTo32BitAlphaCanvas(ctrl.app.baseImage);
-      if (converted) {
-        ctrl.app.applyBaseImage(converted, ctrl.app.baseName, { resetMask: false, resetDat: false, isTransform: true });
-      }
+      if (converted) ctrl.app.applyBaseImage(converted, ctrl.app.baseName, { resetMask: false, resetDat: false, isTransform: true });
     }
-    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, bgMode: isE7 ? 'e7ffff' : 'transparent' });
+    // ベース画像が車両フォーマットの場合、UI選択と異なっていてもベース配置に合わせてレイヤー追加する
+    const target = resolveTargetLayoutForBase(ctrl.app?.baseImage, opts.layoutMode, ctrl.length, ctrl.app?.baseName || '');
+    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, layoutMode: target.layoutMode, bgMode: isE7 ? 'e7ffff' : 'transparent' });
     if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7)) modal.close();
   };
   document.getElementById('btn-re-apply-merge').onclick = () => ctrl._applyToBaseMerge();

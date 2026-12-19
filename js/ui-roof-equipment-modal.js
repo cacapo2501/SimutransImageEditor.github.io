@@ -238,10 +238,10 @@ export function renderRoofEquipmentModalUI() {
                   <input type="checkbox" id="chk-re-underlay" checked> 参考屋根を下に表示 (出力には含まれません)
                 </label>
                 <button type="button" id="btn-re-zoom-out" style="margin-left:auto;">－</button>
-                <span id="lbl-re-zoom" class="val-badge">300%</span>
+                <span id="lbl-re-zoom" class="val-badge">150%</span>
                 <button type="button" id="btn-re-zoom-in">＋</button>
               </div>
-              <div class="re-preview-viewport">
+              <div class="re-preview-viewport" id="re-preview-viewport">
                 <canvas id="re-preview-canvas"></canvas>
               </div>
             </div>

@@ -2,6 +2,7 @@
 import { loadImageAsync } from './project-io.js';
 import { Layer } from './layer.js';
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
+import { detectBaseImageRowSpec, resolveTargetLayoutForBase } from './roof-row-manager.js';
 import {
   buildBaseMaskUnderlayCanvas,
   applyProtectedBlurToCanvas
@@ -150,38 +151,48 @@ function drawUnderlayForPreview(ctx, srcImg, { length, layoutMode, rects, outW, 
   const uh = srcImg.naturalHeight || srcImg.height;
   if (!uw || !uh) return;
 
-  const isSrcStd = uw === 512;
-  const cmpInfo = getVehicleDirectionRects(length, 'compressed');
-  const srcStepY = isSrcStd ? 64 : (cmpInfo.outH + 1);
+  const srcSpec = detectBaseImageRowSpec(srcImg, length);
+  const isSrcStd = srcSpec.recognized ? srcSpec.layoutMode === 'standard' : (uw === 512);
+  const srcCmpInfo = getVehicleDirectionRects(srcSpec.layoutMode === 'compressed' ? srcSpec.length : length, 'compressed');
+  const dstCmpInfo = getVehicleDirectionRects(length, 'compressed');
+  const srcStepY = isSrcStd ? 64 : (srcCmpInfo.outH + 1);
   const srcRows = Math.max(1, Math.floor((uh + (isSrcStd ? 0 : 1)) / srcStepY));
-  const dstStepY = layoutMode === 'compressed' ? (cmpInfo.outH + 1) : 64;
+  const dstStepY = layoutMode === 'compressed' ? (dstCmpInfo.outH + 1) : 64;
 
   const drawOneRow = (srcRow, dstRow) => {
     const rSrc = Math.min(srcRow, srcRows - 1);
     const syOff = rSrc * srcStepY;
     const dyOff = dstRow * dstStepY;
     if (layoutMode === 'compressed') {
-      if (!isSrcStd && uw === cmpInfo.outW && syOff + cmpInfo.outH <= uh) {
-        ctx.drawImage(srcImg, 0, syOff, cmpInfo.outW, cmpInfo.outH, 0, dyOff, cmpInfo.outW, cmpInfo.outH);
+      if (!isSrcStd && uw === dstCmpInfo.outW && syOff + dstCmpInfo.outH <= uh) {
+        ctx.drawImage(srcImg, 0, syOff, dstCmpInfo.outW, dstCmpInfo.outH, 0, dyOff, dstCmpInfo.outW, dstCmpInfo.outH);
       } else if (isSrcStd && syOff + 64 <= uh) {
-        let cx = 0;
+        const stdRects = getVehicleDirectionRects(length, 'standard').rects;
         Object.values(rects).forEach((dr) => {
-          const sr = getVehicleDirectionRects(length, 'standard').rects[dr.dir];
-          ctx.drawImage(srcImg, sr.x, syOff + sr.y, sr.w, sr.h, cx, dyOff, dr.w, dr.h);
-          cx += dr.w + 1;
+          const sr = stdRects[dr.dir];
+          ctx.drawImage(srcImg, sr.x, syOff + sr.y, sr.w, sr.h, dr.x, dyOff, dr.w, dr.h);
+        });
+      } else if (!isSrcStd && syOff + srcCmpInfo.outH <= uh) {
+        Object.values(srcCmpInfo.rects).forEach((sr) => {
+          const dr = rects[sr.dir];
+          const cw = Math.min(sr.w, dr.w);
+          const ch = Math.min(sr.h, dr.h);
+          if (sr.x + cw <= uw) ctx.drawImage(srcImg, sr.x, syOff + sr.y, cw, ch, dr.x + Math.round((dr.w - cw) / 2), dyOff, cw, ch);
         });
       }
+    } else if (isSrcStd && syOff + 64 <= uh) {
+      ctx.drawImage(srcImg, 0, syOff, 512, 64, 0, dyOff, 512, 64);
     } else {
-      if (isSrcStd && syOff + 64 <= uh) {
-        ctx.drawImage(srcImg, 0, syOff, 512, 64, 0, dyOff, 512, 64);
-      } else {
-        Object.values(cmpInfo.rects).forEach((cr) => {
-          const dr = rects[cr.dir];
-          if (cr.x + cr.w <= uw && syOff + cr.y + cr.h <= uh) {
-            ctx.drawImage(srcImg, cr.x, syOff + cr.y, cr.w, cr.h, dr.x, dyOff + dr.y, dr.w, dr.h);
-          }
-        });
-      }
+      Object.values(srcCmpInfo.rects).forEach((cr) => {
+        const dr = rects[cr.dir];
+        const cw = Math.min(cr.w, dr.w);
+        const ch = Math.min(cr.h, dr.h);
+        const dx = dr.x + Math.round((dr.w - cw) / 2);
+        const dy = dyOff + dr.y + (cr.dir === 'S' || cr.dir === 'E' || cr.dir === 'SE' ? (dr.h - ch) : 0);
+        if (cr.x + cw <= uw && syOff + cr.y + ch <= uh) {
+          ctx.drawImage(srcImg, cr.x, syOff + cr.y, cw, ch, dx, dy, cw, ch);
+        }
+      });
     }
   };
 
@@ -221,7 +232,11 @@ export function drawRoofPreviewCanvas({
   if (outInfo) {
     const modeName = renderOpts.layoutMode === 'compressed' ? '圧縮配置' : '標準配置';
     const rowLabel = rows.length > 1 ? ` / 全${rows.length}行` : '';
-    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName}${rowLabel} / 屋根なし・機器のみ)`;
+    const resolved = baseImg ? resolveTargetLayoutForBase(baseImg, renderOpts.layoutMode, renderOpts.length, state?.app?.baseName || '') : null;
+    const convNote = resolved?.converted
+      ? ` ※ベース適用時は${resolved.layoutMode === 'compressed' ? '圧縮配置' : '標準配置'}へ自動変換`
+      : '';
+    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName}${rowLabel} / 屋根なし・機器のみ)${convNote}`;
   }
 
   prevCanvas.width = outW;

@@ -2,6 +2,7 @@
  * サイドバー「屋根上機器 手書き別レイヤー（1車両分・8方向）」UIおよびイベント結線モジュール
  */
 import { renderRoofPantoTemplateHTML, bindRoofPantoTemplateEvents } from './ui-roof-panto-template.js';
+import { convertRoofCanvasLayout, detectBaseImageRowSpec } from './roof-row-manager.js';
 
 export function renderRoofHandLayerPanelHTML() {
   return `
@@ -122,7 +123,9 @@ export function bindRoofHandLayerEvents(app) {
     if (!app.baseImage) return alert('先にベース画像を開いてください。');
     const c = app.roofEquipCtrl?.generatedCanvas;
     if (!c) return alert('先に「屋上機器 3D作成」で生成またはプレビューを実行してください。');
-    mgr.importCanvasAsRoofLayer(c, 'base');
+    const dstSpec = detectBaseImageRowSpec(app.baseImage, app.roofEquipCtrl?.length || 8, app.baseName || '');
+    const srcCanvas = dstSpec.recognized ? convertRoofCanvasLayout(c, dstSpec.layoutMode, dstSpec.length) : c;
+    mgr.importCanvasAsRoofLayer(srcCanvas, 'base');
   });
   on('btn-roof-hand-clear', () => {
     if (confirm('手書き屋上機器のベース画像・マスク画像を両方クリアしますか？')) {
