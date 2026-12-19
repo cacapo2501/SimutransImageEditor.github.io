@@ -80,7 +80,40 @@ export function getCompressedUnitSize(len) {
   return { w, h };
 }
 
-export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000') {
+function fillCanvasBg(ctx, w, h, fillBgHex, useAlphaBg) {
+  ctx.clearRect(0, 0, w, h);
+  if (useAlphaBg) {
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = 170; d[i + 1] = 170; d[i + 2] = 170; d[i + 3] = 0;
+    }
+    ctx.putImageData(img, 0, 0);
+    return;
+  }
+  ctx.fillStyle = fillBgHex;
+  ctx.fillRect(0, 0, w, h);
+}
+
+// ソース画像に255未満のアルファ画素（32bit透過）が含まれるか判定する
+function hasAlphaPixels(srcImg) {
+  if (!srcImg) return false;
+  const w = srcImg.naturalWidth || srcImg.width || 0;
+  const h = srcImg.naturalHeight || srcImg.height || 0;
+  if (!w || !h) return false;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(srcImg, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < d.length; i += 4) {
+    if (d[i] < 255) return true;
+  }
+  return false;
+}
+
+export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000', { useAlphaBg = false } = {}) {
   const len = parseVehicleLength(bodyLength);
   const srcW = srcImg.naturalWidth || srcImg.width;
   const srcH = srcImg.naturalHeight || srcImg.height;
@@ -93,8 +126,7 @@ export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000')
   outCanvas.height = outH;
   const ctx = outCanvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = fillBgHex;
-  ctx.fillRect(0, 0, outW, outH);
+  fillCanvasBg(ctx, outW, outH, fillBgHex, useAlphaBg);
 
   const rects = getStandardDirectionRects(len);
   for (let row = 0; row < rows; row++) {
@@ -112,7 +144,7 @@ export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000')
   return outCanvas;
 }
 
-export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true) {
+export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true, { useAlphaBg = false } = {}) {
   const len = parseVehicleLength(bodyLength);
   const srcW = srcImg.naturalWidth || srcImg.width;
   const srcH = srcImg.naturalHeight || srcImg.height;
@@ -124,8 +156,7 @@ export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true)
   outCanvas.height = 64 * rows;
   const ctx = outCanvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = isBaseOrCombined ? '#E7FFFF' : '#FFFFFF';
-  ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+  fillCanvasBg(ctx, outCanvas.width, outCanvas.height, isBaseOrCombined ? '#E7FFFF' : '#FFFFFF', isBaseOrCombined && useAlphaBg);
 
   const rects = getStandardDirectionRects(len);
   for (let row = 0; row < rows; row++) {
@@ -193,14 +224,56 @@ export class VehicleLayoutController {
       return expandVehicleCanvas(img, len, false);
     };
 
+    const hasRoofAlphaLayer = Array.isArray(app.layers) && app.layers.some(
+      l => l?.layerType === 'structure' && String(l.name || '').startsWith('roof_equip_') && !l.transparentE7ffff
+    );
+    const hasRoofHandAlpha = Boolean(app.roofHandLayer?.hasDrawnPixels?.('base') && hasAlphaPixels(app.roofHandLayer.baseCanvas));
+    const useAlphaBase = Boolean(app.baseHasAlpha || hasRoofAlphaLayer || hasRoofHandAlpha);
+
     let newBaseCanvas = null;
     if (app.baseImage) {
       if (mode === 'compress') {
         const bgBase = useBgColorOnCompress ? '#E7FFFF' : '#000000';
-        newBaseCanvas = compressVehicleCanvas(app.baseImage, len, bgBase);
+        newBaseCanvas = compressVehicleCanvas(app.baseImage, len, bgBase, { useAlphaBg: useAlphaBase && !useBgColorOnCompress });
       } else {
-        newBaseCanvas = expandVehicleCanvas(app.baseImage, len, true);
+        newBaseCanvas = expandVehicleCanvas(app.baseImage, len, true, { useAlphaBg: useAlphaBase });
+        if (useAlphaBase && !app.baseHasAlpha) {
+          // 屋上32bitレイヤー併用時は展開後ベース内の #E7FFFF 背景も #AAAAAA00 へ変換して32bit統一する
+          const bCtx = newBaseCanvas.getContext('2d');
+          const bImg = bCtx.getImageData(0, 0, newBaseCanvas.width, newBaseCanvas.height);
+          const bd = bImg.data;
+          for (let i = 0; i < bd.length; i += 4) {
+            if (bd[i] === 231 && bd[i + 1] === 255 && bd[i + 2] === 255) {
+              bd[i] = 170; bd[i + 1] = 170; bd[i + 2] = 170; bd[i + 3] = 0;
+            }
+          }
+          bCtx.putImageData(bImg, 0, 0);
+        }
       }
+    }
+
+    // ストラクチャーの屋上機器レイヤー(roof_equip_*)も同じ配置・32bit透過背景へ変換する
+    if (Array.isArray(app.layers) && app.layers.length > 0) {
+      const { w: cmpW } = getCompressedUnitSize(len);
+      app.layers.forEach((layer) => {
+        if (!layer || layer.layerType !== 'structure' || !layer.imageElement) return;
+        const lw = layer.imageElement.naturalWidth || layer.imageElement.width || 0;
+        const lh = layer.imageElement.naturalHeight || layer.imageElement.height || 0;
+        const isStdLayer = lw === 512 && lh >= 64;
+        const isCmpLayer = Math.abs(lw - cmpW) <= 1;
+        if (mode === 'expand' && isCmpLayer) {
+          const next = expandVehicleCanvas(layer.imageElement, len, true, { useAlphaBg: !layer.transparentE7ffff });
+          layer.imageElement = next;
+          layer._srcData = null;
+          layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
+        } else if (mode === 'compress' && isStdLayer) {
+          const bg = layer.transparentE7ffff ? '#E7FFFF' : '#000000';
+          const next = compressVehicleCanvas(layer.imageElement, len, bg, { useAlphaBg: !layer.transparentE7ffff });
+          layer.imageElement = next;
+          layer._srcData = null;
+          layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
+        }
+      });
     }
 
     // 登録済みの全マスク画像を先に変換し、非アクティブマスクのサイズ不一致による破損を防ぐ

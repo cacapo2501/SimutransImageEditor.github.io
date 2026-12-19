@@ -6,6 +6,7 @@
 import { hexToRgb } from './color-utils.js';
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
 import { canvasToDataUrl, loadImageAsync } from './project-io.js';
+import { detectBaseImageRowSpec, convertRoofCanvasLayout } from './roof-row-manager.js';
 import {
   createBlankCanvas,
   isRoofTransparentOrKey,
@@ -64,8 +65,20 @@ export class RoofHandLayerManager {
     } else if (resizeToBase && (this.width !== spec.width || this.height !== spec.height)) {
       const nextBase = createBlankCanvas(spec.width, spec.height);
       const nextMask = createBlankCanvas(spec.width, spec.height);
-      nextBase.getContext('2d').drawImage(this.baseCanvas, 0, 0);
-      nextMask.getContext('2d').drawImage(this.maskCanvas, 0, 0);
+      const targetLayout = spec.layout?.layout || null;
+      const targetLen = spec.layout?.len || 8;
+      const convertOne = (src) => {
+        if (!src) return null;
+        const srcSpec = detectBaseImageRowSpec(src, targetLen);
+        if (targetLayout && srcSpec.recognized && srcSpec.layoutMode !== targetLayout) {
+          return convertRoofCanvasLayout(src, targetLayout, targetLen);
+        }
+        return src;
+      };
+      const convBase = convertOne(this.baseCanvas);
+      const convMask = convertOne(this.maskCanvas);
+      if (convBase) nextBase.getContext('2d').drawImage(convBase, 0, 0);
+      if (convMask) nextMask.getContext('2d').drawImage(convMask, 0, 0);
       this.baseCanvas = nextBase;
       this.maskCanvas = nextMask;
       this.width = spec.width;
@@ -163,14 +176,20 @@ export class RoofHandLayerManager {
     const ctx = target.getContext('2d');
     ctx.clearRect(0, 0, spec.width, spec.height);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(srcCanvas, 0, 0, Math.min(srcCanvas.width, spec.width), Math.min(srcCanvas.height, spec.height), 0, 0, Math.min(srcCanvas.width, spec.width), Math.min(srcCanvas.height, spec.height));
+    const srcSpec = detectBaseImageRowSpec(srcCanvas, spec.layout?.len || 8);
+    const aligned = (spec.layout && srcSpec.recognized && srcSpec.layoutMode !== spec.layout.layout)
+      ? convertRoofCanvasLayout(srcCanvas, spec.layout.layout, spec.layout.len)
+      : srcCanvas;
+    const cw = Math.min(aligned.width, spec.width);
+    const ch = Math.min(aligned.height, spec.height);
+    ctx.drawImage(aligned, 0, 0, cw, ch, 0, 0, cw, ch);
 
-    // #E7FFFF を透過化してレイヤー合成しやすくする
+    // #E7FFFF を #AAAAAA00 透過化してレイヤー合成・32bit RGBA出力しやすくする
     const img = ctx.getImageData(0, 0, spec.width, spec.height);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       if (d[i] === 231 && d[i + 1] === 255 && d[i + 2] === 255) {
-        d[i + 3] = 0;
+        d[i] = 170; d[i + 1] = 170; d[i + 2] = 170; d[i + 3] = 0;
       }
     }
     ctx.putImageData(img, 0, 0);

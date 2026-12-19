@@ -5,6 +5,15 @@ import { parseHexColor, resolveSpecialColorConflicts } from './color-utils.js';
 import { buildAlphaPreservedCanvas } from './project-io.js';
 import { buildCompositeImageFilename } from './composite-naming.js';
 import { RenderEngine } from './render-engine.js';
+import { convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
+
+function hasSemiTransparentPixel(rgba) {
+  if (!rgba) return false;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] > 0 && rgba[i + 3] < 255) return true;
+  }
+  return false;
+}
 
 export function createBlankCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -33,13 +42,19 @@ export function buildCombinedBaseCanvasHelper(mgr) {
   const app = mgr.app;
   if (!app.baseImage) return null;
   const spec = mgr.ensureInitialized();
-  const out = buildAlphaPreservedCanvas(app.baseImage, app);
-  if (!mgr.hasDrawnPixels('base')) return out;
+  const hasRoofBase = mgr.hasDrawnPixels('base');
+  const rd = hasRoofBase
+    ? mgr.baseCanvas.getContext('2d').getImageData(0, 0, mgr.width, mgr.height).data
+    : null;
+  const useAlpha = Boolean(app.baseHasAlpha || hasSemiTransparentPixel(rd));
+  const out = (!app.baseHasAlpha && useAlpha)
+    ? (convert24BitTo32BitAlphaCanvas(app.baseImage, createBlankCanvas) || buildAlphaPreservedCanvas(app.baseImage, app))
+    : buildAlphaPreservedCanvas(app.baseImage, app);
+  if (!hasRoofBase) return out;
 
   const ctx = out.getContext('2d');
   const outImg = ctx.getImageData(0, 0, out.width, out.height);
   const od = outImg.data;
-  const rd = mgr.baseCanvas.getContext('2d').getImageData(0, 0, mgr.width, mgr.height).data;
 
   for (const rIdx of mgr.targetRows) {
     const dy = rIdx * spec.rowStep + (mgr.offsetY || 0);
@@ -55,10 +70,13 @@ export function buildCombinedBaseCanvasHelper(mgr) {
         if (sa >= 0.999 || isDstBg) {
           od[di] = rd[si]; od[di + 1] = rd[si + 1]; od[di + 2] = rd[si + 2]; od[di + 3] = rd[si + 3];
         } else {
-          od[di] = Math.round(od[di] * (1 - sa) + rd[si] * sa);
-          od[di + 1] = Math.round(od[di + 1] * (1 - sa) + rd[si + 1] * sa);
-          od[di + 2] = Math.round(od[di + 2] * (1 - sa) + rd[si + 2] * sa);
-          od[di + 3] = 255;
+          const da = od[di + 3] / 255.0;
+          const outA = sa + da * (1 - sa);
+          if (outA <= 0) continue;
+          od[di] = Math.round((od[di] * da * (1 - sa) + rd[si] * sa) / outA);
+          od[di + 1] = Math.round((od[di + 1] * da * (1 - sa) + rd[si + 1] * sa) / outA);
+          od[di + 2] = Math.round((od[di + 2] * da * (1 - sa) + rd[si + 2] * sa) / outA);
+          od[di + 3] = Math.min(255, Math.round(outA * 255));
         }
       }
     }
@@ -133,6 +151,16 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
   const rb = mgr.hasDrawnPixels('base')
     ? mgr.baseCanvas.getContext('2d').getImageData(0, 0, mgr.width, mgr.height).data
     : null;
+  const forceAlpha32 = Boolean(!app.baseHasAlpha && hasSemiTransparentPixel(rb));
+  if (forceAlpha32) {
+    // 32bit屋上レイヤー併用時は背景 #E7FFFF を #AAAAAA00 へ変換し出力も32bit RGBAにする
+    for (let i = 0; i < total; i++) {
+      if (isBgMask[i]) {
+        baseRgb[i * 3] = 170; baseRgb[i * 3 + 1] = 170; baseRgb[i * 3 + 2] = 170;
+        baseAlpha[i] = 0;
+      }
+    }
+  }
   const rm = mgr.hasDrawnPixels('mask')
     ? mgr.maskCanvas.getContext('2d').getImageData(0, 0, mgr.width, mgr.height).data
     : null;
@@ -172,7 +200,7 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
             na = 255;
           }
           baseRgb[pIdx * 3] = nr; baseRgb[pIdx * 3 + 1] = ng; baseRgb[pIdx * 3 + 2] = nb;
-          baseAlpha[pIdx] = app.baseHasAlpha ? na : 255;
+          baseAlpha[pIdx] = (app.baseHasAlpha || forceAlpha32) ? na : 255;
           isBgMask[pIdx] = 0;
           isBaseSpecialColor[pIdx] = specialInts.has((nr << 16) | (ng << 8) | nb) ? 1 : 0;
           editableMask[pIdx] = (nr === ng && ng === nb && !isBaseSpecialColor[pIdx]) ? 1 : 0;
@@ -193,7 +221,7 @@ export function buildRenderInputOverrideHelper(mgr, { forceIncludeRoof = false }
       }
     }
   }
-  return { baseRgb, baseAlpha, maskRgb, isBgMask, editableMask, isBaseSpecialColor, postMaskOverlayRgba };
+  return { baseRgb, baseAlpha, maskRgb, isBgMask, editableMask, isBaseSpecialColor, postMaskOverlayRgba, forceAlpha32 };
 }
 
 export function exportCombinedCompositeHelper(mgr) {

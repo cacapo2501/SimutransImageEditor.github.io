@@ -215,7 +215,7 @@ export class RenderEngine {
     }
 
     const res = new Uint8ClampedArray(total * 4);
-    const hasAlpha = Boolean(app.baseHasAlpha);
+    const hasAlpha = Boolean(app.baseHasAlpha || roofOv?.forceAlpha32);
     const allAlphaFull = globalCfg.alpha_pct >= 100 && toneOverrideMap.size === 0;
     for (let i = 0; i < total; i++) {
       res[i * 4] = Math.round(outRgb[i * 3] * 255);

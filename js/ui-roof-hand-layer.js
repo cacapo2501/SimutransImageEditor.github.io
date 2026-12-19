@@ -3,6 +3,16 @@
  */
 import { renderRoofPantoTemplateHTML, bindRoofPantoTemplateEvents } from './ui-roof-panto-template.js';
 import { convertRoofCanvasLayout, detectBaseImageRowSpec } from './roof-row-manager.js';
+import { convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
+
+function canvasHasAnyAlpha(c) {
+  const w = c?.naturalWidth || c?.width || 0;
+  const h = c?.naturalHeight || c?.height || 0;
+  if (!w || !h) return false;
+  const d = c.getContext('2d').getImageData(0, 0, w, h).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true;
+  return false;
+}
 
 export function renderRoofHandLayerPanelHTML() {
   return `
@@ -123,6 +133,11 @@ export function bindRoofHandLayerEvents(app) {
     if (!app.baseImage) return alert('先にベース画像を開いてください。');
     const c = app.roofEquipCtrl?.generatedCanvas;
     if (!c) return alert('先に「屋上機器 3D作成」で生成またはプレビューを実行してください。');
+    if (!app.baseHasAlpha && canvasHasAnyAlpha(c)) {
+      // 32bit透過3D結果を取込時はベース画像も #E7FFFF -> #AAAAAA00 の32bit RGBAへ変換する
+      const converted = convert24BitTo32BitAlphaCanvas(app.baseImage);
+      if (converted) app.applyBaseImage(converted, app.baseName, { resetMask: false, resetDat: false, isTransform: true });
+    }
     const dstSpec = detectBaseImageRowSpec(app.baseImage, app.roofEquipCtrl?.length || 8, app.baseName || '');
     const srcCanvas = dstSpec.recognized ? convertRoofCanvasLayout(c, dstSpec.layoutMode, dstSpec.length) : c;
     mgr.importCanvasAsRoofLayer(srcCanvas, 'base');
