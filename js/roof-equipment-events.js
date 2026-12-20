@@ -4,25 +4,27 @@ import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
 import { renderMultiRowRoofEquipment8Dirs, convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
 import { resolveTargetLayoutForBase } from './roof-row-manager.js';
+import { getMaxRoofEquipHeight } from './roof-equipment-projection.js';
 import {
   normalizeSelectionRect, isPointInSelection, extractRegionFromState, clearRegionInState,
   pasteBufferIntoState, copySelectionToClipboard, cutSelectionToClipboard,
   pasteClipboardAtSelection, deleteSelectionCells, nudgeSelection
 } from './roof-selection-manager.js';
 
+// 現在のpak規格上限(pak64:4.0 / pak128:6.0)にクランプした最大高さを取得
+function getMaxRoofH(ctrl) {
+  const cap = getMaxRoofEquipHeight(ctrl?.pakSize || 'pak64');
+  const raw = parseFloat(document.getElementById('inp-re-max-h')?.value);
+  return Number.isFinite(raw) ? Math.max(0.1, Math.min(cap, raw)) : cap;
+}
 // ブラシ高さ(px・小数点第一位)とUI表示・内部バイト値を同期する
 function syncBrushHeightPx(ctrl, pxVal) {
-  const maxHRaw = parseFloat(document.getElementById('inp-re-max-h')?.value);
-  const maxH = Number.isFinite(maxHRaw) ? Math.max(0.1, Math.min(4.0, maxHRaw)) : 4.0;
+  const maxH = getMaxRoofH(ctrl);
   const parsed = parseFloat(pxVal);
-  const rawPx = Number.isFinite(parsed) ? parsed : (ctrl.brushHeightPx || 2.0);
-  const clampedPx = Math.max(0.1, Math.min(maxH, Math.round(rawPx * 10) / 10));
+  const clampedPx = Math.max(0.1, Math.min(maxH, Math.round((Number.isFinite(parsed) ? parsed : (ctrl.brushHeightPx || 2.0)) * 10) / 10));
   ctrl.brushHeightPx = clampedPx;
   ctrl.brushHeight = Math.max(1, Math.min(255, Math.round((clampedPx / maxH) * 255)));
-
-  const rng = document.getElementById('rng-re-height');
-  const inp = document.getElementById('inp-re-height');
-  const lbl = document.getElementById('lbl-re-height');
+  const rng = document.getElementById('rng-re-height'), inp = document.getElementById('inp-re-height'), lbl = document.getElementById('lbl-re-height');
   if (rng) { rng.max = maxH.toFixed(1); rng.value = clampedPx.toFixed(1); }
   if (inp) { inp.max = maxH.toFixed(1); inp.value = clampedPx.toFixed(1); }
   if (lbl) lbl.textContent = `${clampedPx.toFixed(1)}px`;
@@ -55,8 +57,7 @@ export function bindRoofGridMouseEvents(ctrl) {
     if (ctrl.tool === 'eyedrop') {
       const idx = iy * ctrl.gridW + ix;
       if (ctrl.heightMap[idx] > 0) {
-        const maxHRaw = parseFloat(document.getElementById('inp-re-max-h')?.value);
-        const maxH = Number.isFinite(maxHRaw) ? Math.max(0.1, Math.min(4.0, maxHRaw)) : 4.0;
+        const maxH = getMaxRoofH(ctrl);
         const px = Math.max(0.1, Math.round(((ctrl.heightMap[idx] / 255) * maxH) * 10) / 10);
         syncBrushHeightPx(ctrl, px);
         const pickedHex = rgbToHex(ctrl.colorMap[idx * 4], ctrl.colorMap[idx * 4 + 1], ctrl.colorMap[idx * 4 + 2]);
@@ -82,15 +83,7 @@ export function bindRoofGridMouseEvents(ctrl) {
         ctrl._pushUndo();
         const buf = extractRegionFromState(ctrl, ctrl.selection);
         clearRegionInState(ctrl, ctrl.selection);
-        ctrl.floatingDrag = {
-          buf,
-          startX: ix,
-          startY: iy,
-          origX0: ctrl.selection.x0,
-          origY0: ctrl.selection.y0,
-          curX0: ctrl.selection.x0,
-          curY0: ctrl.selection.y0
-        };
+        ctrl.floatingDrag = { buf, startX: ix, startY: iy, origX0: ctrl.selection.x0, origY0: ctrl.selection.y0, curX0: ctrl.selection.x0, curY0: ctrl.selection.y0 };
         ctrl._redrawGrid();
       } else {
         ctrl.floatingDrag = null;
@@ -201,6 +194,7 @@ export function bindRoofModalEvents(ctrl) {
     if (Number.isFinite(srcIdx)) ctrl.copyFromRow(srcIdx);
   };
   document.getElementById('btn-re-row-del').onclick = () => ctrl.deleteActiveRow();
+  document.getElementById('sel-re-pak')?.addEventListener('change', (e) => { ctrl._setPakSize(e.target.value, true); syncBrushHeightPx(ctrl, ctrl.brushHeightPx); });
   document.getElementById('sel-re-length').onchange = (e) => ctrl._resizeLength(e.target.value);
   document.getElementById('btn-re-undo').onclick = () => ctrl._undo();
   document.getElementById('btn-re-clear-map').onclick = () => {
@@ -368,21 +362,20 @@ export function bindRoofModalEvents(ctrl) {
       if (converted) ctrl.app.applyBaseImage(converted, ctrl.app.baseName, { resetMask: false, resetDat: false, isTransform: true });
     }
     // ベース画像が車両フォーマットの場合、UI選択と異なっていてもベース配置に合わせてレイヤー追加する
-    const target = resolveTargetLayoutForBase(ctrl.app?.baseImage, opts.layoutMode, ctrl.length, ctrl.app?.baseName || '');
-    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, layoutMode: target.layoutMode, bgMode: isE7 ? 'e7ffff' : 'transparent' });
-    if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7)) modal.close();
+    const target = resolveTargetLayoutForBase(ctrl.app?.baseImage, opts.layoutMode, ctrl.length, ctrl.app?.baseName || '', opts.pakSize);
+    const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), { ...opts, pakSize: target.pakSize, layoutMode: target.layoutMode, bgMode: isE7 ? 'e7ffff' : 'transparent' });
+    if (addRoofAsStructureLayer(ctrl.app, roof, ctrl.length, isE7, target.pakSize)) modal.close();
   };
   document.getElementById('btn-re-apply-merge').onclick = () => ctrl._applyToBaseMerge();
   document.getElementById('btn-re-apply-new').onclick = () => {
     const opts = ctrl._getRenderOpts();
     const roof = renderMultiRowRoofEquipment8Dirs(ctrl.getRowConfigsForExport(), opts);
-    const tag = opts.layoutMode === 'compressed' ? `c${ctrl.length === 10 ? 'A' : ctrl.length}` : `s${ctrl.length === 10 ? 'A' : ctrl.length}`;
+    const lenTag = ctrl.length === 10 ? 'A' : (ctrl.length === 11 ? 'B' : (ctrl.length === 12 ? 'C' : ctrl.length));
+    const prefix = opts.pakSize === 'pak128' ? 'roof_equip_pak128_' : 'roof_equip_';
+    const tag = `${opts.layoutMode === 'compressed' ? 'c' : 's'}${lenTag}`;
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
-    ctrl.app.applyBaseImage(roof, `roof_equip_${tag}def.png`, { resetMask: reset, resetDat: reset, reason: '屋上機器3D生成' });
-    ctrl.app.isDirty = true;
-    ctrl.app.zoomFit();
-    ctrl.app.render();
-    modal.close();
+    ctrl.app.applyBaseImage(roof, `${prefix}${tag}def.png`, { resetMask: reset, resetDat: reset, reason: '屋上機器3D生成' });
+    ctrl.app.isDirty = true; ctrl.app.zoomFit(); ctrl.app.render(); modal.close();
   };
   document.getElementById('btn-re-export-png').onclick = () => {
     const opts = ctrl._getRenderOpts();
@@ -391,7 +384,7 @@ export function bindRoofModalEvents(ctrl) {
       if (!blob) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `roof_equip_len${ctrl.length}_${opts.layoutMode}.png`;
+      a.download = `roof_equip_${opts.pakSize === 'pak128' ? 'pak128_' : ''}len${ctrl.length}_${opts.layoutMode}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, 'image/png');

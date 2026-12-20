@@ -115,15 +115,21 @@ export class VehicleTemplateController {
     }
   }
 
+  _getSelectedPakSize() {
+    return document.getElementById('sel-vt-pak')?.value === 'pak128' ? 'pak128' : 'pak64';
+  }
+
   _getFilteredTemplates() {
+    const pak = this._getSelectedPakSize();
     const cat = document.getElementById('sel-vt-category')?.value || 'all';
     const lenFilter = document.getElementById('sel-vt-length')?.value || 'all';
     const q = (document.getElementById('inp-vt-search')?.value || '').trim().toLowerCase();
 
     return this.templates.filter((t) => {
+      if (t.sourceType !== 'custom' && (t.pakSize || 'pak64') !== pak) return false;
       if (cat !== 'all' && t.category !== cat) return false;
       if (lenFilter === 'other') {
-        if ([4, 5, 6, 7, 8, 10].includes(t.length)) return false;
+        if ([3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(t.length)) return false;
       } else if (lenFilter !== 'all') {
         if (String(t.length) !== lenFilter) return false;
       }
@@ -133,9 +139,12 @@ export class VehicleTemplateController {
   }
 
   renderLibraryList() {
+    const filtered = this._getFilteredTemplates();
+    const pak = this._getSelectedPakSize();
+    const totalInPak = this.templates.filter(t => t.sourceType === 'custom' || (t.pakSize || 'pak64') === pak).length;
     renderTemplateLibraryList({
-      templates: this._getFilteredTemplates(),
-      totalCount: this.templates.length,
+      templates: filtered,
+      totalCount: totalInPak,
       selectedTemplateId: this.selectedTemplateId,
       onSelect: (id) => this.selectTemplate(id)
     });
@@ -179,6 +188,7 @@ export class VehicleTemplateController {
   _buildConsistOutput(layoutMode, sepColor) {
     return buildConsistBaseCanvas(this.slots, {
       layoutMode,
+      pakSize: this._getSelectedPakSize(),
       separatorColor: sepColor,
       ...getTemplateQuantizePalettes(this.app),
       specialColors: this.app?.specialColors
@@ -208,11 +218,12 @@ export class VehicleTemplateController {
     if (sepSelect) sepSelect.disabled = layoutMode === 'standard';
     const sepColor = sepSelect?.value || '#000000';
 
+    const pakSize = this._getSelectedPakSize();
     const outNameInp = document.getElementById('inp-vt-out-name');
     if (outNameInp && !outNameInp.dataset.userEdited) {
       outNameInp.value = (this.assignMode === 'series' && this.seriesMgr && this.slots.length > 0)
         ? this.seriesMgr.suggestBaseFilename(layoutMode)
-        : suggestConsistBaseName(this.slots, layoutMode);
+        : suggestConsistBaseName(this.slots, layoutMode, pakSize);
     }
 
     const activeSlot = this.slots[this.activeSlotIndex] || this.slots[0];
@@ -233,12 +244,12 @@ export class VehicleTemplateController {
       selInfo.textContent = `選択中: ${selTpl.name}${formSuffix}`;
     }
 
-    const metrics = computeConsistOutputMetrics(this.slots, { layoutMode });
+    const metrics = computeConsistOutputMetrics(this.slots, { layoutMode, pakSize });
     const outBadge = document.getElementById('lbl-vt-out-size');
     if (outBadge) {
       const modeLabel = layoutMode === 'standard' ? '標準配置' : '圧縮配置';
       const countTag = this.assignMode === 'series' ? `${this.slots.length}行・形式候補` : `${this.carCount}両`;
-      outBadge.textContent = `出力: ${metrics.width}×${metrics.height}px (${countTag}・${modeLabel})`;
+      outBadge.textContent = `出力: ${metrics.width}×${metrics.height}px (${pakSize}・${countTag}・${modeLabel})`;
     }
 
     if (!this.slots.every(s => s.template?.img)) {

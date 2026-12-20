@@ -2,6 +2,7 @@
 import {
   ROOF_DIRS_8,
   getVehicleDirectionRects,
+  getMaxRoofEquipHeight,
   projectRoofPoint,
   getCellUVBounds,
   shadeRgbColor,
@@ -10,6 +11,7 @@ import {
   getVisibleSideFacesForDir,
   resolveRoofOffsetY
 } from './roof-equipment-projection.js';
+import { getRoofLayoutMetrics } from './roof-equipment-pak128.js';
 import {
   SS_SCALE,
   fillQuad3DSS,
@@ -72,24 +74,25 @@ export function renderRoofEquipment8Dirs({
   gridW = 12, gridH = 32, heightMap, colorMap, pantographs = [], roofOffsetY: rowRoofOffsetY
 }, rawOpts = {}, createCanvas = null) {
   const makeCanvas = createCanvas || defaultMakeCanvas;
-  const maxHeightPx = Math.max(0.1, Math.min(4.0, Number(rawOpts.maxHeightPx) || 4.0));
+  const pakSize = rawOpts.pakSize === 'pak128' ? 'pak128' : 'pak64';
+  const maxAllowedH = getMaxRoofEquipHeight(pakSize);
+  const maxHeightPx = Math.max(0.1, Math.min(maxAllowedH, Number(rawOpts.maxHeightPx) || maxAllowedH));
   const smooth = Boolean(rawOpts.smooth);
   const shading = rawOpts.shading !== false;
   const shadeStrength = Math.max(0.5, Math.min(2.5, Number(rawOpts.shadeStrength) || 1.0));
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
-  const bgMode = rawOpts.bgMode || 'transparent'; // 'transparent' (#BBBBBB下地+アルファ) | 'bbbbbb' | 'e7ffff'
+  const bgMode = rawOpts.bgMode || 'transparent'; // 'transparent' (#AAAAAA00基準) | 'aaaaaa' | 'e7ffff'
   const aaMode = rawOpts.aaMode || 'weak'; // 'none' | 'weak' | 'normal'
   const roofOffsetY = resolveRoofOffsetY(rawOpts.roofOffsetY !== undefined ? rawOpts.roofOffsetY : rowRoofOffsetY);
 
-  const { length, outW, outH, rects } = getVehicleDirectionRects(rawOpts.length || 8, layoutMode);
-  const ssW = outW * SS_SCALE;
-  const ssH = outH * SS_SCALE;
+  const { length, outW, outH, rects } = getVehicleDirectionRects(rawOpts.length || 8, layoutMode, pakSize);
+  const ssW = outW * SS_SCALE, ssH = outH * SS_SCALE;
   const rgbBuf = new Uint8Array(ssW * ssH * 3);
   const hitMask = new Uint8Array(ssW * ssH);
   const zbuf = new Float32Array(ssW * ssH);
   zbuf.fill(-1e9);
 
-  const pantoGeoms = (pantographs || []).map(p => buildPantographGeometry({ ...p, maxHeightPx }, length));
+  const pantoGeoms = (pantographs || []).map(p => buildPantographGeometry({ ...p, maxHeightPx }, length, pakSize));
 
   for (const dirName of ROOF_DIRS_8) {
     const rect = rects[dirName];
@@ -109,14 +112,14 @@ export function renderRoofEquipment8Dirs({
             resolveCellZ(heightMap, colorMap, ix, iy - 1, gridW, gridH, maxHeightPx, smooth),
             resolveCellZ(heightMap, colorMap, ix, iy + 1, gridW, gridH, maxHeightPx, smooth)
           );
-          const topFactor = shading ? computeTopShadeFactor(zTop, nMax, shadeStrength) : 1.0;
+          const topFactor = shading ? computeTopShadeFactor(zTop, nMax, shadeStrength, maxAllowedH) : 1.0;
           const topRgb = shadeRgbColor(baseRgb, topFactor);
           const { u0, u1, v0, v1 } = getCellUVBounds(ix, iy, gridW, gridH);
 
-          const t00 = projectRoofPoint(dirName, u0, v0, zTop, length, rect, roofOffsetY);
-          const t10 = projectRoofPoint(dirName, u1, v0, zTop, length, rect, roofOffsetY);
-          const t11 = projectRoofPoint(dirName, u1, v1, zTop, length, rect, roofOffsetY);
-          const t01 = projectRoofPoint(dirName, u0, v1, zTop, length, rect, roofOffsetY);
+          const t00 = projectRoofPoint(dirName, u0, v0, zTop, length, rect, roofOffsetY, pakSize);
+          const t10 = projectRoofPoint(dirName, u1, v0, zTop, length, rect, roofOffsetY, pakSize);
+          const t11 = projectRoofPoint(dirName, u1, v1, zTop, length, rect, roofOffsetY, pakSize);
+          const t01 = projectRoofPoint(dirName, u0, v1, zTop, length, rect, roofOffsetY, pakSize);
           fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, t00, t10, t11, t01, topRgb);
 
           for (const sf of sideFaces) {
@@ -138,10 +141,10 @@ export function renderRoofEquipment8Dirs({
             if (zTop <= nz) continue;
 
             const sideRgb = shadeRgbColor(baseRgb, shading ? computeSideShadeFactor(sf.factor, shadeStrength) : 1.0);
-            const pA0 = projectRoofPoint(dirName, sA[0], sA[1], nz, length, rect, roofOffsetY);
-            const pB0 = projectRoofPoint(dirName, sB[0], sB[1], nz, length, rect, roofOffsetY);
-            const pB1 = projectRoofPoint(dirName, sB[0], sB[1], zTop, length, rect, roofOffsetY);
-            const pA1 = projectRoofPoint(dirName, sA[0], sA[1], zTop, length, rect, roofOffsetY);
+            const pA0 = projectRoofPoint(dirName, sA[0], sA[1], nz, length, rect, roofOffsetY, pakSize);
+            const pB0 = projectRoofPoint(dirName, sB[0], sB[1], nz, length, rect, roofOffsetY, pakSize);
+            const pB1 = projectRoofPoint(dirName, sB[0], sB[1], zTop, length, rect, roofOffsetY, pakSize);
+            const pA1 = projectRoofPoint(dirName, sA[0], sA[1], zTop, length, rect, roofOffsetY, pakSize);
             fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, pA0, pB0, pB1, pA1, sideRgb);
           }
         }
@@ -150,18 +153,16 @@ export function renderRoofEquipment8Dirs({
 
     for (const geom of pantoGeoms) {
       for (const seg of geom.segs) {
-        const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY);
-        const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY);
+        const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY, pakSize);
+        const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY, pakSize);
         const avgZ = (seg.p0[2] + seg.p1[2]) * 0.5;
         const pFactor = shading
-          ? (avgZ >= 2.2 ? (1.0 + (shadeStrength - 1.0) * 0.12) : (1.0 - Math.max(0, shadeStrength - 1.0) * 0.18))
+          ? (avgZ >= maxAllowedH * 0.55 ? (1.0 + (shadeStrength - 1.0) * 0.12) : (1.0 - Math.max(0, shadeStrength - 1.0) * 0.18))
           : 1.0;
-        const shadedSeg = pFactor === 1.0 ? seg : { ...seg, rgb: shadeRgbColor(seg.rgb, pFactor) };
-        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, shadedSeg);
+        drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, pFactor === 1.0 ? seg : { ...seg, rgb: shadeRgbColor(seg.rgb, pFactor) });
       }
       for (const pt of geom.pts) {
-        const pr = projectRoofPoint(dirName, pt.p[0], pt.p[1], pt.p[2], length, rect, roofOffsetY);
-        drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, pr, pt);
+        drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, projectRoofPoint(dirName, pt.p[0], pt.p[1], pt.p[2], length, rect, roofOffsetY, pakSize), pt);
       }
     }
   }
@@ -250,12 +251,13 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
   }
 
   const makeCanvas = createCanvas || defaultMakeCanvas;
+  const pakSize = rawOpts.pakSize === 'pak128' ? 'pak128' : 'pak64';
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
   const bgMode = rawOpts.bgMode || 'transparent';
   const baseLength = rawOpts.length || rows[0]?.length || 8;
-  const { outW, outH } = getVehicleDirectionRects(baseLength, layoutMode);
-  const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
-  const totalH = layoutMode === 'compressed' ? (stepY * rows.length - 1) : (64 * rows.length);
+  const { outW, outH } = getVehicleDirectionRects(baseLength, layoutMode, pakSize);
+  const { stepY, stdH } = getRoofLayoutMetrics(baseLength, layoutMode, pakSize);
+  const totalH = layoutMode === 'compressed' ? (stepY * rows.length - 1) : (stdH * rows.length);
 
   const outCanvas = makeCanvas(outW, totalH);
   const ctx = outCanvas.getContext('2d');
@@ -309,7 +311,7 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
 
 // 生成された屋上機器キャンバス（単一行または複数行連結シート）を既存ベース画像へアルファ合成する
 // baseImg が 24bit（非アルファ）の場合は背景 #E7FFFF を #AAAAAA00 とした 32bit アルファ画像へ変換して出力する
-export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1, length = 8, layoutMode = 'standard', convert24BitToAlpha = true } = {}, createCanvas = null) {
+export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1, length = 8, layoutMode = 'standard', pakSize = 'pak64', convert24BitToAlpha = true } = {}, createCanvas = null) {
   if (!baseImg || !roofCanvas) return null;
   const makeCanvas = createCanvas || defaultMakeCanvas;
 
@@ -344,17 +346,18 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
     }
   }
 
-  const { outH } = getVehicleDirectionRects(length, layoutMode);
-  const stepY = layoutMode === 'compressed' ? (outH + 1) : 64;
-  const rows = Math.max(1, Math.floor((bh + (layoutMode === 'compressed' ? 1 : 0)) / stepY));
-  const isMultiRowSheet = roofCanvas.height > stepY && targetRow < 0;
-  const copyRowH = isMultiRowSheet ? roofCanvas.height : Math.min(roofCanvas.height, layoutMode === 'compressed' ? outH : 64);
+  const { outH, stepY, stdH } = getRoofLayoutMetrics(length, layoutMode, pakSize, (l) => getVehicleDirectionRects(l, 'compressed', 'pak64'));
+  const effOutH = layoutMode === 'compressed' ? getVehicleDirectionRects(length, 'compressed', pakSize).outH : stdH;
+  const effStepY = layoutMode === 'compressed' ? (effOutH + 1) : stepY;
+  const rows = Math.max(1, Math.floor((bh + (layoutMode === 'compressed' ? 1 : 0)) / effStepY));
+  const isMultiRowSheet = roofCanvas.height > effStepY && targetRow < 0;
+  const copyRowH = isMultiRowSheet ? roofCanvas.height : Math.min(roofCanvas.height, effOutH);
   const rowList = isMultiRowSheet
     ? [0]
     : (targetRow >= 0 && targetRow < rows ? [targetRow] : Array.from({ length: rows }, (_, i) => i));
 
   for (const rIdx of rowList) {
-    const dy = rIdx * stepY;
+    const dy = rIdx * effStepY;
     for (let y = 0; y < copyRowH; y++) {
       const ty = dy + y;
       if (ty < 0 || ty >= bh) continue;
@@ -369,10 +372,7 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
         const dr = opx[dOff], dg = opx[dOff + 1], db = opx[dOff + 2], da = opx[dOff + 3];
         const isBaseBg = da === 0 || (dr === 231 && dg === 255 && db === 255);
         if (isBaseBg) {
-          opx[dOff] = r;
-          opx[dOff + 1] = g;
-          opx[dOff + 2] = b;
-          opx[dOff + 3] = a;
+          opx[dOff] = r; opx[dOff + 1] = g; opx[dOff + 2] = b; opx[dOff + 3] = a;
         } else if (da === 255) {
           const sa = a / 255.0;
           opx[dOff] = Math.round(dr * (1.0 - sa) + r * sa);

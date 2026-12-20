@@ -1,4 +1,5 @@
 // Simutrans 鉄道車両（pak64基準）の8方向スロット検出・正面/側面/屋根判定・対称反転＆影差分計算モジュール
+import { detectPak128SheetLayout } from './pak128-vehicle-layout.js';
 import { getStandardDirectionRects, getCompressedDirectionRects } from './vehicle-layout.js';
 import { findCompressedSpecByWidth, inferVehicleLengthFromName } from './vehicle-template-builder.js';
 import { hexToInt, hexToRgb, rgbToHex } from './color-utils.js';
@@ -41,33 +42,19 @@ export function detectVehicleSheetLayout(width, height, baseName = '', overrideL
   const h = Math.max(1, parseInt(height, 10) || 1);
   const forcedLen = overrideLen !== 'auto' && overrideLen ? parseInt(overrideLen, 10) : null;
 
+  const p128 = detectPak128SheetLayout(w, h, baseName, forcedLen, inferVehicleLengthFromName);
+  if (p128) return p128;
+
   if (w === 512 && h >= 64 && h % 64 === 0) {
     const len = forcedLen || inferVehicleLengthFromName(baseName) || 8;
-    const rows = Math.max(1, Math.floor(h / 64));
-    return {
-      layout: 'standard',
-      len,
-      rows,
-      rowHeight: 64,
-      rowStep: 64,
-      rects: getStandardDirectionRects(len)
-    };
+    return { layout: 'standard', pakSize: 'pak64', len, rows: Math.max(1, Math.floor(h / 64)), rowHeight: 64, rowStep: 64, rects: getStandardDirectionRects(len) };
   }
 
   const spec = findCompressedSpecByWidth(w);
   if (spec) {
     const len = forcedLen || spec.length;
-    const rects = getCompressedDirectionRects(len);
     const unitH = spec.unitH;
-    const rows = Math.max(1, Math.floor((h + 1) / (unitH + 1)));
-    return {
-      layout: 'compressed',
-      len,
-      rows,
-      rowHeight: unitH,
-      rowStep: unitH + 1,
-      rects
-    };
+    return { layout: 'compressed', pakSize: 'pak64', len, rows: Math.max(1, Math.floor((h + 1) / (unitH + 1))), rowHeight: unitH, rowStep: unitH + 1, rects: getCompressedDirectionRects(len) };
   }
 
   return null;
@@ -192,7 +179,7 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
     } else {
       // 標準配置では変形・屋根嵩上げに対応するため上下方向のマージンを許容する
       const minY = Math.max(0, r.y - 10);
-      const maxY = Math.min(63, r.y + r.h + 6);
+      const maxY = Math.min(layoutInfo.rowHeight - 1, r.y + r.h + 6);
       if (localRowY >= minY && localRowY <= maxY) {
         srcSlot = r;
         lx = px - r.x;
@@ -244,7 +231,7 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
     if (layoutInfo.layout === 'compressed' && (targetLy < 0 || targetLy >= dstSlot.h)) continue;
     if (layoutInfo.layout === 'standard') {
       const dstLocalY = ty - rowTop;
-      if (dstLocalY < 0 || dstLocalY >= 64) continue;
+      if (dstLocalY < 0 || dstLocalY >= layoutInfo.rowHeight) continue;
     }
 
     const swapWindowColors = isHorizontalMirrorPair(srcSlot.dir, dstDir) && srcSlot.dir !== 'SW' && srcSlot.dir !== 'NE';

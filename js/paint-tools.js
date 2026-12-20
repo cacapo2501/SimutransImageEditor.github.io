@@ -91,7 +91,9 @@ export class PaintToolHandler {
       return;
     }
 
-    if (px < 0 || px >= ed.width || py < 0 || py >= ed.height) return;
+    // 矩形塗りつぶし・矩形選択はキャンバス内であれば画像範囲外でもドラッグ開始を許可する
+    const allowOutOfImage = ed.currentTool === 'rectFill' || ed.currentTool === 'rectSelect';
+    if (!allowOutOfImage && (px < 0 || px >= ed.width || py < 0 || py >= ed.height)) return;
 
     if (ed.currentTool === 'picker') {
       this.pickColorAt(px, py);
@@ -205,22 +207,19 @@ export class PaintToolHandler {
       ed.lineStart = null;
       this._syncOverlay();
     } else if (ed.currentTool === 'rectFill' && ed.rectFillStart) {
-      ed._pushHistory();
       const b = this._resolveRectBounds(ed.rectFillStart, [px, py]);
-      if (ed.repeatMgr) {
-        ed.repeatMgr.drawRect(b.x0, b.y0, b.x1, b.y1);
-      } else {
-        for (let y = b.y0; y <= b.y1; y++) {
-          for (let x = b.x0; x <= b.x1; x++) ed._drawPixel(x, y);
-        }
+      if (b) {
+        ed._pushHistory();
+        if (ed.repeatMgr) ed.repeatMgr.drawRect(b.x0, b.y0, b.x1, b.y1);
+        else { for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) ed._drawPixel(x, y); }
       }
       ed.rectFillStart = null;
       this._syncOverlay();
     } else if (ed.currentTool === 'rectSelect' && ed.selStart) {
       const b = this._resolveRectBounds(ed.selStart, [px, py]);
       const newMask = new Uint8Array(ed.width * ed.height);
-      for (let sy = b.y0; sy <= b.y1; sy++) {
-        for (let sx = b.x0; sx <= b.x1; sx++) newMask[sy * ed.width + sx] = 1;
+      if (b) {
+        for (let sy = b.y0; sy <= b.y1; sy++) for (let sx = b.x0; sx <= b.x1; sx++) newMask[sy * ed.width + sx] = 1;
       }
       ed.selStart = null;
       const mode = ed._pendingSelectionMode || ed.selectionMode;
@@ -229,16 +228,14 @@ export class PaintToolHandler {
     }
   }
 
-  // 矩形範囲をスナップ設定に応じて計算
+  // 矩形範囲をスナップ設定に応じて計算（画像範囲外のみで交差なし時は null）
   _resolveRectBounds(startPos, endPos) {
     const ed = this.editor;
     if (ed.gridSnap) return ed.gridSnap.computeRectBounds(startPos, endPos);
-    return {
-      x0: Math.max(0, Math.min(startPos[0], endPos[0])),
-      x1: Math.min(ed.width - 1, Math.max(startPos[0], endPos[0])),
-      y0: Math.max(0, Math.min(startPos[1], endPos[1])),
-      y1: Math.min(ed.height - 1, Math.max(startPos[1], endPos[1]))
-    };
+    const rawX0 = Math.min(startPos[0], endPos[0]), rawX1 = Math.max(startPos[0], endPos[0]);
+    const rawY0 = Math.min(startPos[1], endPos[1]), rawY1 = Math.max(startPos[1], endPos[1]);
+    if (rawX1 < 0 || rawX0 >= ed.width || rawY1 < 0 || rawY0 >= ed.height) return null;
+    return { x0: Math.max(0, rawX0), x1: Math.min(ed.width - 1, rawX1), y0: Math.max(0, rawY0), y1: Math.min(ed.height - 1, rawY1) };
   }
 
   finalizePolySelect(modifiers = null) {
@@ -286,19 +283,16 @@ export class PaintToolHandler {
       drawLineContinuous(ed.lineStart[0], ed.lineStart[1], curPos[0], curPos[1], (x, y) => oCtx.fillRect(x, y, 1, 1));
     } else if (ed.currentTool === 'rectFill' && ed.rectFillStart && curPos) {
       const b = this._resolveRectBounds(ed.rectFillStart, curPos);
-      const [, , , curA] = parseHexColor(ed.currentColor);
-      if (curA === 0) {
-        oCtx.fillStyle = 'rgba(255, 80, 120, 0.35)';
-        oCtx.fillRect(b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1);
-      } else {
-        oCtx.fillStyle = colorHexToCss(ed.currentColor);
-        oCtx.globalAlpha = 0.7;
+      if (b) {
+        const [, , , curA] = parseHexColor(ed.currentColor);
+        oCtx.fillStyle = curA === 0 ? 'rgba(255, 80, 120, 0.35)' : colorHexToCss(ed.currentColor);
+        oCtx.globalAlpha = curA === 0 ? 1.0 : 0.7;
         oCtx.fillRect(b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1);
         oCtx.globalAlpha = 1.0;
       }
     } else if (ed.currentTool === 'rectSelect' && ed.selStart && curPos) {
       const b = this._resolveRectBounds(ed.selStart, curPos);
-      drawRectSelectionOverlay(oCtx, b.x0, b.y0, b.x1, b.y1);
+      if (b) drawRectSelectionOverlay(oCtx, b.x0, b.y0, b.x1, b.y1);
     } else if (!ed.isDrawing && curPos && ed.gridSnap && ed.gridSnap.isPointSnapTool(ed.currentTool)) {
       oCtx.fillStyle = 'rgba(255, 235, 0, 0.85)';
       oCtx.fillRect(curPos[0], curPos[1], 1, 1);

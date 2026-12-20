@@ -7,6 +7,14 @@ import {
 } from './vehicle-layout.js';
 import { detectVehicleSheetLayout } from './paint-vehicle-mirror-math.js';
 import { quantizeCanvasToPalette } from './vehicle-template-quantize.js';
+import {
+  PAK128_STD_WIDTH,
+  PAK128_TILE_SIZE,
+  isPak128StandardSize,
+  findPak128CompressedSpecByWidth,
+  detectVehiclePakSize,
+  getPak128CompressedUnitSize
+} from './pak128-vehicle-layout.js';
 
 export { quantizeCanvasToPalette };
 
@@ -77,10 +85,12 @@ export function inferVehicleLengthFromName(filename) {
   return null;
 }
 
-// 車体長をファイル名タグ用の1文字 ('1'..'9','A'..) に変換する
+// 車体長をファイル名タグ用の1文字 ('1'..'9','A','B','C') に変換する
 export function formatVehicleLengthTag(len) {
   const n = Math.max(1, Math.min(32, parseInt(len, 10) || 8));
   if (n === 10) return 'A';
+  if (n === 11) return 'B';
+  if (n === 12) return 'C';
   return String(n);
 }
 
@@ -101,68 +111,60 @@ export function isStandardVehicleSize(width, height) {
   return width === 512 && height >= 64 && height % 64 === 0;
 }
 
-// テンプレート画像の寸法・ファイル名からレイアウト種別と各両の切り出し範囲を計算する
+// テンプレート画像の寸法・ファイル名からレイアウト種別・pak規格と各両の切り出し範囲を計算する
 export function analyzeVehicleTemplateLayout(width, height, filename = '', overrideLength = null) {
   const w = Math.max(1, parseInt(width, 10) || 1);
   const h = Math.max(1, parseInt(height, 10) || 1);
 
+  if (isPak128StandardSize(w, h)) {
+    const inferredLen = overrideLength || inferVehicleLengthFromName(filename) || 8;
+    const rows = Math.max(1, Math.floor(h / PAK128_TILE_SIZE));
+    const unitRects = Array.from({ length: rows }, (_, i) => ({
+      rowIndex: i, sx: 0, sy: i * PAK128_TILE_SIZE, sw: PAK128_STD_WIDTH, sh: PAK128_TILE_SIZE
+    }));
+    return { layout: 'standard', pakSize: 'pak128', length: inferredLen, width: w, height: h, unitW: PAK128_STD_WIDTH, unitH: PAK128_TILE_SIZE, rows, unitRects };
+  }
+
+  const spec128 = detectVehiclePakSize(w, h, 'auto', filename) === 'pak128'
+    ? findPak128CompressedSpecByWidth(w, h)
+    : null;
+  if (spec128) {
+    const unitH = spec128.unitH;
+    const rows = Math.max(1, Math.floor((h + 1) / (unitH + 1)));
+    const unitRects = Array.from({ length: rows }, (_, i) => {
+      const sy = i * (unitH + 1);
+      return { rowIndex: i, sx: 0, sy, sw: w, sh: Math.min(unitH, Math.max(1, h - sy)) };
+    });
+    return { layout: 'compressed', pakSize: 'pak128', length: overrideLength || spec128.length, width: w, height: h, unitW: spec128.unitW, unitH, rows, unitRects };
+  }
+
   if (isStandardVehicleSize(w, h)) {
     const inferredLen = overrideLength || inferVehicleLengthFromName(filename) || 8;
     const rows = Math.max(1, Math.floor(h / 64));
-    const unitRects = [];
-    for (let i = 0; i < rows; i++) {
-      unitRects.push({ rowIndex: i, sx: 0, sy: i * 64, sw: 512, sh: 64 });
-    }
-    return {
-      layout: 'standard',
-      length: inferredLen,
-      width: w,
-      height: h,
-      unitW: 512,
-      unitH: 64,
-      rows,
-      unitRects
-    };
+    const unitRects = Array.from({ length: rows }, (_, i) => ({
+      rowIndex: i, sx: 0, sy: i * 64, sw: 512, sh: 64
+    }));
+    return { layout: 'standard', pakSize: 'pak64', length: inferredLen, width: w, height: h, unitW: 512, unitH: 64, rows, unitRects };
   }
 
   const spec = findCompressedSpecByWidth(w);
   if (spec) {
     const unitH = spec.unitH;
     const rows = Math.max(1, Math.floor((h + 1) / (unitH + 1)));
-    const unitRects = [];
-    for (let i = 0; i < rows; i++) {
+    const unitRects = Array.from({ length: rows }, (_, i) => {
       const sy = i * (unitH + 1);
-      const sh = Math.min(unitH, Math.max(1, h - sy));
-      unitRects.push({ rowIndex: i, sx: 0, sy, sw: w, sh });
-    }
-    return {
-      layout: 'compressed',
-      length: overrideLength || spec.length,
-      width: w,
-      height: h,
-      unitW: spec.unitW,
-      unitH,
-      rows,
-      unitRects
-    };
+      return { rowIndex: i, sx: 0, sy, sw: w, sh: Math.min(unitH, Math.max(1, h - sy)) };
+    });
+    return { layout: 'compressed', pakSize: 'pak64', length: overrideLength || spec.length, width: w, height: h, unitW: spec.unitW, unitH, rows, unitRects };
   }
 
   // 未知幅のカスタム画像：全体を1行として扱う
   const fallbackLen = overrideLength || inferVehicleLengthFromName(filename) || 8;
-  return {
-    layout: 'custom',
-    length: fallbackLen,
-    width: w,
-    height: h,
-    unitW: w,
-    unitH: h,
-    rows: 1,
-    unitRects: [{ rowIndex: 0, sx: 0, sy: 0, sw: w, sh: h }]
-  };
+  return { layout: 'custom', pakSize: 'pak64', length: fallbackLen, width: w, height: h, unitW: w, unitH: h, rows: 1, unitRects: [{ rowIndex: 0, sx: 0, sy: 0, sw: w, sh: h }] };
 }
 
 // テンプレート画像と行インデックスから1両分のキャンバスを切り出す
-export function extractSingleCarCanvas(template, rowIndex = 0, targetLayout = 'compressed', createCanvas = null) {
+export function extractSingleCarCanvas(template, rowIndex = 0, targetLayout = 'compressed', createCanvas = null, targetPakSize = null) {
   const makeCanvas = createCanvas || ((w, h) => {
     const c = document.createElement('canvas');
     c.width = w;
@@ -175,6 +177,9 @@ export function extractSingleCarCanvas(template, rowIndex = 0, targetLayout = 'c
   const srcW = img.naturalWidth || img.width || template.width;
   const srcH = img.naturalHeight || img.height || template.height;
   const meta = analyzeVehicleTemplateLayout(srcW, srcH, template.name, template.length);
+  const pakSize = targetPakSize || template.pakSize || meta.pakSize || 'pak64';
+  const stdW = pakSize === 'pak128' ? PAK128_STD_WIDTH : 512;
+  const stdH = pakSize === 'pak128' ? PAK128_TILE_SIZE : 64;
   const safeIdx = Math.max(0, Math.min(meta.unitRects.length - 1, parseInt(rowIndex, 10) || 0));
   const rect = meta.unitRects[safeIdx];
 
@@ -185,56 +190,54 @@ export function extractSingleCarCanvas(template, rowIndex = 0, targetLayout = 'c
 
   if (targetLayout === 'standard') {
     if (meta.layout === 'standard') return slice;
-    if (meta.layout === 'compressed') return expandVehicleCanvas(slice, meta.length, true);
-    // カスタムサイズの場合は512×64枠に中央/左上配置
-    const out = makeCanvas(512, 64);
+    if (meta.layout === 'compressed') return expandVehicleCanvas(slice, meta.length, true, { pakSize });
+    // カスタムサイズの場合は標準枠に左上配置
+    const out = makeCanvas(stdW, stdH);
     const ctx = out.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#E7FFFF';
-    ctx.fillRect(0, 0, 512, 64);
+    ctx.fillRect(0, 0, stdW, stdH);
     ctx.drawImage(slice, 0, 0);
     return out;
   }
 
   // targetLayout === 'compressed'
   if (meta.layout === 'standard') {
-    return compressVehicleCanvas(slice, meta.length, '#E7FFFF');
+    return compressVehicleCanvas(slice, meta.length, '#E7FFFF', { pakSize });
   }
   return slice;
 }
 
 // 編成スロット配列から出力キャンバス寸法と各両の配置座標を事前計算する（純粋関数）
-export function computeConsistOutputMetrics(slots, { layoutMode = 'compressed' } = {}) {
+export function computeConsistOutputMetrics(slots, { layoutMode = 'compressed', pakSize = null } = {}) {
   const list = Array.isArray(slots) ? slots.filter(Boolean) : [];
   if (list.length === 0) return { width: 0, height: 0, placements: [] };
+  const effPak = pakSize || list[0].template?.pakSize || 'pak64';
+  const stdW = effPak === 'pak128' ? PAK128_STD_WIDTH : 512;
+  const stdH = effPak === 'pak128' ? PAK128_TILE_SIZE : 64;
 
   if (layoutMode === 'standard') {
-    const placements = list.map((slot, idx) => ({
-      slot,
-      carIndex: idx,
-      dx: 0,
-      dy: idx * 64,
-      w: 512,
-      h: 64
-    }));
-    return { width: 512, height: list.length * 64, placements };
+    const placements = list.map((slot, idx) => ({ slot, carIndex: idx, dx: 0, dy: idx * stdH, w: stdW, h: stdH }));
+    return { width: stdW, height: list.length * stdH, placements };
   }
 
   // 圧縮配置：各両の間に1pxの区切り行を設ける
   const getDims = (slot) => {
     const tpl = slot.template;
     const len = slot.length || tpl?.length || 8;
+    const slotPak = effPak || tpl?.pakSize || 'pak64';
+    const cmpOf = (l) => slotPak === 'pak128' ? getPak128CompressedUnitSize(l) : getCompressedUnitSize(l);
     const srcW = tpl?.img?.naturalWidth || tpl?.img?.width || tpl?.width || 0;
     const srcH = tpl?.img?.naturalHeight || tpl?.img?.height || tpl?.height || 0;
     if (srcW > 0 && srcH > 0) {
       const meta = analyzeVehicleTemplateLayout(srcW, srcH, tpl?.name, len);
       if (meta.layout === 'standard') {
-        const cmp = getCompressedUnitSize(meta.length);
+        const cmp = cmpOf(meta.length);
         return { w: cmp.w, h: cmp.h };
       }
       return { w: meta.unitW, h: meta.unitH };
     }
-    const cmp = getCompressedUnitSize(len);
+    const cmp = cmpOf(len);
     return { w: cmp.w, h: cmp.h };
   };
 
@@ -254,6 +257,7 @@ export function computeConsistOutputMetrics(slots, { layoutMode = 'compressed' }
 // 指定された編成スロット配列から任意両数の車両ベース画像キャンバスを生成する
 export function buildConsistBaseCanvas(slots, {
   layoutMode = 'compressed',
+  pakSize = null,
   separatorColor = '#000000',
   quantizePalette = null,
   grayscalePalette = null,
@@ -268,22 +272,23 @@ export function buildConsistBaseCanvas(slots, {
 
   const list = Array.isArray(slots) ? slots.filter(s => s && s.template && s.template.img) : [];
   if (list.length === 0) return null;
+  const effPak = pakSize || list[0].template?.pakSize || 'pak64';
+  const stdW = effPak === 'pak128' ? PAK128_STD_WIDTH : 512;
+  const stdH = effPak === 'pak128' ? PAK128_TILE_SIZE : 64;
 
   const unitCanvases = list.map((slot) => {
-    const uc = extractSingleCarCanvas(slot.template, slot.rowIndex || 0, layoutMode, makeCanvas);
+    const uc = extractSingleCarCanvas(slot.template, slot.rowIndex || 0, layoutMode, makeCanvas, effPak);
     return (uc && slot.isReverseRow) ? reverseSingleCarDirections180(uc, layoutMode, makeCanvas) : uc;
   });
   if (unitCanvases.some(c => !c)) return null;
 
   if (layoutMode === 'standard') {
-    const out = makeCanvas(512, unitCanvases.length * 64);
+    const out = makeCanvas(stdW, unitCanvases.length * stdH);
     const ctx = out.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#E7FFFF';
     ctx.fillRect(0, 0, out.width, out.height);
-    unitCanvases.forEach((uc, idx) => {
-      ctx.drawImage(uc, 0, idx * 64);
-    });
+    unitCanvases.forEach((uc, idx) => { ctx.drawImage(uc, 0, idx * stdH); });
     if (Array.isArray(quantizePalette) && quantizePalette.length > 0) {
       quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor: '#E7FFFF', grayscalePalette });
     }
@@ -296,15 +301,11 @@ export function buildConsistBaseCanvas(slots, {
   const out = makeCanvas(outW, outH);
   const ctx = out.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  // 余白・1px行区切りを指定色で塗りつぶす
   ctx.fillStyle = separatorColor || '#000000';
   ctx.fillRect(0, 0, outW, outH);
 
   let y = 0;
-  unitCanvases.forEach((uc) => {
-    ctx.drawImage(uc, 0, y);
-    y += uc.height + 1;
-  });
+  unitCanvases.forEach((uc) => { ctx.drawImage(uc, 0, y); y += uc.height + 1; });
   if (Array.isArray(quantizePalette) && quantizePalette.length > 0) {
     quantizeCanvasToPalette(out, quantizePalette, { specialColors, separatorColor, grayscalePalette });
   }
@@ -312,20 +313,21 @@ export function buildConsistBaseCanvas(slots, {
 }
 
 // 編成内容と両数から出力ベース画像ファイル名を自動提案する
-export function suggestConsistBaseName(slots, layoutMode = 'compressed') {
+export function suggestConsistBaseName(slots, layoutMode = 'compressed', pakSize = null) {
   const list = Array.isArray(slots) ? slots.filter(s => s && s.template) : [];
   if (list.length === 0) return 'vehicle_base.png';
 
   const first = list[0].template;
+  const effPak = pakSize || first.pakSize || 'pak64';
   const len = first.length || inferVehicleLengthFromName(first.name) || 8;
   const lenTag = formatVehicleLengthTag(len);
   const modeChar = layoutMode === 'standard' ? 's' : 'c';
 
   let stem = String(first.name || 'vehicle')
     .replace(/\.png$/i, '')
-    .replace(/_[sc][0-9A](def|paint|combined)$/i, '')
+    .replace(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)$/i, '')
     .replace(/_def$/i, '');
+  if (effPak === 'pak128' && !/^pak128_/i.test(stem)) stem = `pak128_${stem}`;
 
-  const carCount = list.length;
-  return `${stem}_${carCount}cars_${modeChar}${lenTag}def.png`;
+  return `${stem}_${list.length}cars_${modeChar}${lenTag}def.png`;
 }

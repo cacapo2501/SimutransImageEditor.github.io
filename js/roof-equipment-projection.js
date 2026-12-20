@@ -1,5 +1,12 @@
 // 鉄道車両屋上機器の 3D 空間 (u, v, z) から 8方向テンプレート屋根面への投影・座標計算モジュール
 import { getCompressedUnitSize, parseVehicleLength } from './vehicle-layout.js';
+import {
+  projectPak128RoofPoint,
+  getPak128DirectionRectsMap,
+  getMaxRoofEquipHeight
+} from './roof-equipment-pak128.js';
+
+export { getMaxRoofEquipHeight };
 
 export const ROOF_DIRS_8 = ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE'];
 export const DEFAULT_ROOF_OFFSET_Y = -0.4;
@@ -11,9 +18,10 @@ export function resolveRoofOffsetY(rawVal) {
   return Number.isFinite(num) ? Math.max(-4.0, Math.min(4.0, num)) : DEFAULT_ROOF_OFFSET_Y;
 }
 
-// 車両長(1〜32)に応じた 8方向スロット矩形 (標準512×64 または 圧縮配置) を返す
-export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
+// 車両長(1〜32)に応じた 8方向スロット矩形 (pak64 / pak128, 標準 または 圧縮配置) を返す
+export function getVehicleDirectionRects(rawLength, layoutMode = 'standard', pakSize = 'pak64') {
   const len = parseVehicleLength(rawLength);
+  if (pakSize === 'pak128') return getPak128DirectionRectsMap(len, layoutMode);
   const wd = 2 * len + 5;
   const hd = 12 + len;
   const wv = 8;
@@ -53,12 +61,15 @@ export function getVehicleDirectionRects(rawLength, layoutMode = 'standard') {
   };
 }
 
-// 屋根ローカル 3D 座標 (u∈[-0.5,0.5]右, v∈[-0.5,0.5]前, z∈[0,4]上) を各方向のスクリーン座標と深度へ投影する
+// 屋根ローカル 3D 座標 (u∈[-0.5,0.5]右, v∈[-0.5,0.5]前, z∈[0,maxH]上) を各方向のスクリーン座標と深度へ投影する
 // 各方向グループ (S/E/N/W, SE/NW, SW/NE) ごとにテンプレートの緑(屋根)領域へぴったり一致する長さと幅を使用する
-export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = DEFAULT_ROOF_OFFSET_Y) {
+export function projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY = DEFAULT_ROOF_OFFSET_Y, pakSize = 'pak64') {
+  const baseOffset = resolveRoofOffsetY(roofOffsetY);
+  if (pakSize === 'pak128') {
+    return projectPak128RoofPoint(dirName, u, v, z, length, rect, baseOffset);
+  }
   const { x: rx, y: ry, w: rw, h: rh } = rect;
   const len = Math.max(1, Number(length) || 8);
-  const baseOffset = resolveRoofOffsetY(roofOffsetY);
 
   if (dirName === 'S' || dirName === 'N') {
     // 斜め4方向: 屋根長辺(2:1)と車幅辺(6.0×2.0)をテンプレート緑領域の4隅へ一致させる
@@ -139,9 +150,10 @@ export function shadeRgbColor(rgb, factor = 1.0) {
 }
 
 // 3D光影強度(0.5〜2.5)に応じた天面の明暗（高さハイライト＋凹み影）を計算する
-export function computeTopShadeFactor(zTop, maxNeighborZ, strength = 1.0) {
+export function computeTopShadeFactor(zTop, maxNeighborZ, strength = 1.0, maxHeightPx = 4.0) {
   const s = Math.max(0.0, Math.min(3.0, Number(strength) || 1.0));
-  const highlight = 1.0 + (s - 1.0) * 0.14 + Math.max(0, (zTop / 4.0) * 0.08 * (s - 0.8));
+  const denom = Math.max(0.1, Number(maxHeightPx) || 4.0);
+  const highlight = 1.0 + (s - 1.0) * 0.14 + Math.max(0, (zTop / denom) * 0.08 * (s - 0.8));
   const occDiff = maxNeighborZ > zTop ? Math.min(1.0, (maxNeighborZ - zTop) / 1.2) : 0;
   const aoShadow = occDiff * 0.18 * s;
   return Math.max(0.55, Math.min(1.35, highlight - aoShadow));

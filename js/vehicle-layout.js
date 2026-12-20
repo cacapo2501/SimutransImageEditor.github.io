@@ -1,4 +1,12 @@
-// pak64 車両アドオン用画像 圧縮配置 <-> 標準配置 変換モジュール
+// 車両アドオン用画像 圧縮配置 <-> 標準配置 変換モジュール (pak64 / pak128 対応)
+import {
+  PAK128_STD_WIDTH,
+  PAK128_TILE_SIZE,
+  getPak128CompressedUnitSize,
+  detectVehiclePakSize,
+  compressPak128Canvas,
+  expandPak128Canvas
+} from './pak128-vehicle-layout.js';
 
 function bodyWidthDiagonal(len) {
   return 2 * len + 5;
@@ -113,8 +121,11 @@ function hasAlphaPixels(srcImg) {
   return false;
 }
 
-export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000', { useAlphaBg = false } = {}) {
+export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000', { useAlphaBg = false, pakSize = 'pak64' } = {}) {
   const len = parseVehicleLength(bodyLength);
+  if (pakSize === 'pak128') {
+    return compressPak128Canvas(srcImg, len, (ctx, w, h) => fillCanvasBg(ctx, w, h, fillBgHex, useAlphaBg));
+  }
   const srcW = srcImg.naturalWidth || srcImg.width;
   const srcH = srcImg.naturalHeight || srcImg.height;
   const rows = Math.max(1, Math.floor(srcH / 64));
@@ -144,8 +155,11 @@ export function compressVehicleCanvas(srcImg, bodyLength, fillBgHex = '#000000',
   return outCanvas;
 }
 
-export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true, { useAlphaBg = false } = {}) {
+export function expandVehicleCanvas(srcImg, bodyLength, isBaseOrCombined = true, { useAlphaBg = false, pakSize = 'pak64' } = {}) {
   const len = parseVehicleLength(bodyLength);
+  if (pakSize === 'pak128') {
+    return expandPak128Canvas(srcImg, len, (ctx, w, h) => fillCanvasBg(ctx, w, h, isBaseOrCombined ? '#E7FFFF' : '#FFFFFF', isBaseOrCombined && useAlphaBg));
+  }
   const srcW = srcImg.naturalWidth || srcImg.width;
   const srcH = srcImg.naturalHeight || srcImg.height;
   const { h: rowH } = getCompressedUnitSize(len);
@@ -196,10 +210,14 @@ export class VehicleLayoutController {
 
   syncLengthFromFilename(filename) {
     if (!filename) return;
-    const m = filename.match(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)/i);
+    const m = filename.match(/_[sc](1[0-2]|[0-9A-C])(def|paint|combined)/i) || filename.match(/_len([0-9A-C])0?/i);
     if (m) {
       const inp = document.getElementById('inp-vehicle-length');
       if (inp) inp.value = String(parseVehicleLength(m[1]));
+    }
+    const selPak = document.getElementById('sel-vehicle-pak');
+    if (selPak) {
+      selPak.value = /pak128/i.test(filename) ? 'pak128' : 'auto';
     }
   }
 
@@ -212,6 +230,11 @@ export class VehicleLayoutController {
 
     const rawLen = document.getElementById('inp-vehicle-length')?.value || '8';
     const len = parseVehicleLength(rawLen);
+    const refImg = app.baseImage || app.maskImage;
+    const refW = refImg?.naturalWidth || refImg?.width || 0;
+    const refH = refImg?.naturalHeight || refImg?.height || 0;
+    const domPak = document.getElementById('sel-vehicle-pak')?.value || 'auto';
+    const pakSize = detectVehiclePakSize(refW, refH, domPak, app.baseName || '') || 'pak64';
     const useBgColorOnCompress = Boolean(document.getElementById('chk-vehicle-compress-bg')?.checked);
     const tagChar = mode === 'compress' ? 'c' : 's';
 
@@ -219,9 +242,9 @@ export class VehicleLayoutController {
       if (!img) return null;
       if (mode === 'compress') {
         const bgMask = useBgColorOnCompress ? '#FFFFFF' : '#000000';
-        return compressVehicleCanvas(img, len, bgMask);
+        return compressVehicleCanvas(img, len, bgMask, { pakSize });
       }
-      return expandVehicleCanvas(img, len, false);
+      return expandVehicleCanvas(img, len, false, { pakSize });
     };
 
     const hasRoofAlphaLayer = Array.isArray(app.layers) && app.layers.some(
@@ -234,9 +257,9 @@ export class VehicleLayoutController {
     if (app.baseImage) {
       if (mode === 'compress') {
         const bgBase = useBgColorOnCompress ? '#E7FFFF' : '#000000';
-        newBaseCanvas = compressVehicleCanvas(app.baseImage, len, bgBase, { useAlphaBg: useAlphaBase && !useBgColorOnCompress });
+        newBaseCanvas = compressVehicleCanvas(app.baseImage, len, bgBase, { useAlphaBg: useAlphaBase && !useBgColorOnCompress, pakSize });
       } else {
-        newBaseCanvas = expandVehicleCanvas(app.baseImage, len, true, { useAlphaBg: useAlphaBase });
+        newBaseCanvas = expandVehicleCanvas(app.baseImage, len, true, { useAlphaBg: useAlphaBase, pakSize });
         if (useAlphaBase && !app.baseHasAlpha) {
           // 屋上32bitレイヤー併用時は展開後ベース内の #E7FFFF 背景も #AAAAAA00 へ変換して32bit統一する
           const bCtx = newBaseCanvas.getContext('2d');
@@ -254,21 +277,23 @@ export class VehicleLayoutController {
 
     // ストラクチャーの屋上機器レイヤー(roof_equip_*)も同じ配置・32bit透過背景へ変換する
     if (Array.isArray(app.layers) && app.layers.length > 0) {
-      const { w: cmpW } = getCompressedUnitSize(len);
+      const { w: cmpW } = pakSize === 'pak128' ? getPak128CompressedUnitSize(len) : getCompressedUnitSize(len);
+      const stdW = pakSize === 'pak128' ? PAK128_STD_WIDTH : 512;
+      const stdH = pakSize === 'pak128' ? PAK128_TILE_SIZE : 64;
       app.layers.forEach((layer) => {
         if (!layer || layer.layerType !== 'structure' || !layer.imageElement) return;
         const lw = layer.imageElement.naturalWidth || layer.imageElement.width || 0;
         const lh = layer.imageElement.naturalHeight || layer.imageElement.height || 0;
-        const isStdLayer = lw === 512 && lh >= 64;
+        const isStdLayer = lw === stdW && lh >= stdH;
         const isCmpLayer = Math.abs(lw - cmpW) <= 1;
         if (mode === 'expand' && isCmpLayer) {
-          const next = expandVehicleCanvas(layer.imageElement, len, true, { useAlphaBg: !layer.transparentE7ffff });
+          const next = expandVehicleCanvas(layer.imageElement, len, true, { useAlphaBg: !layer.transparentE7ffff, pakSize });
           layer.imageElement = next;
           layer._srcData = null;
           layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
         } else if (mode === 'compress' && isStdLayer) {
           const bg = layer.transparentE7ffff ? '#E7FFFF' : '#000000';
-          const next = compressVehicleCanvas(layer.imageElement, len, bg, { useAlphaBg: !layer.transparentE7ffff });
+          const next = compressVehicleCanvas(layer.imageElement, len, bg, { useAlphaBg: !layer.transparentE7ffff, pakSize });
           layer.imageElement = next;
           layer._srcData = null;
           layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
@@ -312,7 +337,7 @@ export class VehicleLayoutController {
     const info = document.getElementById('lbl-vehicle-status');
     if (info && newBaseCanvas) {
       const modeName = mode === 'compress' ? '圧縮配置' : '標準配置';
-      info.textContent = `変換完了 (${modeName} / 長さ=${len}): ${newBaseCanvas.width}×${newBaseCanvas.height}px`;
+      info.textContent = `変換完了 (${pakSize} / ${modeName} / 長さ=${len}): ${newBaseCanvas.width}×${newBaseCanvas.height}px`;
     }
   }
 }

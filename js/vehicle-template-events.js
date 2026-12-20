@@ -18,6 +18,17 @@ export function bindVehicleTemplateModalEvents(ctrl) {
   };
   document.getElementById('btn-vt-add-current').onclick = () => ctrl.addCurrentBaseTemplate();
 
+  document.getElementById('sel-vt-pak')?.addEventListener('change', () => {
+    const filtered = ctrl._getFilteredTemplates();
+    const cur = ctrl._getSelectedTemplate();
+    const pak = ctrl._getSelectedPakSize();
+    if ((!cur || (cur.sourceType !== 'custom' && (cur.pakSize || 'pak64') !== pak)) && filtered[0]) {
+      ctrl.selectTemplate(filtered[0].id);
+      return;
+    }
+    ctrl.renderLibraryList();
+    ctrl.refreshConfigAndPreview();
+  });
   ['sel-vt-category', 'sel-vt-length'].forEach(id => {
     document.getElementById(id)?.addEventListener('change', () => ctrl.renderLibraryList());
   });

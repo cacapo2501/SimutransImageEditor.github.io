@@ -105,43 +105,36 @@ export class PaintGridSnapManager {
     return this.snapPoint(px, py);
   }
 
-  // 始点と終点から矩形範囲を計算（スナップ有効時はグリッドセル単位に整列）
+  // 始点と終点から画像範囲と交差する矩形範囲を計算（画像外ドラッグ対応・交差なし時は null）
   computeRectBounds(startPos, endPos) {
     const ed = this.editor;
-    const clampX = (x) => Math.max(0, Math.min(ed.width - 1, x));
-    const clampY = (y) => Math.max(0, Math.min(ed.height - 1, y));
+    if (ed.width <= 0 || ed.height <= 0) return null;
 
-    const sx = clampX(startPos[0]);
-    const sy = clampY(startPos[1]);
-    const ex = clampX(endPos[0]);
-    const ey = clampY(endPos[1]);
-
+    let rawX0, rawX1, rawY0, rawY1;
     if (!this.enabled) {
-      return {
-        x0: Math.min(sx, ex),
-        x1: Math.max(sx, ex),
-        y0: Math.min(sy, ey),
-        y1: Math.max(sy, ey)
-      };
+      rawX0 = Math.min(startPos[0], endPos[0]);
+      rawX1 = Math.max(startPos[0], endPos[0]);
+      rawY0 = Math.min(startPos[1], endPos[1]);
+      rawY1 = Math.max(startPos[1], endPos[1]);
+    } else {
+      const sw = Math.max(1, this.stepW);
+      const sh = Math.max(1, this.stepH);
+      const minCx = Math.min(Math.floor(startPos[0] / sw), Math.floor(endPos[0] / sw));
+      const maxCx = Math.max(Math.floor(startPos[0] / sw), Math.floor(endPos[0] / sw));
+      const minCy = Math.min(Math.floor(startPos[1] / sh), Math.floor(endPos[1] / sh));
+      const maxCy = Math.max(Math.floor(startPos[1] / sh), Math.floor(endPos[1] / sh));
+      rawX0 = minCx * sw;
+      rawX1 = (maxCx + 1) * sw - 1;
+      rawY0 = minCy * sh;
+      rawY1 = (maxCy + 1) * sh - 1;
     }
 
-    const sw = Math.max(1, this.stepW);
-    const sh = Math.max(1, this.stepH);
-    const cx0 = Math.floor(sx / sw);
-    const cy0 = Math.floor(sy / sh);
-    const cx1 = Math.floor(ex / sw);
-    const cy1 = Math.floor(ey / sh);
-
-    const minCx = Math.min(cx0, cx1);
-    const maxCx = Math.max(cx0, cx1);
-    const minCy = Math.min(cy0, cy1);
-    const maxCy = Math.max(cy0, cy1);
-
+    if (rawX1 < 0 || rawX0 >= ed.width || rawY1 < 0 || rawY0 >= ed.height) return null;
     return {
-      x0: minCx * sw,
-      x1: Math.min(ed.width - 1, (maxCx + 1) * sw - 1),
-      y0: minCy * sh,
-      y1: Math.min(ed.height - 1, (maxCy + 1) * sh - 1)
+      x0: Math.max(0, rawX0),
+      x1: Math.min(ed.width - 1, rawX1),
+      y0: Math.max(0, rawY0),
+      y1: Math.min(ed.height - 1, rawY1)
     };
   }
 

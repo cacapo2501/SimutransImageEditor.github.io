@@ -21,7 +21,7 @@ export function renderRoofEquipmentModalUI() {
     <dialog id="modal-roof-equipment">
       <div class="re-container">
         <header class="re-header">
-          <h3>🔌 3D鉄道車両 屋上機器作成ツール (幅12 × 奥行4×length / 最大高4px)</h3>
+          <h3 id="re-modal-title">🔌 3D鉄道車両 屋上機器作成ツール [pak64] (幅12 × 奥行4×length / 最大高4px)</h3>
           <span id="lbl-re-grid-size" class="val-badge">マップ: 12×32px</span>
           <button type="button" id="btn-re-close" style="margin-left:auto;">✕ 閉じる</button>
         </header>
@@ -47,8 +47,14 @@ export function renderRoofEquipmentModalUI() {
             <fieldset class="sub-panel">
               <legend>1. マップ寸法・外部入出力</legend>
               <div class="row" style="gap:6px;">
-                <label style="min-width:64px;">車体長:</label>
+                <label style="min-width:44px;">規格:</label>
+                <select id="sel-re-pak" style="width:86px;">
+                  <option value="pak64" selected>pak64</option>
+                  <option value="pak128">pak128</option>
+                </select>
+                <label style="min-width:46px;">車体長:</label>
                 <select id="sel-re-length" style="flex:1;">
+                  <option value="3">3 (12×12)</option>
                   <option value="4">4 (12×16)</option>
                   <option value="5">5 (12×20)</option>
                   <option value="6">6 (12×24)</option>
@@ -56,8 +62,8 @@ export function renderRoofEquipmentModalUI() {
                   <option value="8" selected>8 標準 (12×32)</option>
                   <option value="9">9 (12×36)</option>
                   <option value="10">A / 10 (12×40)</option>
-                  <option value="11">11 (12×44)</option>
-                  <option value="12">12 (12×48)</option>
+                  <option value="11">B / 11 (12×44)</option>
+                  <option value="12">C / 12 (12×48)</option>
                 </select>
                 <button type="button" id="btn-re-clear-map" title="平面マップを空にします">🗑️ 全消去</button>
               </div>
@@ -102,7 +108,7 @@ export function renderRoofEquipmentModalUI() {
                 <input type="number" id="inp-re-height" min="0.1" max="4.0" step="0.1" value="2.0" style="width:52px;">
                 <span id="lbl-re-height" class="val-badge" style="min-width:44px;">2.0px</span>
               </div>
-              <div class="btn-group mt-05">
+              <div class="btn-group mt-05" id="re-hpreset-wrap">
                 <button type="button" class="btn-re-hpreset" data-hpx="0.5">0.5px</button>
                 <button type="button" class="btn-re-hpreset" data-hpx="1.0">1.0px</button>
                 <button type="button" class="btn-re-hpreset" data-hpx="1.5">1.5px</button>
@@ -162,7 +168,7 @@ export function renderRoofEquipmentModalUI() {
                   <label style="min-width:48px;">形式:</label>
                   <select id="sel-re-panto-type" style="flex:1; min-width:150px;">${pantoTypeOpts}</select>
                   <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px;">
-                    <input type="radio" name="re-panto-state" value="up" checked> 上げ (4px)
+                    <input type="radio" name="re-panto-state" value="up" checked> <span id="lbl-re-panto-up">上げ (4px)</span>
                   </label>
                   <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px;">
                     <input type="radio" name="re-panto-state" value="down"> 下げ

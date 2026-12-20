@@ -8,7 +8,7 @@ import {
   resolveSourceRegionColor,
   drawVehicleRegionGuideOverlay
 } from './paint-vehicle-mirror-math.js';
-import { analyzeAllRegionsForRow } from './paint-vehicle-region-solver.js';
+import { TemplateRegionMapCache } from './paint-vehicle-template-map.js';
 import { parseHexColor, rgbaToHex } from './color-utils.js';
 import { syncPaintToolbarToggleUI } from './paint-toolbar-layout.js';
 import { syncVehicleRowUi } from './paint-vehicle-clipboard.js';
@@ -39,8 +39,7 @@ export class PaintVehicleMirrorManager {
     this.seNwFlip = false;
     this.sameColorByTarget = { base: false, mask: true };
     this.strokeBaseline = null;
-    this._baseCache = { img: null, w: 0, h: 0, data: null };
-    this._rowMapCache = { dataRef: null, len: 0, maps: null };
+    this.templateRegionCache = new TemplateRegionMapCache();
   }
 
   _targetKey() {
@@ -86,35 +85,21 @@ export class PaintVehicleMirrorManager {
     }
     const ed = this.editor;
     this.strokeBaseline = new Uint8ClampedArray(ed.ctx.getImageData(0, 0, ed.width, ed.height).data);
-    this._rowMapCache = { dataRef: null, len: 0, maps: null };
+    this._ensureTemplateMapsLoaded();
     return this.strokeBaseline;
   }
 
   endStroke() {
     this.strokeBaseline = null;
-    this._baseCache = { img: null, w: 0, h: 0, data: null };
-    this._rowMapCache = { dataRef: null, len: 0, maps: null };
   }
 
-  // 編集中のベース画像または現在キャンバスのRGBA配列を取得する
-  _getBaseRgbaData(fallbackData) {
-    const ed = this.editor;
-    if (ed.targetType === 'base') {
-      if (this.strokeBaseline) return this.strokeBaseline;
-      if (fallbackData) return fallbackData;
-      return ed.ctx?.getImageData(0, 0, ed.width, ed.height)?.data || null;
-    }
-    const baseImg = ed.app?.baseImage;
-    if (baseImg && ed.app?.baseW === ed.width && ed.app?.baseH >= ed.height) {
-      if (this._baseCache.img !== baseImg || this._baseCache.w !== ed.width || this._baseCache.h !== ed.height) {
-        const c = document.createElement('canvas');
-        c.width = ed.width; c.height = ed.height;
-        c.getContext('2d').drawImage(baseImg, 0, 0, ed.width, ed.height, 0, 0, ed.width, ed.height);
-        this._baseCache = { img: baseImg, w: ed.width, h: ed.height, data: c.getContext('2d').getImageData(0, 0, ed.width, ed.height).data };
-      }
-      return this._baseCache.data;
-    }
-    return fallbackData || null;
+  // 編集中の画像ではなく、未編集テンプレート画像の領域マップを取得する（読込前はnull→幾何フォールバック）
+  _ensureTemplateMapsLoaded(layout = null) {
+    const info = layout || this.getLayoutInfo();
+    if (!info) return;
+    this.templateRegionCache.ensureLoaded(info, this.editor.app?.baseName || '', () => {
+      if (this.showGuide || this.isActive()) this.editor._drawOverlay?.();
+    });
   }
 
   _resolveRegion(rowMaps, layout, dir, rowIdx, lx, ly, slot) {
@@ -124,17 +109,11 @@ export class PaintVehicleMirrorManager {
     return classifyVehicleRegion(dir, lx, ly, slot, layout.len);
   }
 
-  _getRowMaps(layout, rgbaData) {
-    if (!rgbaData || !layout) return new Map();
-    if (this._rowMapCache.dataRef === rgbaData && this._rowMapCache.len === layout.len && this._rowMapCache.maps) {
-      return this._rowMapCache.maps;
-    }
-    const maps = new Map();
-    for (let r = 0; r < layout.rows; r++) {
-      maps.set(r, analyzeAllRegionsForRow(rgbaData, this.editor.width, this.editor.height, layout, r));
-    }
-    this._rowMapCache = { dataRef: rgbaData, len: layout.len, maps };
-    return maps;
+  _getRowMaps(layout) {
+    if (!layout) return null;
+    const baseName = this.editor.app?.baseName || '';
+    this._ensureTemplateMapsLoaded(layout);
+    return this.templateRegionCache.getRowMapsSync(layout, baseName);
   }
 
   snapshotBefore() {
@@ -157,7 +136,7 @@ export class PaintVehicleMirrorManager {
     }
 
     const baseline = this.strokeBaseline || ed.ctx.getImageData(0, 0, ed.width, ed.height).data;
-    const rowMaps = this._getRowMaps(layout, this._getBaseRgbaData(baseline));
+    const rowMaps = this._getRowMaps(layout);
     const mapped = computeMirrorTargets(layout, x, y, this.mode, {
       width: ed.width,
       height: ed.height,
@@ -236,7 +215,7 @@ export class PaintVehicleMirrorManager {
 
     const effShadow = this.getEffectiveShadowMode();
     const sameColor = this.isSameColorMode();
-    const rowMaps = this._getRowMaps(layout, this._getBaseRgbaData(beforeData));
+    const rowMaps = this._getRowMaps(layout);
     let modified = false;
 
     for (const cp of changedPixels) {
@@ -297,8 +276,7 @@ export class PaintVehicleMirrorManager {
     const activeGroup = this.mode !== 'off' ? VEHICLE_MIRROR_GROUPS[this.mode] : null;
 
     if (this.showGuide) {
-      const baseData = this._getBaseRgbaData(null);
-      const rowMaps = baseData ? this._getRowMaps(layout, baseData) : null;
+      const rowMaps = this._getRowMaps(layout);
       drawVehicleRegionGuideOverlay(oCtx, layout, { activeGroup, rowMaps });
       return;
     }
@@ -328,7 +306,7 @@ export class PaintVehicleMirrorManager {
       height: this.editor.height
     });
     if (!mapped) return '';
-    const rowMaps = this._getRowMaps(layout, this._getBaseRgbaData(null));
+    const rowMaps = this._getRowMaps(layout);
     const rowIdx = Math.min(layout.rows - 1, Math.floor(py / layout.rowStep));
     const region = this._resolveRegion(rowMaps, layout, mapped.srcDir, rowIdx, mapped.lx, mapped.ly, mapped.srcSlot);
     const regionLabel = region === 'front' ? '正面' : (region === 'side' ? '側面' : (region === 'roof' ? '屋根' : ''));

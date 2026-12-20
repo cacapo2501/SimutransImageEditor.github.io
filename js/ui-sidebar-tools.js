@@ -16,11 +16,19 @@ export function renderSidebarToolAccordions() {
       </div>
     </details>
 
-    <!-- セクション6: pak64車両画像 圧縮・標準配置変換 -->
+    <!-- セクション6: pak64/pak128 車両画像 圧縮・標準配置変換 -->
     <details class="accordion-panel">
-      <summary>🚃 pak64車両画像 圧縮・標準配置変換</summary>
+      <summary>🚃 pak64/pak128 車両画像 圧縮・標準配置変換</summary>
       <div class="panel-body">
-        <p class="desc-text">ベース画像とマスク画像を同時にpak64車両用の圧縮配置（_c）または標準配置（_s / 512×64倍数）へ相互変換します。</p>
+        <p class="desc-text">ベース画像とマスク画像を同時に車両用の圧縮配置（_c）または標準配置（_s / pak64: 512×64倍数, pak128: 1024×128倍数）へ相互変換します。</p>
+        <div class="row mt-05">
+          <label style="min-width: 85px;">規格 (Pak):</label>
+          <select id="sel-vehicle-pak">
+            <option value="auto" selected>自動判別 (画像サイズから)</option>
+            <option value="pak64">pak64 (512×64倍数)</option>
+            <option value="pak128">pak128 (1024×128倍数)</option>
+          </select>
+        </div>
         <div class="row mt-05">
           <label style="min-width: 85px;">車体長 (Length):</label>
           <select id="inp-vehicle-length">

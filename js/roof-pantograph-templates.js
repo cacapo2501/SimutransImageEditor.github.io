@@ -56,17 +56,21 @@ export const ROOF_PALETTE_SWATCHES = [
   { name: '茶/錆', hex: '#8A6048' }
 ];
 
-// パンタグラフ1基分の 3D 線分・点ジオメトリを生成する（length=8基準で屋根長の15%、最大高さ4px）
-export function buildPantographGeometry(panto, length = 8) {
+// パンタグラフ1基分の 3D 線分・点ジオメトリを生成する
+// pak64: 屋根上最大高4.0px / pak128: 屋根12px→集電板18px (屋根上最大高6.0px)
+export function buildPantographGeometry(panto, length = 8, pakSize = 'pak64') {
+  const is128 = pakSize === 'pak128';
+  const maxAllowed = is128 ? 6.0 : 4.0;
   const kind = panto?.type || 'diamond';
   const raised = panto?.raised !== false;
   const u0 = Number(panto?.uNorm) || 0;
   const v0 = Number(panto?.vNorm) || 0;
   const f = Number(panto?.facing) === -1 ? -1 : 1;
   const scale = Math.max(0.6, Math.min(1.6, Number(panto?.scale) || 1.0));
-  const maxH = Math.max(0.1, Math.min(4.0, Number(panto?.maxHeightPx) || 4.0));
+  const maxH = Math.max(0.1, Math.min(maxAllowed, Number(panto?.maxHeightPx) || maxAllowed));
+  // 基準形状(0..4.0)を pak規格の最大高 (pak64:4px, pak128:6px) へスケーリングする
   const hScale = maxH / 4.0;
-  const wScale = 0.85 + 0.15 * scale;
+  const wScale = (0.85 + 0.15 * scale) * (is128 ? 1.25 : 1.0);
 
   const presetCols = PANTOGRAPH_COLOR_PRESETS[0].colors;
   const cMap = { ...presetCols, ...(panto?.colors || {}) };
@@ -76,10 +80,11 @@ export function buildPantographGeometry(panto, length = 8) {
   const cFrmHi = hexToRgb(cMap.frameHi || cMap.frame);
   const cShoe = hexToRgb(cMap.shoe);
 
-  // 簡素で視認性の高いシルエット生成（横幅+1.5px拡大、高さ+1.5px拡大、フレーム線細め）
-  const lenNorm = 8.0 / Math.max(4.0, Number(length) || 8);
+  const lenNorm = 8.0 / Math.max(3.0, Number(length) || 8);
   const baseHalfV = (kind === 'diamond' ? 0.105 : 0.075) * scale * lenNorm;
-  const du = (kind === 'diamond' ? 0.56 : 0.52) * scale;
+  // pak128 の SE/NW スロット幅(11px)内に集電舟が綺麗に収まるよう横幅係数を調整
+  const duBase = kind === 'diamond' ? 0.56 : 0.52;
+  const du = (is128 ? duBase * 0.80 : duBase) * scale;
 
   const segs = [];
   const pts = [];
@@ -90,6 +95,8 @@ export function buildPantographGeometry(panto, length = 8) {
   const wShoe = 0.85 * wScale;
   const zBase = 0.95;
   const zRoot = 1.15;
+  // pak128 は集電板高18px(屋根12px+6.0px)にぴったり合わせる
+  const zUpShoe = is128 ? 3.96 : 3.85;
 
   // 簡素化した中央台座（ごちゃつきを防ぐため1本のみ）
   segs.push({ p0: pt(-du * 0.55, 0.0, zBase), p1: pt(du * 0.55, 0.0, zBase), rgb: cBase, width: wBase });
@@ -99,7 +106,7 @@ export function buildPantographGeometry(panto, length = 8) {
   };
 
   if (kind === 'diamond') {
-    const zh = raised ? 3.85 : 1.75;
+    const zh = raised ? zUpShoe : 1.75;
     const zm = raised ? 2.5 : 1.45;
     const halfV = baseHalfV;
     for (const su of [-0.55 * du, 0.55 * du]) {
@@ -110,7 +117,7 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(0.0, zh);
   } else if (kind === 'cross') {
-    const zh = raised ? 3.85 : 1.75;
+    const zh = raised ? zUpShoe : 1.75;
     const zm = raised ? 2.45 : 1.45;
     const halfV = baseHalfV;
     for (const su of [-0.52 * du, 0.52 * du]) {
@@ -121,7 +128,7 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(0.0, zh);
   } else if (kind === 'z_type') {
-    const zh = raised ? 3.85 : 1.7;
+    const zh = raised ? zUpShoe : 1.7;
     const zMid = raised ? 2.5 : 1.42;
     const halfV = baseHalfV;
     for (const su of [-0.46 * du, 0.46 * du]) {
@@ -130,7 +137,7 @@ export function buildPantographGeometry(panto, length = 8) {
     }
     addShoe(-halfV * 0.3, zh);
   } else if (kind === 'bow') {
-    const zh = raised ? 3.85 : 1.65;
+    const zh = raised ? zUpShoe : 1.65;
     const halfV = baseHalfV;
     const vHinge = -halfV;
     const vTop = halfV * (raised ? 0.4 : 0.9);
@@ -140,7 +147,7 @@ export function buildPantographGeometry(panto, length = 8) {
     addShoe(vTop, zh);
   } else {
     // single_arm: 極小サイズでも「く」の字シルエットが明確に分かる簡素モデル
-    const zh = raised ? 3.85 : 1.7;
+    const zh = raised ? zUpShoe : 1.7;
     const zm = raised ? 2.55 : 1.45;
     const halfV = baseHalfV;
     const vBase = -halfV;

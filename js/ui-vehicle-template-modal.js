@@ -32,17 +32,25 @@ export function renderVehicleTemplateModalUI() {
             </div>
 
             <div class="vt-filter-row">
+              <select id="sel-vt-pak" style="width:76px;" title="pak規格で絞り込み">
+                <option value="pak64" selected>pak64</option>
+                <option value="pak128">pak128</option>
+              </select>
               <select id="sel-vt-category" style="flex:1;" title="カテゴリで絞り込み">
                 ${categoryOpts}
               </select>
               <select id="sel-vt-length" style="width:92px;" title="車体長(len)で絞り込み">
                 <option value="all">長さ: 全て</option>
+                <option value="3">len3 (30)</option>
                 <option value="4">len4 (40)</option>
                 <option value="5">len5 (50)</option>
                 <option value="6">len6 (60)</option>
                 <option value="7">len7 (70)</option>
                 <option value="8">len8 (80)</option>
+                <option value="9">len9 (90)</option>
                 <option value="10">lenA (10)</option>
+                <option value="11">lenB (11)</option>
+                <option value="12">lenC (12)</option>
                 <option value="other">その他</option>
               </select>
             </div>
@@ -156,7 +164,7 @@ export function renderVehicleTemplateModalUI() {
                 <label style="min-width:65px;">出力配置:</label>
                 <select id="sel-vt-layout">
                   <option value="compressed" selected>圧縮配置 (_c)</option>
-                  <option value="standard">標準配置 (_s / 512×64倍数)</option>
+                  <option value="standard">標準配置 (_s / 512×64・1024×128倍数)</option>
                 </select>
                 <label style="min-width:65px; margin-left:6px;">区切り色:</label>
                 <select id="sel-vt-sep-color">

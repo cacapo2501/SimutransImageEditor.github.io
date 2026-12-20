@@ -2,6 +2,7 @@
 import { loadImageAsync } from './project-io.js';
 import { Layer } from './layer.js';
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
+import { getRoofLayoutMetrics } from './roof-equipment-pak128.js';
 import { detectBaseImageRowSpec, resolveTargetLayoutForBase } from './roof-row-manager.js';
 import {
   buildBaseMaskUnderlayCanvas,
@@ -145,62 +146,58 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   });
 }
 
-// テンプレートまたはベース画像から1行分（または全行分）を下敷きとしてプレビューへ描画する
-function drawUnderlayForPreview(ctx, srcImg, { length, layoutMode, rects, outW, outH, activeRowIdx, previewAllRows, rowCount }) {
+// テンプレートまたはベース画像から1行分（または全行分）を下敷きとしてプレビューへ描画する (pak64 / pak128)
+function drawUnderlayForPreview(ctx, srcImg, { length, layoutMode, pakSize = 'pak64', rects, outW, outH, activeRowIdx, previewAllRows, rowCount }) {
   const uw = srcImg.naturalWidth || srcImg.width;
   const uh = srcImg.naturalHeight || srcImg.height;
   if (!uw || !uh) return;
 
   const srcSpec = detectBaseImageRowSpec(srcImg, length);
-  const isSrcStd = srcSpec.recognized ? srcSpec.layoutMode === 'standard' : (uw === 512);
-  const srcCmpInfo = getVehicleDirectionRects(srcSpec.layoutMode === 'compressed' ? srcSpec.length : length, 'compressed');
-  const dstCmpInfo = getVehicleDirectionRects(length, 'compressed');
-  const srcStepY = isSrcStd ? 64 : (srcCmpInfo.outH + 1);
+  const srcPak = srcSpec.recognized ? (srcSpec.pakSize || pakSize) : pakSize;
+  const isSrcStd = srcSpec.recognized ? srcSpec.layoutMode === 'standard' : (uw === (srcPak === 'pak128' ? 1024 : 512));
+  const srcLen = srcSpec.layoutMode === 'compressed' ? srcSpec.length : length;
+  const srcCmpInfo = getVehicleDirectionRects(srcLen, 'compressed', srcPak);
+  const dstCmpInfo = getVehicleDirectionRects(length, 'compressed', pakSize);
+  const { stdW, stdH, topPad } = getRoofLayoutMetrics(length, layoutMode, pakSize);
+  const srcStepY = isSrcStd ? (srcPak === 'pak128' ? 128 : 64) : (srcCmpInfo.outH + 1);
   const srcRows = Math.max(1, Math.floor((uh + (isSrcStd ? 0 : 1)) / srcStepY));
-  const dstStepY = layoutMode === 'compressed' ? (dstCmpInfo.outH + 1) : 64;
+  const dstStepY = layoutMode === 'compressed' ? (dstCmpInfo.outH + 1) : stdH;
 
   const drawOneRow = (srcRow, dstRow) => {
-    const rSrc = Math.min(srcRow, srcRows - 1);
-    const syOff = rSrc * srcStepY;
+    const syOff = Math.min(srcRow, srcRows - 1) * srcStepY;
     const dyOff = dstRow * dstStepY;
     if (layoutMode === 'compressed') {
       if (!isSrcStd && uw === dstCmpInfo.outW && syOff + dstCmpInfo.outH <= uh) {
         ctx.drawImage(srcImg, 0, syOff, dstCmpInfo.outW, dstCmpInfo.outH, 0, dyOff, dstCmpInfo.outW, dstCmpInfo.outH);
-      } else if (isSrcStd && syOff + 64 <= uh) {
-        const stdRects = getVehicleDirectionRects(length, 'standard').rects;
+      } else if (isSrcStd && syOff + stdH <= uh) {
+        const stdRects = getVehicleDirectionRects(length, 'standard', pakSize).rects;
         Object.values(rects).forEach((dr) => {
           const sr = stdRects[dr.dir];
-          ctx.drawImage(srcImg, sr.x, syOff + sr.y, sr.w, sr.h, dr.x, dyOff, dr.w, dr.h);
+          const cpTop = Math.min(topPad, sr.y, dr.y);
+          ctx.drawImage(srcImg, sr.x, syOff + sr.y - cpTop, sr.w, sr.h + cpTop, dr.x, dyOff + dr.y - cpTop, dr.w, dr.h + cpTop);
         });
       } else if (!isSrcStd && syOff + srcCmpInfo.outH <= uh) {
         Object.values(srcCmpInfo.rects).forEach((sr) => {
           const dr = rects[sr.dir];
-          const cw = Math.min(sr.w, dr.w);
-          const ch = Math.min(sr.h, dr.h);
-          if (sr.x + cw <= uw) ctx.drawImage(srcImg, sr.x, syOff + sr.y, cw, ch, dr.x + Math.round((dr.w - cw) / 2), dyOff, cw, ch);
+          const cw = Math.min(sr.w, dr.w), cpTop = Math.min(topPad, sr.y, dr.y), ch = Math.min(sr.h, dr.h) + cpTop;
+          if (sr.x + cw <= uw) ctx.drawImage(srcImg, sr.x, syOff + sr.y - cpTop, cw, ch, dr.x + Math.round((dr.w - cw) / 2), dyOff + dr.y - cpTop, cw, ch);
         });
       }
-    } else if (isSrcStd && syOff + 64 <= uh) {
-      ctx.drawImage(srcImg, 0, syOff, 512, 64, 0, dyOff, 512, 64);
+    } else if (isSrcStd && syOff + stdH <= uh && uw === stdW) {
+      ctx.drawImage(srcImg, 0, syOff, stdW, stdH, 0, dyOff, stdW, stdH);
     } else {
       Object.values(srcCmpInfo.rects).forEach((cr) => {
         const dr = rects[cr.dir];
-        const cw = Math.min(cr.w, dr.w);
-        const ch = Math.min(cr.h, dr.h);
+        const cpTop = Math.min(topPad, cr.y, dr.y);
+        const cw = Math.min(cr.w, dr.w), ch = Math.min(cr.h, dr.h) + cpTop;
         const dx = dr.x + Math.round((dr.w - cw) / 2);
-        const dy = dyOff + dr.y + (cr.dir === 'S' || cr.dir === 'E' || cr.dir === 'SE' ? (dr.h - ch) : 0);
-        if (cr.x + cw <= uw && syOff + cr.y + ch <= uh) {
-          ctx.drawImage(srcImg, cr.x, syOff + cr.y, cw, ch, dx, dy, cw, ch);
-        }
+        const dy = dyOff + dr.y - cpTop + (cr.dir === 'S' || cr.dir === 'E' || cr.dir === 'SE' ? (dr.h - Math.min(cr.h, dr.h)) : 0);
+        if (cr.x + cw <= uw && syOff + cr.y - cpTop + ch <= uh) ctx.drawImage(srcImg, cr.x, syOff + cr.y - cpTop, cw, ch, dx, dy, cw, ch);
       });
     }
   };
-
-  if (previewAllRows && rowCount > 1) {
-    for (let r = 0; r < rowCount; r++) drawOneRow(r, r);
-  } else {
-    drawOneRow(activeRowIdx, 0);
-  }
+  if (previewAllRows && rowCount > 1) { for (let r = 0; r < rowCount; r++) drawOneRow(r, r); }
+  else drawOneRow(activeRowIdx, 0);
 }
 
 // 8方向 3D プレビューキャンバスを更新する（参考屋根下敷きON時は下にベース/テンプレート屋根を表示）
@@ -220,23 +217,24 @@ export function drawRoofPreviewCanvas({
   const zoomLbl = document.getElementById('lbl-re-zoom');
   if (!prevCanvas) return null;
 
+  const pakSize = renderOpts.pakSize === 'pak128' ? 'pak128' : 'pak64';
   const rows = Array.isArray(rowConfigs) && rowConfigs.length > 0 ? rowConfigs : [state];
   const isMulti = previewAllRows && rows.length > 1;
   const generated = isMulti
     ? renderMultiRowRoofEquipment8Dirs(rows, renderOpts)
     : renderRoofEquipment8Dirs(state, renderOpts);
-  const { length, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode);
+  const { length, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode, pakSize);
   const outW = generated.width;
   const outH = generated.height;
 
   if (outInfo) {
     const modeName = renderOpts.layoutMode === 'compressed' ? '圧縮配置' : '標準配置';
     const rowLabel = rows.length > 1 ? ` / 全${rows.length}行` : '';
-    const resolved = baseImg ? resolveTargetLayoutForBase(baseImg, renderOpts.layoutMode, renderOpts.length, state?.app?.baseName || '') : null;
+    const resolved = baseImg ? resolveTargetLayoutForBase(baseImg, renderOpts.layoutMode, renderOpts.length, state?.app?.baseName || '', pakSize) : null;
     const convNote = resolved?.converted
       ? ` ※ベース適用時は${resolved.layoutMode === 'compressed' ? '圧縮配置' : '標準配置'}へ自動変換`
       : '';
-    outInfo.textContent = `出力: ${outW}×${outH}px (${modeName}${rowLabel} / 屋根なし・機器のみ)${convNote}`;
+    outInfo.textContent = `出力: ${outW}×${outH}px [${pakSize}] (${modeName}${rowLabel} / 屋根なし・機器のみ)${convNote}`;
   }
 
   prevCanvas.width = outW;
@@ -260,6 +258,7 @@ export function drawRoofPreviewCanvas({
     drawUnderlayForPreview(ctx, srcUnderlay, {
       length,
       layoutMode: renderOpts.layoutMode,
+      pakSize,
       rects,
       outW,
       outH,
@@ -271,7 +270,8 @@ export function drawRoofPreviewCanvas({
     const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, {
       targetRow: isMulti ? -1 : 0,
       length,
-      layoutMode: renderOpts.layoutMode
+      layoutMode: renderOpts.layoutMode,
+      pakSize
     });
     if (merged) ctx.drawImage(merged, 0, 0);
 
@@ -370,7 +370,7 @@ export function exportMapsToPng(state) {
 }
 
 // レンダリング結果の屋上機器キャンバスをストラクチャーレイヤーとしてアプリへ追加する
-export function addRoofAsStructureLayer(app, roofCanvas, length, transparentE7ffff = false) {
+export function addRoofAsStructureLayer(app, roofCanvas, length, transparentE7ffff = false, pakSize = 'pak64') {
   if (!app || !app.baseImage) {
     alert('先にベース画像を開くか、新規作成してください。');
     return false;
@@ -379,7 +379,7 @@ export function addRoofAsStructureLayer(app, roofCanvas, length, transparentE7ff
   const rw = roofCanvas.width;
   const rh = roofCanvas.height;
   const layer = new Layer({
-    name: `roof_equip_len${length}.png`,
+    name: `roof_equip_${pakSize === 'pak128' ? 'pak128_' : ''}len${length}.png`,
     imageElement: roofCanvas,
     canvasW: app.baseW,
     canvasH: app.baseH,

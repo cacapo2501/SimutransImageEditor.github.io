@@ -6,13 +6,21 @@ import {
 } from './roof-equipment-projection.js';
 import { PANTOGRAPH_TYPES } from './roof-pantograph-templates.js';
 import { inferVehicleLengthFromName } from './vehicle-template-builder.js';
+import {
+  PAK128_STD_WIDTH,
+  PAK128_TILE_SIZE,
+  isPak128StandardSize,
+  findPak128CompressedSpecByWidth,
+  detectVehiclePakSize,
+  PAK128_CMP_TOP_PAD
+} from './pak128-vehicle-layout.js';
 
 export const ROOF_GRID_WIDTH = 12;
 export const ROOF_GRID_ROWS_PER_LEN = 4;
 
 // 空の1行分屋上機器構成を生成する
 export function createEmptyRowConfig(length = 8, pantographs = [], roofOffsetY = DEFAULT_ROOF_OFFSET_Y) {
-  const len = Math.max(4, Math.min(12, parseInt(length, 10) || 8));
+  const len = Math.max(3, Math.min(12, parseInt(length, 10) || 8));
   const gridW = ROOF_GRID_WIDTH;
   const gridH = ROOF_GRID_ROWS_PER_LEN * len;
   const pList = Array.isArray(pantographs) ? pantographs : [];
@@ -54,7 +62,7 @@ export function cloneRowConfig(src, allocPantoId) {
 
 // 1行分の構成を新しい車体長(length)へリサイズする
 export function resizeRowConfigLength(cfg, nextLen) {
-  const len = Math.max(4, Math.min(12, parseInt(nextLen, 10) || 8));
+  const len = Math.max(3, Math.min(12, parseInt(nextLen, 10) || 8));
   const gridW = cfg.gridW || ROOF_GRID_WIDTH;
   const prevH = cfg.gridH || (ROOF_GRID_ROWS_PER_LEN * (cfg.length || 8));
   const nextH = ROOF_GRID_ROWS_PER_LEN * len;
@@ -79,17 +87,38 @@ export function resizeRowConfigLength(cfg, nextLen) {
   cfg.colorMap = nc;
 }
 
-// ベース画像サイズ・ファイル名からレイアウト方式・車体長・行数を自動推定する
+// ベース画像サイズ・ファイル名から pak規格・レイアウト方式・車体長・行数を自動推定する
 export function detectBaseImageRowSpec(baseImg, fallbackLength = 8, baseName = '') {
   const bw = baseImg?.naturalWidth || baseImg?.width || 0;
   const bh = baseImg?.naturalHeight || baseImg?.height || 0;
-  const defLen = Math.max(4, Math.min(12, parseInt(fallbackLength, 10) || 8));
-  if (!bw || !bh) return { layoutMode: 'standard', rows: 1, length: defLen, recognized: false };
+  const defLen = Math.max(3, Math.min(12, parseInt(fallbackLength, 10) || 8));
+  if (!bw || !bh) return { pakSize: 'pak64', layoutMode: 'standard', rows: 1, length: defLen, recognized: false };
+
+  if (isPak128StandardSize(bw, bh)) {
+    const inferred = inferVehicleLengthFromName(baseName);
+    const stdLen = (inferred && inferred >= 3 && inferred <= 12) ? inferred : defLen;
+    return {
+      pakSize: 'pak128',
+      layoutMode: 'standard',
+      rows: Math.max(1, Math.min(16, Math.floor(bh / PAK128_TILE_SIZE) || 1)),
+      length: stdLen,
+      recognized: true
+    };
+  }
+
+  const p128Cmp = detectVehiclePakSize(bw, bh, 'auto', baseName) === 'pak128'
+    ? findPak128CompressedSpecByWidth(bw, bh)
+    : null;
+  if (p128Cmp) {
+    const rows = Math.max(1, Math.min(16, Math.floor((bh + 1) / (p128Cmp.unitH + 1)) || 1));
+    return { pakSize: 'pak128', layoutMode: 'compressed', rows, length: p128Cmp.length, recognized: true };
+  }
 
   if (bw === 512 && bh >= 64) {
     const inferred = inferVehicleLengthFromName(baseName);
-    const stdLen = (inferred && inferred >= 4 && inferred <= 12) ? inferred : defLen;
+    const stdLen = (inferred && inferred >= 3 && inferred <= 12) ? inferred : defLen;
     return {
+      pakSize: 'pak64',
       layoutMode: 'standard',
       rows: Math.max(1, Math.min(16, Math.floor(bh / 64) || 1)),
       length: stdLen,
@@ -98,19 +127,19 @@ export function detectBaseImageRowSpec(baseImg, fallbackLength = 8, baseName = '
   }
 
   // 圧縮配置の幅・高さに一致する車両長を探索（現在長を優先）
-  const candidates = [defLen, 8, 4, 5, 6, 7, 9, 10, 11, 12];
+  const candidates = [defLen, 8, 3, 4, 5, 6, 7, 9, 10, 11, 12];
   for (const len of candidates) {
-    const u = getVehicleDirectionRects(len, 'compressed');
+    const u = getVehicleDirectionRects(len, 'compressed', 'pak64');
     if (Math.abs(bw - u.outW) <= 1) {
       const rows = Math.max(1, Math.min(16, Math.floor((bh + 1) / (u.outH + 1)) || 1));
-      return { layoutMode: 'compressed', rows, length: len, recognized: true };
+      return { pakSize: 'pak64', layoutMode: 'compressed', rows, length: len, recognized: true };
     }
   }
 
-  return { layoutMode: 'standard', rows: 1, length: defLen, recognized: false };
+  return { pakSize: 'pak64', layoutMode: 'standard', rows: 1, length: defLen, recognized: false };
 }
 
-// 屋上機器キャンバス（標準512×64倍数 ↔ 圧縮配置）を別レイアウトへ変換する
+// 屋上機器キャンバス（標準 ↔ 圧縮配置, pak64/pak128 対応）を別レイアウトへ変換する
 export function convertRoofCanvasLayout(srcCanvas, targetLayout, fallbackLength = 8, createCanvas = null) {
   if (!srcCanvas) return null;
   const sw = srcCanvas.naturalWidth || srcCanvas.width || 0;
@@ -120,13 +149,16 @@ export function convertRoofCanvasLayout(srcCanvas, targetLayout, fallbackLength 
   const srcSpec = detectBaseImageRowSpec(srcCanvas, fallbackLength);
   if (!srcSpec.recognized || srcSpec.layoutMode === targetLayout) return srcCanvas;
 
-  const len = targetLayout === 'standard' ? srcSpec.length : (Math.max(4, Math.min(12, parseInt(fallbackLength, 10) || srcSpec.length)));
-  const srcInfo = getVehicleDirectionRects(srcSpec.length, srcSpec.layoutMode);
-  const dstInfo = getVehicleDirectionRects(len, targetLayout);
-  const srcStepY = srcSpec.layoutMode === 'compressed' ? (srcInfo.outH + 1) : 64;
-  const dstStepY = targetLayout === 'compressed' ? (dstInfo.outH + 1) : 64;
+  const pakSize = srcSpec.pakSize || 'pak64';
+  const stdH = pakSize === 'pak128' ? PAK128_TILE_SIZE : 64;
+  const topPad = pakSize === 'pak128' ? PAK128_CMP_TOP_PAD : 0;
+  const len = targetLayout === 'standard' ? srcSpec.length : (Math.max(3, Math.min(12, parseInt(fallbackLength, 10) || srcSpec.length)));
+  const srcInfo = getVehicleDirectionRects(srcSpec.length, srcSpec.layoutMode, pakSize);
+  const dstInfo = getVehicleDirectionRects(len, targetLayout, pakSize);
+  const srcStepY = srcSpec.layoutMode === 'compressed' ? (srcInfo.outH + 1) : stdH;
+  const dstStepY = targetLayout === 'compressed' ? (dstInfo.outH + 1) : stdH;
   const rows = Math.max(1, Math.floor((sh + (srcSpec.layoutMode === 'compressed' ? 1 : 0)) / srcStepY));
-  const dstH = targetLayout === 'compressed' ? (dstStepY * rows - 1) : (64 * rows);
+  const dstH = targetLayout === 'compressed' ? (dstStepY * rows - 1) : (stdH * rows);
 
   const makeCanvas = createCanvas || ((w, h) => {
     const c = document.createElement('canvas');
@@ -145,6 +177,18 @@ export function convertRoofCanvasLayout(srcCanvas, targetLayout, fallbackLength 
     Object.values(srcInfo.rects).forEach((sr) => {
       const dr = dstInfo.rects[sr.dir];
       if (!dr) return;
+      if (pakSize === 'pak128') {
+        const copyTop = Math.min(topPad, srcSpec.layoutMode === 'standard' ? sr.y : topPad, targetLayout === 'standard' ? dr.y : topPad);
+        const cw = Math.min(sr.w, dr.w);
+        const ch = Math.min(sr.h + copyTop, dr.h + copyTop);
+        const dx = dr.x + Math.round((dr.w - cw) / 2);
+        const sy = syOff + (sr.y - copyTop);
+        const dy = dyOff + (dr.y - copyTop);
+        if (sr.x + cw <= sw && sy >= 0 && sy + ch <= sh) {
+          ctx.drawImage(srcCanvas, sr.x, sy, cw, ch, dx, dy, cw, ch);
+        }
+        return;
+      }
       const cw = Math.min(sr.w, dr.w);
       const ch = Math.min(sr.h, dr.h);
       const dx = dr.x + Math.round((dr.w - cw) / 2);
@@ -158,19 +202,21 @@ export function convertRoofCanvasLayout(srcCanvas, targetLayout, fallbackLength 
 }
 
 // プレビュー表示領域幅に合わせて初期ズーム倍率（標準は全8方向が見える倍率）を計算する
-export function computeFitPreviewZoom(layoutMode, viewportWidth = 0) {
-  if (layoutMode !== 'standard') return 3.0;
+export function computeFitPreviewZoom(layoutMode, viewportWidth = 0, pakSize = 'pak64') {
+  if (layoutMode !== 'standard') return pakSize === 'pak128' ? 2.0 : 3.0;
+  const stdW = pakSize === 'pak128' ? PAK128_STD_WIDTH : 512;
   const avail = viewportWidth > 0 ? Math.max(256, viewportWidth - 28) : 768;
-  const raw = Math.floor((avail / 512) * 2) / 2;
+  const raw = Math.floor((avail / stdW) * 2) / 2;
   return Math.max(0.5, Math.min(2.0, raw));
 }
 
-// ベース画像に合わせて出力配置と適用先モードを解決する（未認識画像はUI選択を優先）
-export function resolveTargetLayoutForBase(baseImg, requestedLayout, fallbackLength = 8, baseName = '') {
-  if (!baseImg) return { layoutMode: requestedLayout, converted: false, baseSpec: null };
+// ベース画像に合わせて出力配置・pak規格と適用先モードを解決する（未認識画像はUI選択を優先）
+export function resolveTargetLayoutForBase(baseImg, requestedLayout, fallbackLength = 8, baseName = '', fallbackPakSize = 'pak64') {
+  if (!baseImg) return { pakSize: fallbackPakSize, layoutMode: requestedLayout, converted: false, baseSpec: null };
   const baseSpec = detectBaseImageRowSpec(baseImg, fallbackLength, baseName);
-  if (!baseSpec.recognized) return { layoutMode: requestedLayout, converted: false, baseSpec };
+  if (!baseSpec.recognized) return { pakSize: fallbackPakSize, layoutMode: requestedLayout, converted: false, baseSpec };
   return {
+    pakSize: baseSpec.pakSize || fallbackPakSize,
     layoutMode: baseSpec.layoutMode,
     converted: baseSpec.layoutMode !== requestedLayout,
     baseSpec

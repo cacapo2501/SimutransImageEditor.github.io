@@ -5,7 +5,8 @@ import { renderRoofEquipmentModalUI } from './ui-roof-equipment-modal.js';
 import {
   PANTOGRAPH_COLOR_PRESETS, ROOF_EQUIPMENT_STAMPS
 } from './roof-pantograph-templates.js';
-import { resolveRoofOffsetY } from './roof-equipment-projection.js';
+import { resolveRoofOffsetY, getMaxRoofEquipHeight } from './roof-equipment-projection.js';
+import { getRoofUnderlayUrl, syncRoofModalPakUI } from './roof-equipment-pak128.js';
 import {
   renderMultiRowRoofEquipment8Dirs, compositeRoofOnBaseCanvas
 } from './roof-equipment-renderer.js';
@@ -24,6 +25,7 @@ export class RoofEquipmentController {
     this.pickFileFn = pickFileFn;
     this.initialized = false;
 
+    this.pakSize = 'pak64';
     this.length = 8;
     this.gridW = 12;
     this.gridH = 32;
@@ -101,15 +103,23 @@ export class RoofEquipmentController {
     this.initialized = true;
   }
 
-  _fitPreviewZoom(layoutMode) {
+  _fitPreviewZoom(layoutMode, pakSize = this.pakSize) {
     const vp = document.getElementById('re-preview-viewport');
-    this.previewZoom = computeFitPreviewZoom(layoutMode, vp?.clientWidth || 0);
+    this.previewZoom = computeFitPreviewZoom(layoutMode, vp?.clientWidth || 0, pakSize);
+  }
+
+  _setPakSize(nextPak, resetMaxH = false) {
+    this.pakSize = nextPak === 'pak128' ? 'pak128' : 'pak64';
+    syncRoofModalPakUI(this.pakSize, resetMaxH);
+    this._fitPreviewZoom(document.getElementById('sel-re-layout')?.value || 'standard', this.pakSize);
+    this._redrawPreview();
+    this._ensureUnderlayLoaded().then(() => this._redrawPreview());
   }
 
   async open() {
     this._ensureInitialized();
     const curVehLen = parseInt(document.getElementById('inp-vehicle-length')?.value, 10);
-    const preferredLen = (Number.isFinite(curVehLen) && curVehLen >= 4 && curVehLen <= 12) ? curVehLen : this.length;
+    const preferredLen = (Number.isFinite(curVehLen) && curVehLen >= 3 && curVehLen <= 12) ? curVehLen : this.length;
     const selLayout = document.getElementById('sel-re-layout');
     let nextLayout = selLayout?.value || 'standard';
     let shouldFitZoom = !this._lastBaseKey;
@@ -117,9 +127,12 @@ export class RoofEquipmentController {
     if (this.app?.baseImage) {
       const bw = this.app.baseImage.naturalWidth || this.app.baseImage.width || 0;
       const bh = this.app.baseImage.naturalHeight || this.app.baseImage.height || 0;
-      const baseKey = `${this.app.baseName || ''}|${bw}x${bh}`;
-      const isNewBase = baseKey !== this._lastBaseKey;
       const spec = detectBaseImageRowSpec(this.app.baseImage, preferredLen, this.app.baseName || '');
+      const baseKey = `${this.app.baseName || ''}|${bw}x${bh}|${spec.pakSize || 'pak64'}`;
+      const isNewBase = baseKey !== this._lastBaseKey;
+      const pakChanged = isNewBase && spec.recognized && spec.pakSize !== this.pakSize;
+      if (spec.recognized) this.pakSize = spec.pakSize || 'pak64';
+      syncRoofModalPakUI(this.pakSize, pakChanged);
       nextLayout = spec.layoutMode;
       if (selLayout) selLayout.value = spec.layoutMode;
       if (spec.length !== this.length) this._resizeLength(spec.length, true);
@@ -134,8 +147,11 @@ export class RoofEquipmentController {
       } else if (spec.rows > this.rowConfigs.length) {
         while (this.rowConfigs.length < spec.rows) this.rowConfigs.push(createEmptyRowConfig(this.length, []));
       }
-    } else if (preferredLen !== this.length) {
-      this._resizeLength(preferredLen, true);
+    } else {
+      const domPak = document.getElementById('sel-vehicle-pak')?.value;
+      if (domPak === 'pak128' || domPak === 'pak64') this.pakSize = domPak;
+      syncRoofModalPakUI(this.pakSize, false);
+      if (preferredLen !== this.length) this._resizeLength(preferredLen, true);
     }
 
     const selLen = document.getElementById('sel-re-length');
@@ -144,7 +160,7 @@ export class RoofEquipmentController {
     if (!modal) return;
     if (typeof modal.showModal === 'function') modal.showModal();
     else modal.setAttribute('open', '');
-    if (shouldFitZoom) this._fitPreviewZoom(nextLayout);
+    if (shouldFitZoom) this._fitPreviewZoom(nextLayout, this.pakSize);
     this._syncPantoControls();
     this._redrawAll();
     await this._ensureUnderlayLoaded();
@@ -235,7 +251,7 @@ export class RoofEquipmentController {
   }
 
   _resizeLength(nextLen, silent = false) {
-    const len = Math.max(4, Math.min(12, parseInt(nextLen, 10) || 8));
+    const len = Math.max(3, Math.min(12, parseInt(nextLen, 10) || 8));
     this._commitActiveRowMeta();
     if (len === this.length && this.rowConfigs.every(c => c.length === len)) return;
     if (!silent) this._pushUndo();
@@ -247,12 +263,15 @@ export class RoofEquipmentController {
   }
 
   _getRenderOpts() {
+    const pakSize = this.pakSize === 'pak128' ? 'pak128' : 'pak64';
+    const maxAllowed = getMaxRoofEquipHeight(pakSize);
     const maxH = parseFloat(document.getElementById('inp-re-max-h')?.value);
     const rawOy = document.getElementById('inp-re-roof-oy')?.value;
     const oy = (rawOy !== undefined && rawOy !== '') ? resolveRoofOffsetY(rawOy) : resolveRoofOffsetY(this.roofOffsetY);
     return {
+      pakSize,
       length: this.length,
-      maxHeightPx: Number.isFinite(maxH) ? Math.max(0.1, Math.min(4.0, maxH)) : 4.0,
+      maxHeightPx: Number.isFinite(maxH) ? Math.max(0.1, Math.min(maxAllowed, maxH)) : maxAllowed,
       roofOffsetY: oy,
       smooth: Boolean(document.getElementById('chk-re-smooth')?.checked),
       shading: document.getElementById('chk-re-shading')?.checked !== false,
@@ -264,17 +283,9 @@ export class RoofEquipmentController {
   }
 
   async _ensureUnderlayLoaded() {
-    const key = String(this.length);
+    const key = `${this.pakSize}:${this.length}`;
     if (this.underlayCache.has(key)) return this.underlayCache.get(key);
-    const urlMap = {
-      '4': './templates/body/loco_len40_0nowin_c4def.png',
-      '5': './templates/body/zairai_len50_0nowin_c5def.png',
-      '6': './templates/body/zairai_len60_0nowin_c6def.png',
-      '7': './templates/body/zairai_len70_0nowin_c7def.png',
-      '8': './templates/body/zairai_len80_0nowin_c8def.png',
-      '10': './templates/body/bullet_lenA0_0nowin_cAdef.png'
-    };
-    const url = urlMap[key] || urlMap['8'];
+    const url = getRoofUnderlayUrl(this.length, this.pakSize);
     try {
       const img = await loadImageAsync(url);
       this.underlayCache.set(key, img);
@@ -327,7 +338,7 @@ export class RoofEquipmentController {
     const opts = this._getRenderOpts();
     const showUnderlay = Boolean(document.getElementById('chk-re-underlay')?.checked);
     const previewAllRows = Boolean(document.getElementById('chk-re-preview-all')?.checked);
-    const fallbackImg = this.underlayCache.get(String(this.length)) || null;
+    const fallbackImg = this.underlayCache.get(`${this.pakSize}:${this.length}`) || null;
     const baseImg = this.app?.baseImage || null;
     this.generatedCanvas = drawRoofPreviewCanvas({
       state: this,
@@ -366,10 +377,10 @@ export class RoofEquipmentController {
     const opts = this._getRenderOpts();
     const rows = this.getRowConfigsForExport();
     // ベース画像が車両フォーマットの場合、UI上の配置選択と異なっていてもベース配置に合わせて合成する
-    const target = resolveTargetLayoutForBase(app.baseImage, opts.layoutMode, this.length, app.baseName || '');
-    const roof = renderMultiRowRoofEquipment8Dirs(rows, { ...opts, layoutMode: target.layoutMode, bgMode: 'transparent' });
+    const target = resolveTargetLayoutForBase(app.baseImage, opts.layoutMode, this.length, app.baseName || '', opts.pakSize);
+    const roof = renderMultiRowRoofEquipment8Dirs(rows, { ...opts, pakSize: target.pakSize, layoutMode: target.layoutMode, bgMode: 'transparent' });
     const merged = compositeRoofOnBaseCanvas(app.baseImage, roof, {
-      targetRow: -1, length: this.length, layoutMode: target.layoutMode
+      targetRow: -1, length: this.length, layoutMode: target.layoutMode, pakSize: target.pakSize
     });
     if (!merged) return;
     const reset = !document.getElementById('chk-keep-state-on-base-load')?.checked;
