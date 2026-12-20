@@ -1,8 +1,10 @@
 // makeobj (.pak コンパイル ＆ ja.tab 編集・保存 ＆ AI設定支援) 専用モーダル UI テンプレート
+import { buildPakArgOptionsHtml } from './makeobj-pak-size.js';
 
 export function renderMakeobjCompileModalUI() {
   if (document.getElementById('modal-makeobj-compile')) return;
   const container = document.getElementById('modal-container') || document.body;
+  const pakOpts = buildPakArgOptionsHtml({ includeCustom: true });
 
   container.insertAdjacentHTML('beforeend', `
     <dialog id="modal-makeobj-compile">
@@ -26,16 +28,10 @@ export function renderMakeobjCompileModalUI() {
               <div class="dat-field-grid">
                 <div class="dat-field">
                   <label>pak サイズ指定</label>
-                  <select id="sel-mk-pak-arg">
-                    <option value="pak">pak (64px標準)</option>
-                    <option value="pak32">pak32</option>
-                    <option value="pak48">pak48</option>
-                    <option value="pak64">pak64</option>
-                    <option value="pak96">pak96</option>
-                    <option value="pak128">pak128</option>
-                    <option value="pak192">pak192</option>
-                    <option value="pak256">pak256</option>
-                  </select>
+                  <div class="row" style="gap:4px;">
+                    <select id="sel-mk-pak-arg" style="flex:1;">${pakOpts}</select>
+                    <input type="number" id="inp-mk-pak-custom" min="16" max="512" step="1" value="64" style="width:62px; display:none;" title="pak数値 (例: 80 → pak80 / 160 → pak160)">
+                  </div>
                 </div>
                 <div class="dat-field">
                   <label>出力 .pak ファイル名 (1ファイルに結合)</label>
@@ -123,8 +119,10 @@ export function renderMakeobjCompileModalUI() {
 
         <footer class="dat-footer">
           <button type="button" id="btn-mk-license-foot">📜 Artistic License 1.0 / ソース情報</button>
-          <div class="row" style="margin-left:auto; width:auto;">
-            <button type="button" id="btn-mk-compile" class="btn-primary">⚙️ 1つの .pak にコンパイルして保存</button>
+          <div class="row" style="margin-left:auto; width:auto; gap:6px;">
+            <label for="sel-mk-pak-arg-foot" style="font-size:11px; color:#ccc; white-space:nowrap;">pakサイズ:</label>
+            <select id="sel-mk-pak-arg-foot" style="width:auto; min-width:112px; background:#1a1a1a; border:1px solid #555; color:#eee; padding:4px 6px; border-radius:3px; font-size:11px;" title="コンパイル対象の pak サイズ">${pakOpts}</select>
+            <button type="button" id="btn-mk-compile" class="btn-primary">⚙️ pak で1つの .pak にコンパイルして保存</button>
             <button type="button" id="btn-mk-close">✕ 閉じる</button>
           </div>
         </footer>

@@ -139,7 +139,7 @@ export class DatGeneratorController {
     if (initialObjType && DAT_OBJECT_TEMPLATES[initialObjType]) {
       this.currentObjType = initialObjType;
     }
-    runAutoExpandForDat(this, this.currentObjType); // 車両・CityCarの圧縮配置を標準配置へ自動変換
+    runAutoExpandForDat(this, this.currentObjType); this.makeobjModalCtrl?.syncDefaultPakArg?.(); // 圧縮展開・pak既定値同期
 
     this.syncImagePrefixWithApp();
     const defaultObjName = DAT_OBJECT_TEMPLATES[this.currentObjType]?.defaults?.name;
@@ -159,8 +159,7 @@ export class DatGeneratorController {
 
     const modal = document.getElementById('modal-dat-generator');
     if (!modal) return;
-    if (typeof modal.showModal === 'function') modal.showModal();
-    else modal.setAttribute('open', '');
+    if (typeof modal.showModal === 'function') modal.showModal(); else modal.setAttribute('open', '');
   }
 
   _syncCommonInputsFromState() {

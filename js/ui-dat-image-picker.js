@@ -24,10 +24,12 @@ export function renderDatImagePickerModalUI() {
           <button type="button" class="btn-dat-picker-preset" data-w="96" data-h="96">96</button>
           <button type="button" class="btn-dat-picker-preset" data-w="128" data-h="128">128</button>
           <button type="button" class="btn-dat-picker-preset" data-w="192" data-h="192">192</button>
+          <button type="button" class="btn-dat-picker-preset" data-w="256" data-h="256">256</button>
           <input type="number" id="inp-dat-picker-tw" class="dat-picker-tile-input" value="64" min="8" max="1024">
           <span class="dat-picker-tb-unit">×</span>
           <input type="number" id="inp-dat-picker-th" class="dat-picker-tile-input" value="64" min="8" max="1024">
           <span class="dat-picker-tb-unit">px</span>
+          <span id="lbl-dat-picker-pak" class="dat-status-badge" title="反映時にコンパイルのデフォルト pak サイズになります">pak (64)</span>
 
           <span class="dat-picker-tb-lbl" style="margin-left:4px;">形式:</span>
           <select id="sel-dat-picker-format">
@@ -195,13 +197,18 @@ export function syncDatPickerPerKeyBar(activeItem, entries, selectedKeyIdx, mode
   }
 }
 
-// タイルサイズプリセットボタンの選択状態を同期する
+// タイルサイズプリセットボタンの選択状態とpakバッジを同期する
 export function syncDatPickerPresetUI(tileW, tileH) {
   document.querySelectorAll('.btn-dat-picker-preset').forEach((btn) => {
     const bw = parseInt(btn.dataset.w, 10);
     const bh = parseInt(btn.dataset.h, 10);
     btn.classList.toggle('active', bw === tileW && bh === tileH);
   });
+  const pakBadge = document.getElementById('lbl-dat-picker-pak');
+  if (pakBadge) {
+    const sz = Math.max(16, Math.min(512, parseInt(tileW, 10) || 64));
+    pakBadge.textContent = sz === 64 ? 'pak (64)' : `pak${sz}`;
+  }
 }
 
 // ピッカーのビューポートカーソル状態を同期する

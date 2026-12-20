@@ -1,6 +1,7 @@
 // makeobj (.pak コンパイル設定) ＆ ja.tab 日本語翻訳の AI 設定支援モジュール
 import { loadGeminiConfig, requestDatFromGemini, extractJsonText, pasteClipboardIntoTextarea } from './dat-ai-service.js';
 import { parseDatObjectsSummary, collectJaTabEntries, buildJaTabText } from './ja-tab-helper.js';
+import { applyPakArgToUi } from './makeobj-pak-size.js';
 
 const VALID_PAK_ARGS = new Set(['pak', 'pak32', 'pak48', 'pak64', 'pak96', 'pak128', 'pak192', 'pak256']);
 
@@ -115,8 +116,7 @@ export function applyMakeobjAssistToModal(ctrl, res) {
   const adviceEl = document.getElementById('lbl-mk-ai-advice');
 
   if (selPak && res.recommendedPakArg) {
-    selPak.value = res.recommendedPakArg;
-    selPak.dataset.userEdited = '1';
+    applyPakArgToUi(res.recommendedPakArg, { markEdited: true, app: ctrl.app });
   }
   if (inpPak && res.recommendedPakFilename && !inpPak.dataset.userEdited) {
     inpPak.value = res.recommendedPakFilename;

@@ -117,8 +117,9 @@ export function detectVehiclePakSize(width, height, hint = 'auto', baseName = ''
   const w = parseInt(width, 10) || 0;
   const h = parseInt(height, 10) || 0;
   if (isPak128StandardSize(w, h)) return 'pak128';
-  if (w === 512 && h >= 64 && h % 64 === 0) return 'pak64';
   const nameHint128 = /pak128/i.test(String(baseName || ''));
+  if (nameHint128 && w === 512 && h >= PAK128_TILE_SIZE && h % PAK128_TILE_SIZE === 0) return 'pak128';
+  if (w === 512 && h >= 64 && h % 64 === 0) return 'pak64';
   const s128Exact = findPak128CompressedSpecByWidth(w, h, { requireHeightMatch: true });
   const s128Any = findPak128CompressedSpecByWidth(w);
   if (nameHint128 && s128Any) return 'pak128';

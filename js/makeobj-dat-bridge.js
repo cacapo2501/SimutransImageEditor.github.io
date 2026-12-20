@@ -3,6 +3,7 @@ import { resolveSpecialColorConflicts } from './color-utils.js';
 import { buildMaskImagePrefix } from './dat-livery-manager.js';
 import { buildCompositeImagePrefix } from './composite-naming.js';
 import { openMakeobjLicenseModal, runMakeobjCompile } from './makeobj-service.js';
+import { resolvePakArgFromControls } from './makeobj-pak-size.js';
 import { resolveCursorIconModes } from './dat-image-formats.js';
 import {
   supportsCursorIcon,
@@ -223,7 +224,7 @@ export class MakeobjDatBridge {
       return;
     }
 
-    const pakArg = document.getElementById('sel-dat-makeobj-pak')?.value || 'pak';
+    const pakArg = resolvePakArgFromControls('sel-dat-makeobj-pak', 'inp-dat-makeobj-pak-custom', this.gen.app);
     const datFilename = (document.getElementById('inp-dat-filename')?.value || 'addon.dat').trim() || 'addon.dat';
     const pakFilenameRaw = (document.getElementById('inp-dat-pak-filename')?.value || 'addon.pak').trim() || 'addon.pak';
     const pakFilename = pakFilenameRaw.toLowerCase().endsWith('.pak') ? pakFilenameRaw : `${pakFilenameRaw}.pak`;
@@ -240,7 +241,7 @@ export class MakeobjDatBridge {
       const pakSize = parsePakArgSize(pakArg);
       const files = await this._collectReferencedPngFiles(datText, { pakSize });
       const res = await runMakeobjCompile({ pakArg, pakFilename, datFilename, datText, files });
-      const fileSummary = `渡したファイル: ${datFilename}, ${files.map(f => f.name).join(', ') || '(PNGなし)'}`;
+      const fileSummary = `pakサイズ: ${pakArg} / 渡したファイル: ${datFilename}, ${files.map(f => f.name).join(', ') || '(PNGなし)'}`;
       const logOut = [fileSummary, res.log || `(exit code: ${res.exitCode})`].filter(Boolean).join('\n');
 
       if (res.ok && res.pakBlob) {
@@ -255,7 +256,7 @@ export class MakeobjDatBridge {
       this.isCompiling = false;
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '⚙️ .pak コンパイル';
+        btn.textContent = `⚙️ ${pakArg} コンパイル`;
       }
     }
   }

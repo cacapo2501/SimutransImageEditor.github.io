@@ -13,6 +13,8 @@ import { cloneDatEntry } from './dat-project-state.js';
 import { populateImageFormatSelect } from './dat-image-formats.js';
 import { RenderEngine } from './render-engine.js';
 import { bindPatternFileButtons } from './dat-image-pattern-io.js';
+import { applyPakArgToUi, normalizePakArg } from './makeobj-pak-size.js';
+import { parsePakArgSize } from './dat-icon-generator.js';
 import {
   buildPickerSourceCanvas,
   guessInitialTileSize,
@@ -81,7 +83,8 @@ export class DatImagePicker {
     this._ensureInitialized();
     this.srcCanvas = src;
 
-    const [gw, gh] = guessInitialTileSize(src.width, src.height, this.gen.currentObjType, this.gen.app.tileCutter);
+    const explicitPak = this.gen.app?.makeobjPakArg ? parsePakArgSize(this.gen.app.makeobjPakArg) : null;
+    const [gw, gh] = guessInitialTileSize(src.width, src.height, this.gen.currentObjType, this.gen.app.tileCutter, this.gen.app?.baseName || '', explicitPak);
     this.tileW = gw;
     this.tileH = gh;
     const inpTw = document.getElementById('inp-dat-picker-tw');
@@ -384,10 +387,10 @@ export class DatImagePicker {
     bindPickerViewportEvents(this, modal);
 
     document.getElementById('btn-dat-picker-apply')?.addEventListener('click', () => {
-      this.gen.applyImagePickerResult({
-        items: this.tempItems.map(cloneDatEntry),
-        activeIndex: this.tempActiveIdx
-      });
+      // 画像座標指定で選択したタイルサイズをコンパイル時のデフォルト pak サイズへ反映
+      const nextPakArg = this.tileW === 64 ? 'pak' : normalizePakArg(`pak${this.tileW}`);
+      applyPakArgToUi(nextPakArg, { markEdited: true, app: this.gen.app });
+      this.gen.applyImagePickerResult({ items: this.tempItems.map(cloneDatEntry), activeIndex: this.tempActiveIdx });
       close();
     });
   }

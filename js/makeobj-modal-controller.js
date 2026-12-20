@@ -12,6 +12,7 @@ import {
 import { downloadDatText } from './dat-serializer.js';
 import { loadMakeobjMeta, openMakeobjLicenseModal, runMakeobjCompile } from './makeobj-service.js';
 import { bindMakeobjModalAiEvents } from './makeobj-ai-assist.js';
+import { guessPakArgForApp, resolvePakArgFromControls, applyPakArgToUi } from './makeobj-pak-size.js';
 
 function downloadPakFile(blob, filename) {
   const clean = (filename || 'addon.pak').trim();
@@ -101,14 +102,15 @@ export class MakeobjModalController {
   }
 
   _guessInitialPakArg() {
-    const tc = this.app?.tileCutter;
-    const w = this.app?.baseW || 0;
-    const sz = tc?.shouldCutOnExport?.() ? tc.tileSize : (w >= 1024 ? 128 : 64);
-    if (sz === 128) return 'pak128';
-    if (sz === 96) return 'pak96';
-    if (sz === 192) return 'pak192';
-    if (sz === 256) return 'pak256';
-    return 'pak';
+    return guessPakArgForApp(this.app);
+  }
+
+  // 画像サイズ等から推定したデフォルトpakサイズを未編集のUIへ反映する
+  syncDefaultPakArg() {
+    const selDat = document.getElementById('sel-dat-makeobj-pak');
+    const selImg = document.getElementById('sel-dat-img-pak');
+    if (selDat?.dataset.userEdited === '1' || selImg?.dataset.userEdited === '1') return;
+    applyPakArgToUi(this.app?.makeobjPakArg || this._guessInitialPakArg(), { markEdited: false, app: this.app });
   }
 
   async open({ forceSyncFromDat = true } = {}) {
@@ -160,8 +162,11 @@ export class MakeobjModalController {
       inpTab.value = deriveJaTabFilename(this.app?.baseName, this.app?.datGenerator?.common?.name);
     }
     if (selPak && !selPak.dataset.userEdited) {
-      const datSelPak = document.getElementById('sel-dat-makeobj-pak')?.value;
-      selPak.value = datSelPak || this._guessInitialPakArg();
+      const datSelEl = document.getElementById('sel-dat-makeobj-pak');
+      const nextPak = datSelEl?.dataset.userEdited === '1'
+        ? resolvePakArgFromControls('sel-dat-makeobj-pak', 'inp-dat-makeobj-pak-custom', this.app)
+        : (this.app?.makeobjPakArg || this._guessInitialPakArg());
+      applyPakArgToUi(nextPak, { markEdited: false, app: this.app });
     }
     const inpHint = document.getElementById('inp-mk-ai-hint');
     const vsName = this.app?.vehicleSeriesState?.seriesName;
@@ -245,7 +250,7 @@ export class MakeobjModalController {
     const datText = document.getElementById('txt-mk-dat')?.value || '';
     if (!datText.trim()) return alert('コンパイルする .dat テキストが空です。');
 
-    const pakArg = document.getElementById('sel-mk-pak-arg')?.value || 'pak';
+    const pakArg = resolvePakArgFromControls('sel-mk-pak-arg', 'inp-mk-pak-custom', this.app);
     const datFilename = (document.getElementById('inp-mk-dat-name')?.value || 'addon.dat').trim() || 'addon.dat';
     const pakRaw = (document.getElementById('inp-mk-pak-name')?.value || 'addon.pak').trim() || 'addon.pak';
     const pakFilename = pakRaw.toLowerCase().endsWith('.pak') ? pakRaw : `${pakRaw}.pak`;
@@ -268,7 +273,7 @@ export class MakeobjModalController {
       const files = Array.from(merged.entries()).map(([name, data]) => ({ name, data }));
 
       const res = await runMakeobjCompile({ pakArg, pakFilename, datFilename, datText, files });
-      const fileList = `渡したファイル: ${datFilename}, ${files.map(f => f.name).join(', ') || '(PNGなし)'}`;
+      const fileList = `pakサイズ: ${pakArg} / 渡したファイル: ${datFilename}, ${files.map(f => f.name).join(', ') || '(PNGなし)'}`;
       const logOut = [fileList, res.log || `(exit code: ${res.exitCode})`].filter(Boolean).join('\n');
 
       if (res.ok && res.pakBlob) {
@@ -284,7 +289,7 @@ export class MakeobjModalController {
       if (logEl) { logEl.style.color = '#ff9999'; logEl.textContent = err.message || String(err); }
     } finally {
       this.isCompiling = false;
-      if (btn) { btn.disabled = false; btn.textContent = '⚙️ 1つの .pak にコンパイルして保存'; }
+      if (btn) { btn.disabled = false; btn.textContent = `⚙️ ${pakArg} で1つの .pak にコンパイルして保存`; }
     }
   }
 
@@ -296,7 +301,10 @@ export class MakeobjModalController {
     document.getElementById('btn-mk-license-top')?.addEventListener('click', () => openMakeobjLicenseModal());
     document.getElementById('btn-mk-license-foot')?.addEventListener('click', () => openMakeobjLicenseModal());
 
-    document.getElementById('sel-mk-pak-arg')?.addEventListener('change', (e) => { e.target.dataset.userEdited = '1'; });
+    const syncMkPak = (raw) => applyPakArgToUi(raw, { customSize: document.getElementById('inp-mk-pak-custom')?.value, markEdited: true, app: this.app });
+    document.getElementById('sel-mk-pak-arg')?.addEventListener('change', (e) => syncMkPak(e.target.value));
+    document.getElementById('sel-mk-pak-arg-foot')?.addEventListener('change', (e) => syncMkPak(e.target.value));
+    document.getElementById('inp-mk-pak-custom')?.addEventListener('input', () => syncMkPak('custom'));
     document.getElementById('inp-mk-pak-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });
     document.getElementById('inp-mk-dat-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });
     document.getElementById('inp-mk-jatab-name')?.addEventListener('input', (e) => { e.target.dataset.userEdited = '1'; });

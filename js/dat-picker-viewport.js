@@ -1,4 +1,5 @@
 // DAT画像ピッカーのキャンバス描画・ズーム・パン操作ヘルパー
+import { detectVehiclePakSize } from './pak128-vehicle-layout.js';
 
 export function buildPickerSourceCanvas(app, objType = null) {
   if (!app || !app.baseImage || !app.baseW || !app.baseH) return null;
@@ -19,11 +20,16 @@ export function buildPickerSourceCanvas(app, objType = null) {
   return c;
 }
 
-export function guessInitialTileSize(w, h, objType, tileCutter = null) {
+export function guessInitialTileSize(w, h, objType, tileCutter = null, baseName = '', preferredPakSize = null) {
   const isBld = objType === 'building' || objType === 'factory';
   if (isBld && tileCutter?.shouldCutOnExport?.()) {
     return [tileCutter.tileSize, tileCutter.tileSize];
   }
+  const pref = parseInt(preferredPakSize, 10);
+  if (Number.isFinite(pref) && pref >= 16 && pref <= 512) return [pref, pref];
+  const det = detectVehiclePakSize(w, h, 'auto', baseName);
+  if (det === 'pak128') return [128, 128];
+  if (det === 'pak64') return [64, 64];
   if (w === 768 && h % 96 === 0) return [96, 96];
   if (w >= 1024 && w % 128 === 0 && h % 128 === 0) return [128, 128];
   if (w % 64 === 0 && h % 64 === 0) return [64, 64];

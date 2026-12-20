@@ -1,10 +1,7 @@
 import { DAT_OBJECT_CATEGORIES, DAT_OBJECT_TEMPLATES, BUILDING_PRESETS } from './dat-templates.js';
 import { IMAGE_FORMAT_OPTIONS } from './dat-image-formats.js';
-import {
-  renderDatAiSectionHtml,
-  renderDatCollectionBarHtml,
-  renderDatLiveryPanelHtml
-} from './ui-dat-ai.js';
+import { renderDatAiSectionHtml, renderDatCollectionBarHtml, renderDatLiveryPanelHtml } from './ui-dat-ai.js';
+import { applyPakArgToUi, renderDatImagePakSizeRowHtml, bindDatImagePakSizeEvents } from './makeobj-pak-size.js';
 import { ProjectIO } from './project-io.js';
 import { bindPatternFileButtons } from './dat-image-pattern-io.js';
 import { runAutoExpandForDat } from './dat-auto-expand.js';
@@ -107,12 +104,8 @@ export function renderDatModalUI() {
                     <button type="button" id="btn-dat-sync-img-name" title="現在開いているベース画像名から取得">🖼️ 取得</button>
                   </div>
                 </div>
-                <div class="dat-field mt-05">
-                  <label>画像指定形式 (切替可)</label>
-                  <select id="sel-dat-image-format">
-                    ${buildImageFormatOptions()}
-                  </select>
-                </div>
+                <div class="dat-field mt-05"><label>画像指定形式 (切替可)</label><select id="sel-dat-image-format">${buildImageFormatOptions()}</select></div>
+                ${renderDatImagePakSizeRowHtml()}
                 <div id="dat-main-format-options" class="dat-format-options-box mt-05" style="display:none;"></div>
                 <label class="dat-check-item mt-05" id="lbl-dat-flip-directions">
                   <input type="checkbox" id="chk-dat-flip-directions"> 車両・車の向きを180°反転 (S↔N, E↔W, SE↔NW, SW↔NE)
@@ -213,7 +206,9 @@ export function renderDatModalUI() {
                     <option value="pak128">pak128</option>
                     <option value="pak192">pak192</option>
                     <option value="pak256">pak256</option>
+                    <option value="custom">カスタム (数値)</option>
                   </select>
+                  <input type="number" id="inp-dat-makeobj-pak-custom" min="16" max="512" step="1" value="64" style="width:58px; display:none;" title="pak数値 (例: 80 → pak80)">
                   <input type="text" id="inp-dat-pak-filename" value="new_building.pak" placeholder="出力.pak名" style="flex:1; min-width:120px;">
                   <button type="button" id="btn-dat-makeobj-add-png" title="datが参照する別PNG画像があれば追加添付">📎 追加PNG</button>
                   <button type="button" id="btn-dat-makeobj-clear-png" style="display:none;" title="追加PNG添付をクリア">✕</button>
@@ -379,9 +374,10 @@ export function bindDatModalEvents(gen, { DAT_OBJECT_TEMPLATES, BUILDING_PRESETS
     tc.syncUI();
     gen.app?.markDirty?.();
   });
-  document.getElementById('sel-dat-makeobj-pak')?.addEventListener('change', () => {
-    gen._renderSeasonMaskPanel();
-  });
+  const syncDatPak = (raw) => { applyPakArgToUi(raw, { customSize: document.getElementById('inp-dat-makeobj-pak-custom')?.value, markEdited: true, app: gen.app }); gen._renderSeasonMaskPanel(); };
+  document.getElementById('sel-dat-makeobj-pak')?.addEventListener('change', (e) => syncDatPak(e.target.value));
+  document.getElementById('inp-dat-makeobj-pak-custom')?.addEventListener('input', () => syncDatPak('custom'));
+  document.getElementById('sel-dat-ai-pakset')?.addEventListener('change', (e) => { if (document.getElementById('sel-dat-makeobj-pak')?.dataset.userEdited !== '1') applyPakArgToUi(/^pak128/i.test(e.target.value) ? 'pak128' : (/^pak96/i.test(e.target.value) ? 'pak96' : 'pak'), { app: gen.app }); });
 
   document.getElementById('btn-dat-tilecut-export')?.addEventListener('click', () => {
     const tc = gen.app?.tileCutter;
@@ -394,5 +390,6 @@ export function bindDatModalEvents(gen, { DAT_OBJECT_TEMPLATES, BUILDING_PRESETS
     ProjectIO.exportPng(gen.app);
   });
 
+  bindDatImagePakSizeEvents(gen);
   bindDatOutputActions(gen);
 }
