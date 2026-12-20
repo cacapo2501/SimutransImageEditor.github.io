@@ -1,5 +1,6 @@
 // プロジェクト完全リセットおよびリセット状態・保存先状態の明示表示モジュール
 import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
+import { applyPakArgToUi } from './makeobj-pak-size.js';
 
 // デフォルトの全体トーン設定を生成する
 export function createDefaultGlobalTone() {
@@ -31,6 +32,48 @@ function formatNowTime() {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+// dat編集・ja.tab・makeobj関連の状態とDOMを完全初期化する（APIキー等の環境設定は維持）
+function resetDatAndJaTabUI(app) {
+  app.makeobjAiHint = '';
+  app.makeobjPakArg = '';
+  const clearInput = (id) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = ''; delete el.dataset.userEdited; delete el.dataset.autoSeriesSynced; }
+  };
+  const clearText = (id, text = '', hide = false) => {
+    const el = document.getElementById(id);
+    if (el) { el.textContent = text; if (hide) el.style.display = 'none'; }
+  };
+  [
+    'inp-vt-series-name', 'inp-ai-pal-subject', 'inp-dat-filename', 'inp-dat-pak-filename',
+    'txt-mk-dat', 'txt-mk-jatab', 'inp-mk-dat-name', 'inp-mk-pak-name',
+    'inp-mk-jatab-name', 'inp-mk-ai-hint', 'inp-mk-ai-json'
+  ].forEach(clearInput);
+  ['sel-dat-img-pak', 'sel-dat-makeobj-pak', 'sel-mk-pak-arg', 'sel-mk-pak-arg-foot'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = 'pak'; delete el.dataset.userEdited; }
+  });
+  app.vehicleTemplateCtrl?.resetSeriesState?.();
+  app.datGenerator?.resetState?.();
+  if (app.datGenerator?.makeobjBridge) {
+    app.datGenerator.makeobjBridge.extraPngMap?.clear?.();
+    app.datGenerator.makeobjBridge._updateExtraLabel?.();
+  }
+  if (app.datGenerator?.makeobjModalCtrl) {
+    app.datGenerator.makeobjModalCtrl.extraPngMap?.clear?.();
+    app.datGenerator.makeobjModalCtrl._updateExtraPngLabel?.();
+  }
+  clearText('lbl-mk-ai-advice', '');
+  clearText('pre-mk-log', '', true);
+  clearText('pre-dat-makeobj-log', '', true);
+  clearText('lbl-mk-compile-status', '');
+  clearText('lbl-mk-obj-summary', '検出オブジェクト: 0件');
+  clearText('lbl-mk-jatab-count', '翻訳: 0件');
+  const selVehPak = document.getElementById('sel-vehicle-pak');
+  if (selVehPak) selVehPak.value = 'auto';
+  if (app.tileCutter && !app.tileCutter.enabled) app.tileCutter.tileSize = 64;
+  applyPakArgToUi('pak', { markEdited: false, app });
+}
 // トーン・ぼかし・Tint・窓暗転・ピクセルスナップ等のサイドバーDOMを現在のapp状態に同期する
 export function syncProjectEffectInputsFromApp(app) {
   const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
@@ -93,14 +136,6 @@ export function resetFullProjectState(app, {
   app.storage?.clearProjectHandle?.();
   app.currentProjectName = null;
   app.vehicleSeriesState = createDefaultVehicleSeriesState();
-  app.makeobjAiHint = '';
-  ['inp-vt-series-name', 'inp-ai-pal-subject', 'inp-mk-ai-hint'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.value = '';
-      delete el.dataset.autoSeriesSynced;
-    }
-  });
 
   // 2. レイヤーをすべて消去
   app.layers = [];
@@ -140,29 +175,9 @@ export function resetFullProjectState(app, {
   app.layerManager?.refreshList?.();
   app.layerManager?.syncActiveUI?.();
 
-  // 6. タイルカッターと dat ジェネレータ・makeobj ブリッジを初期化
+  // 6. タイルカッターと dat・ja.tab・makeobj・車両形式候補を完全初期化
   app.tileCutter?.reset?.();
-  app.datGenerator?.resetState?.();
-  if (app.datGenerator?.makeobjBridge) {
-    app.datGenerator.makeobjBridge.extraPngMap?.clear?.();
-    app.datGenerator.makeobjBridge._updateExtraLabel?.();
-  }
-  if (app.datGenerator?.makeobjModalCtrl) {
-    app.datGenerator.makeobjModalCtrl.extraPngMap?.clear?.();
-    app.datGenerator.makeobjModalCtrl._updateExtraPngLabel?.();
-  }
-  const clearInput = (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.value = '';
-      delete el.dataset.userEdited;
-    }
-  };
-  clearInput('txt-mk-dat');
-  clearInput('txt-mk-jatab');
-  clearInput('inp-mk-dat-name');
-  clearInput('inp-mk-pak-name');
-  clearInput('inp-mk-jatab-name');
+  resetDatAndJaTabUI(app);
 
   // 7. ベース画像自体も消去する場合（手動完全リセット時など）
   if (resetBase) {
@@ -189,7 +204,7 @@ export function resetFullProjectState(app, {
     const label = reason ? ` (${reason})` : '';
     updateProjectStatusUI(app, {
       title: `✓ プロジェクトリセット完了 [${timeStr}]`,
-      detail: `新規状態${label}: レイヤー・マスク・トーン・dat・上書き保存先をすべて初期化しました`,
+      detail: `新規状態${label}: レイヤー・マスク・トーン・dat・ja.tab・上書き保存先をすべて初期化しました`,
       mode: 'reset',
       statusBarText: `✓ プロジェクトを完全リセットしました [${timeStr}]${label} | 前プロジェクトへの上書きリンク解除済`
     });

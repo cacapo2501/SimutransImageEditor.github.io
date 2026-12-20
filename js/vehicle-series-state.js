@@ -39,7 +39,10 @@ export function createDefaultVehicleSeriesState() {
   return {
     seriesName: '',
     seriesIdAscii: '',
+    pakSize: 'pak64',
     pakset: 'pak64',
+    generationMode: 'dedup',
+    confidence: 'high',
     waytype: 'track',
     engineType: 'electric',
     liverySummary: '',
@@ -61,6 +64,12 @@ export function normalizeVehicleSeriesState(raw) {
   base.seriesName = String(raw.seriesName || '').trim();
   base.seriesIdAscii = sanitizeAsciiId(raw.seriesIdAscii || '');
   base.pakset = String(raw.pakset || 'pak64');
+  base.pakSize = (raw.pakSize === 'pak128' || /^pak128/i.test(base.pakset)) ? 'pak128' : 'pak64';
+  if (base.pakSize === 'pak128' && base.pakset === 'pak64') {
+    base.pakset = 'pak128';
+  }
+  base.generationMode = raw.generationMode === 'full_consist' ? 'full_consist' : 'dedup';
+  base.confidence = ['high', 'medium', 'low'].includes(raw.confidence) ? raw.confidence : 'high';
   base.waytype = String(raw.waytype || 'track');
   base.engineType = String(raw.engineType ?? 'electric');
   base.liverySummary = String(raw.liverySummary || '').trim();
@@ -230,6 +239,12 @@ export function syncVehicleSeriesName(app, seriesName, extra = {}) {
     app.vehicleSeriesState.seriesName = cleanName;
   }
   if (extra.seriesIdAscii) app.vehicleSeriesState.seriesIdAscii = sanitizeAsciiId(extra.seriesIdAscii);
+  if (extra.pakSize === 'pak128' || extra.pakSize === 'pak64') {
+    app.vehicleSeriesState.pakSize = extra.pakSize;
+    if (extra.pakSize === 'pak128' && app.vehicleSeriesState.pakset === 'pak64') {
+      app.vehicleSeriesState.pakset = 'pak128';
+    }
+  }
   if (extra.liverySummary) app.vehicleSeriesState.liverySummary = String(extra.liverySummary).trim();
   if (Array.isArray(extra.paletteColors) && extra.paletteColors.length > 0) {
     app.vehicleSeriesState.paletteColors = extra.paletteColors;

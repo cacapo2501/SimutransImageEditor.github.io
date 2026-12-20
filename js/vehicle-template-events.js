@@ -22,6 +22,11 @@ export function bindVehicleTemplateModalEvents(ctrl) {
     const filtered = ctrl._getFilteredTemplates();
     const cur = ctrl._getSelectedTemplate();
     const pak = ctrl._getSelectedPakSize();
+    if (ctrl.seriesMgr?.seriesState?.forms?.length > 0) {
+      ctrl.seriesMgr.rematchTemplatesForPak(pak);
+    } else if (ctrl.seriesMgr?.seriesState) {
+      ctrl.seriesMgr.seriesState.pakSize = pak;
+    }
     if ((!cur || (cur.sourceType !== 'custom' && (cur.pakSize || 'pak64') !== pak)) && filtered[0]) {
       ctrl.selectTemplate(filtered[0].id);
       return;

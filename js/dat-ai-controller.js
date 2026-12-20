@@ -1,5 +1,5 @@
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODELS, loadGeminiConfig, saveGeminiConfig, buildDatAiPrompt, parseAiDatResponse, fetchAvailableGeminiModels, requestDatFromGemini, pasteClipboardIntoTextarea } from './dat-ai-service.js';
-import { loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry, deleteDatAiHistoryEntry, collectDatAiFormValues, applyDatAiFormValues } from './dat-ai-storage.js';
+import { loadDatAiDraft, saveDatAiDraft, loadDatAiHistory, saveDatAiHistoryEntry, deleteDatAiHistoryEntry, collectDatAiFormValues, applyDatAiFormValues, resetDatAiFormUI } from './dat-ai-storage.js';
 import { guessInitialTileSize } from './dat-picker-viewport.js';
 import { buildSeriesContextPromptSection } from './vehicle-series-dat-bridge.js';
 import { syncVehicleSeriesName } from './vehicle-series-state.js';
@@ -26,8 +26,12 @@ export class DatAiController {
     if (customWrap) customWrap.style.display = isKnownModel ? 'none' : '';
     if (inpCustom && !isKnownModel) inpCustom.value = this.cfg.model;
 
-    this.restoreDraftFromStorage();
     const vsName = this.gen.app?.vehicleSeriesState?.seriesName;
+    if (!this.gen._skipDraftRestoreOnce) {
+      this.restoreDraftFromStorage();
+    } else {
+      this.resetAiForm();
+    }
     const inpPrompt = document.getElementById('inp-dat-ai-prompt');
     if (inpPrompt && vsName && !inpPrompt.value.trim()) {
       inpPrompt.value = vsName;
@@ -37,6 +41,9 @@ export class DatAiController {
     this.updateObjTypeVisibility(this.gen.currentObjType);
     this.syncBalanceSliderLabels();
   }
+
+  // プロジェクト初期化時にAI指示フォームを初期状態へ戻す（APIキーは維持）
+  resetAiForm() { resetDatAiFormUI(this); }
 
   // 保存済みドラフト（AIへの指示・設定）をフォームに復元する
   restoreDraftFromStorage(override = null) {

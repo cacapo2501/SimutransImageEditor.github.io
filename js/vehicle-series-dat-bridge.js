@@ -2,6 +2,7 @@
 import { buildDatItemsFromSeriesState, HEAD_PLACEMENT_LABELS, reindexEnabledForms } from './vehicle-series-state.js';
 import { loadDatAiDraft, saveDatAiDraft } from './dat-ai-storage.js';
 import { applyDefaultVehicleReverse } from './dat-project-state.js';
+import { applyDefaultPakSizeToApp } from './makeobj-pak-size.js';
 
 // 前段で入力された形式名・候補行を dat 生成器へ初期反映する
 export function applyVehicleSeriesToDatGenerator(gen, seriesState) {
@@ -13,6 +14,9 @@ export function applyVehicleSeriesToDatGenerator(gen, seriesState) {
 
   gen.currentObjType = 'vehicle';
   gen.hasOpenedOnce = true;
+  if (seriesState.pakSize === 'pak128' || /^pak128/i.test(String(seriesState.pakset || ''))) {
+    applyDefaultPakSizeToApp(gen.app, 'pak128');
+  }
 
   // dat AI の入力欄・ドラフトに形式名を引き継ぐ
   if (seriesName) {
@@ -76,6 +80,8 @@ export function buildSeriesContextPromptSection(seriesState) {
   const lines = [
     '【前段の車両テンプレート・形式入力からの引継情報（厳守）】',
     seriesState.seriesName ? `- 対象鉄道車両の形式: ${seriesState.seriesName}` : '',
+    seriesState.pakSize ? `- 対象 pak 規格: ${seriesState.pakSize}` : '',
+    seriesState.generationMode === 'full_consist' ? '- テンプレート生成方式: フル編成モード (1両=1行の順序で出力済)' : '',
     seriesState.seriesIdAscii ? `- 推奨オブジェクト識別プレフィックス: ${seriesState.seriesIdAscii}` : '',
     seriesState.liverySummary ? `- 塗装・外観特徴: ${seriesState.liverySummary}` : ''
   ].filter(Boolean);

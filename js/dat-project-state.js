@@ -81,7 +81,7 @@ export function serializeDatProjectState(gen) {
   };
 }
 
-export function applyPendingDatProjectUi(gen) {
+export function applyPendingDatProjectUi(gen, { isReset = false } = {}) {
   const p = gen._pendingProjectUi;
   gen._applyControllerStateToForm();
   gen.collectionMgr.refreshUI();
@@ -119,6 +119,12 @@ export function applyPendingDatProjectUi(gen) {
       gen.regenerateOutput();
     }
     gen._pendingProjectUi = null;
+  } else if (isReset) {
+    // プロジェクト初期化時は過去ドラフトを復元せずフォームを初期化する
+    gen.aiCtrl?.resetAiForm?.();
+    const txtEl = document.getElementById('txt-dat-output');
+    if (txtEl) txtEl.value = '';
+    if (gen.autoSync) gen.regenerateOutput();
   } else {
     gen.aiCtrl?.restoreDraftFromStorage?.();
     gen.aiCtrl?.syncBalanceSliderLabels?.();
@@ -130,6 +136,7 @@ export function applyPendingDatProjectUi(gen) {
 export function restoreDatProjectState(gen, data) {
   if (!data) {
     gen.hasOpenedOnce = false;
+    gen._skipDraftRestoreOnce = true;
     gen._vehicleCostAutoSync = true;
     gen.currentObjType = 'building';
     gen.autoSync = true;
@@ -139,10 +146,11 @@ export function restoreDatProjectState(gen, data) {
     gen.collectionMgr.activeIndex = -1;
     gen.liveryMgr.importState(null);
     gen._pendingProjectUi = null;
-    if (gen.initialized) applyPendingDatProjectUi(gen);
+    if (gen.initialized) applyPendingDatProjectUi(gen, { isReset: true });
     return;
   }
 
+  gen._skipDraftRestoreOnce = false;
   gen.currentObjType = data.currentObjType || 'building';
   gen._vehicleCostAutoSync = false;
   gen.autoSync = data.autoSync !== undefined ? Boolean(data.autoSync) : true;

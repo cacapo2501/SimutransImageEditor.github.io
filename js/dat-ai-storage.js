@@ -152,3 +152,18 @@ export function applyDatAiFormValues(d) {
   const chkDm = document.getElementById('chk-dat-ai-datmaker-cost');
   if (chkDm) chkDm.checked = d.useDatMakerCost !== undefined ? Boolean(d.useDatMakerCost) : true;
 }
+
+// プロジェクト初期化時にAI指示フォームを初期状態へ戻す（APIキーは維持）
+export function resetDatAiFormUI(aiCtrl) {
+  applyDatAiFormValues({
+    userPrompt: '', pakset: 'pak64', vehicleMode: 'consist', accelKmhS: '', carCount: '',
+    autoSeqRows: true, serviceType: 'auto', useDatMakerCost: true,
+    buildCostPct: 100, maintCostPct: 100, payloadPct: 100
+  });
+  const inpPrompt = document.getElementById('inp-dat-ai-prompt');
+  if (inpPrompt) delete inpPrompt.dataset.autoSeriesSynced;
+  const selHist = document.getElementById('sel-dat-ai-history');
+  if (selHist) selHist.value = '';
+  aiCtrl?._setStatus?.('');
+  aiCtrl?.syncBalanceSliderLabels?.();
+}

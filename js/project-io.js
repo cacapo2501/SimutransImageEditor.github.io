@@ -1,6 +1,7 @@
 import { resolveSpecialColorConflicts } from './color-utils.js';
 import { buildCompositeImageFilename } from './composite-naming.js';
 import { normalizeVehicleSeriesState, syncVehicleSeriesName } from './vehicle-series-state.js';
+import { applyDefaultPakSizeToApp } from './makeobj-pak-size.js';
 import {
   resetFullProjectState,
   syncProjectEffectInputsFromApp,
@@ -247,6 +248,10 @@ export class ProjectIO {
     if (data.vehicle_series) {
       app.vehicleSeriesState = normalizeVehicleSeriesState(data.vehicle_series);
       syncVehicleSeriesName(app, app.vehicleSeriesState.seriesName, app.vehicleSeriesState);
+    }
+    const aiPak = data.dat_generator?.aiOptions?.pakset || '';
+    if (app.vehicleSeriesState?.pakSize === 'pak128' || /^pak128/i.test(aiPak)) {
+      applyDefaultPakSizeToApp(app, 'pak128');
     }
     const loadedMkHint = typeof data.makeobj_ai_hint === 'string'
       ? data.makeobj_ai_hint

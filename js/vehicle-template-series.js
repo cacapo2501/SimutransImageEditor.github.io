@@ -20,9 +20,11 @@ import {
   buildVehicleSeriesPrompt,
   parseVehicleSeriesResponse,
   requestVehicleSeriesFromGemini,
-  matchTemplateForCandidate
+  matchTemplateForCandidate,
+  filterTemplatesForPak
 } from './vehicle-series-ai.js';
-import { renderSeriesCandidateRows } from './vehicle-template-series-view.js';
+import { applyDefaultPakSizeToApp } from './makeobj-pak-size.js';
+import { renderSeriesCandidateRows, resetSeriesCandidatesUI, formatSeriesAnalysisStatus } from './vehicle-template-series-view.js';
 import { formatVehicleLengthTag } from './vehicle-template-builder.js';
 
 export class VehicleTemplateSeriesManager {
@@ -32,20 +34,41 @@ export class VehicleTemplateSeriesManager {
     this.seriesState = normalizeVehicleSeriesState(ctrl.app?.vehicleSeriesState);
   }
 
-  // アプリの共有状態から形式候補UIを同期する
+  // 現在のpak選択と同期し、候補UIを更新する
   syncFromApp() {
     this.seriesState = normalizeVehicleSeriesState(this.ctrl.app?.vehicleSeriesState);
     const inp = document.getElementById('inp-vt-series-name');
-    if (inp && this.seriesState.seriesName) {
-      inp.value = this.seriesState.seriesName;
-    }
+    if (inp && this.seriesState.seriesName) inp.value = this.seriesState.seriesName;
+    const selPak = document.getElementById('sel-vt-pak');
+    if (selPak && this.seriesState.pakSize === 'pak128') selPak.value = 'pak128';
     const chkOtrp = document.getElementById('chk-vt-series-otrp');
     if (chkOtrp) chkOtrp.checked = this.seriesState.otrpDefault !== false;
     const chkBoth = document.getElementById('chk-vt-series-both-ends');
     if (chkBoth) chkBoth.checked = Boolean(this.seriesState.bothEndsDefault);
-
     this._syncApiInputs();
     this.renderCandidatesUI();
+  }
+
+  _getPakSize() { return this.ctrl._getSelectedPakSize?.() === 'pak128' ? 'pak128' : 'pak64'; }
+  _getScopedTemplates(pak = this._getPakSize()) { return filterTemplatesForPak(this.ctrl.templates || [], pak); }
+
+  // プロジェクト初期化時に形式候補UIと内部状態をリセットする
+  resetUI() {
+    this.seriesState = normalizeVehicleSeriesState(null);
+    resetSeriesCandidatesUI((msg) => this._setStatus(msg));
+  }
+
+  // pak規格変更時に既存候補のテンプレート紐付けを選択pak内へ再割り当てする
+  rematchTemplatesForPak(pakSize) {
+    const pak = pakSize === 'pak128' ? 'pak128' : 'pak64';
+    const templates = this._getScopedTemplates(pak);
+    this.seriesState.pakSize = pak;
+    if (pak === 'pak128' && this.seriesState.pakset === 'pak64') this.seriesState.pakset = 'pak128';
+    (this.seriesState.forms || []).forEach((f) => {
+      const m = matchTemplateForCandidate(f, templates, { pakSize: pak });
+      if (m) { f.templateId = m.id; f.templateFile = m.name; f.templateRowIndex = 0; }
+    });
+    if (this.seriesState.forms?.length) this.applyCandidatesToSlots({ switchToSeriesMode: false });
   }
 
   _syncApiInputs() {
@@ -82,20 +105,15 @@ export class VehicleTemplateSeriesManager {
   // 有効な形式候補からテンプレートスロット配列を構築（OTRP反転時は1形式で順方向・逆方向の2行を生成）
   buildSlotsFromForms() {
     const expanded = getExpandedRowEntries(this.seriesState.forms);
-    const templates = this.ctrl.templates || [];
+    const pak = this._getPakSize();
+    const templates = this._getScopedTemplates(pak);
     return expanded.map((entry) => {
       const f = entry.form;
       let tpl = templates.find(t => t.id === f.templateId);
-      if (!tpl) tpl = matchTemplateForCandidate(f, templates) || this.ctrl._getSelectedTemplate();
+      if (!tpl) tpl = matchTemplateForCandidate(f, templates, { pakSize: pak }) || this.ctrl._getSelectedTemplate();
       if (tpl) f.templateId = tpl.id;
       const baseTplRow = Math.max(0, Math.min((tpl?.rows || 1) - 1, f.templateRowIndex || 0));
-      return {
-        template: tpl,
-        rowIndex: baseTplRow,
-        isReverseRow: entry.isReverseRow,
-        labelSuffix: entry.labelSuffix,
-        form: f
-      };
+      return { template: tpl, rowIndex: baseTplRow, isReverseRow: entry.isReverseRow, labelSuffix: entry.labelSuffix, form: f };
     });
   }
 
@@ -118,9 +136,8 @@ export class VehicleTemplateSeriesManager {
       this.ctrl.app.vehicleSeriesState = normalizeVehicleSeriesState(this.seriesState);
       if (this.seriesState.seriesName) {
         syncVehicleSeriesName(this.ctrl.app, this.seriesState.seriesName, {
-          seriesIdAscii: this.seriesState.seriesIdAscii,
-          liverySummary: this.seriesState.liverySummary,
-          paletteColors: this.seriesState.paletteColors
+          seriesIdAscii: this.seriesState.seriesIdAscii, pakSize: this.seriesState.pakSize,
+          liverySummary: this.seriesState.liverySummary, paletteColors: this.seriesState.paletteColors
         });
       }
     }
@@ -145,16 +162,10 @@ export class VehicleTemplateSeriesManager {
       if (inpCount) inpCount.value = String(slots.length);
     }
     if (slots.length > 0) {
-      if (switchToSeriesMode) {
-        this.ctrl.activeSlotIndex = 0;
-      } else {
-        this.ctrl.activeSlotIndex = Math.max(0, Math.min(slots.length - 1, this.ctrl.activeSlotIndex || 0));
-      }
+      if (switchToSeriesMode) this.ctrl.activeSlotIndex = 0;
+      else this.ctrl.activeSlotIndex = Math.max(0, Math.min(slots.length - 1, this.ctrl.activeSlotIndex || 0));
       const activeSlot = slots[this.ctrl.activeSlotIndex] || slots[0];
-      if (activeSlot?.template) {
-        this.ctrl.selectedTemplateId = activeSlot.template.id;
-        this.ctrl.sourceRowIndex = activeSlot.rowIndex || 0;
-      }
+      if (activeSlot?.template) { this.ctrl.selectedTemplateId = activeSlot.template.id; this.ctrl.sourceRowIndex = activeSlot.rowIndex || 0; }
       this.ctrl.renderLibraryList();
     }
     const outNameInp = document.getElementById('inp-vt-out-name');
@@ -233,15 +244,10 @@ export class VehicleTemplateSeriesManager {
     const selTpl = this.ctrl._getSelectedTemplate();
     const isFirst = idx === 0;
     const form = normalizeCandidateForm({
-      formName: isFirst ? '先頭車' : `中間車${idx}`,
-      enId: isFirst ? 'HeadCar' : `MidCar_${idx}`,
-      role: isFirst ? 'head' : 'middle_trailer',
-      headPlacement: isFirst ? (this.seriesState.bothEndsDefault ? 'both' : 'front_only') : 'none',
-      otrpReverse: isFirst && this.seriesState.otrpDefault,
-      length: selTpl?.length || 8,
-      templateFile: selTpl?.name || '',
-      templateId: selTpl?.id || '',
-      templateRowIndex: this.ctrl.sourceRowIndex || 0
+      formName: isFirst ? '先頭車' : `中間車${idx}`, enId: isFirst ? 'HeadCar' : `MidCar_${idx}`,
+      role: isFirst ? 'head' : 'middle_trailer', headPlacement: isFirst ? (this.seriesState.bothEndsDefault ? 'both' : 'front_only') : 'none',
+      otrpReverse: isFirst && this.seriesState.otrpDefault, length: selTpl?.length || 8,
+      templateFile: selTpl?.name || '', templateId: selTpl?.id || '', templateRowIndex: this.ctrl.sourceRowIndex || 0
     }, idx);
     this.seriesState.forms.push(form);
     this.applyCandidatesToSlots({ switchToSeriesMode: true });
@@ -268,24 +274,20 @@ export class VehicleTemplateSeriesManager {
 
     const otrpDefault = document.getElementById('chk-vt-series-otrp')?.checked !== false;
     const bothEndsDefault = Boolean(document.getElementById('chk-vt-series-both-ends')?.checked);
+    const pakSize = this._getPakSize();
     const btn = document.getElementById('btn-vt-series-analyze');
     this.isAnalyzing = true;
     if (btn) { btn.disabled = true; btn.textContent = '⏳ 解析中...'; }
-    this._setStatus(`形式候補を解析中 (${cfg.model})...`);
+    this._setStatus(`形式候補を解析中 (${pakSize} / ${cfg.model})...`);
 
     try {
       const res = await requestVehicleSeriesFromGemini({
-        apiKey: cfg.apiKey,
-        model: cfg.model,
-        seriesName,
-        otrpDefault,
-        bothEndsDefault,
-        catalogTemplates: this.ctrl.templates
+        apiKey: cfg.apiKey, model: cfg.model, seriesName, otrpDefault, bothEndsDefault, pakSize,
+        catalogTemplates: this._getScopedTemplates(pakSize)
       });
       const rawText = typeof res === 'string' ? res : res.text;
       this._applyParsedResponse(rawText, seriesName, otrpDefault, bothEndsDefault, {
-        usedSearch: Boolean(res?.usedSearch),
-        searchQueries: res?.searchQueries || []
+        usedSearch: Boolean(res?.usedSearch), searchQueries: res?.searchQueries || []
       });
     } catch (err) {
       this._setStatus(`エラー: ${err.message || err}`, true);
@@ -297,22 +299,19 @@ export class VehicleTemplateSeriesManager {
   }
 
   _applyParsedResponse(rawText, fallbackSeriesName, otrpDefault, bothEndsDefault, searchMeta = null) {
-    const parsed = parseVehicleSeriesResponse(rawText, this.ctrl.templates, {
-      otrpDefault,
-      bothEndsDefault,
-      fallbackSeriesName
+    const pakSize = this._getPakSize();
+    const parsed = parseVehicleSeriesResponse(rawText, this._getScopedTemplates(pakSize), {
+      otrpDefault, bothEndsDefault, pakSize, fallbackSeriesName
     });
     this.seriesState = parsed;
     const inp = document.getElementById('inp-vt-series-name');
     if (inp && parsed.seriesName) inp.value = parsed.seriesName;
     const outNameInp = document.getElementById('inp-vt-out-name');
     if (outNameInp) delete outNameInp.dataset.userEdited;
+    if (parsed.pakSize === 'pak128') applyDefaultPakSizeToApp(this.ctrl.app, 'pak128');
 
     this.applyCandidatesToSlots({ switchToSeriesMode: true });
-    const searchTag = searchMeta?.usedSearch
-      ? ` [Web検索裏付け済${searchMeta.searchQueries?.length ? `: ${searchMeta.searchQueries.slice(0, 2).join(', ')}` : ''}]`
-      : '';
-    this._setStatus(`✓${searchTag} ${parsed.forms.length}形式の候補を作成しました: ${parsed.summary}`);
+    this._setStatus(formatSeriesAnalysisStatus(parsed, searchMeta));
   }
 
   bindEvents() {
@@ -347,14 +346,14 @@ export class VehicleTemplateSeriesManager {
     document.getElementById('btn-vt-series-copy-prompt')?.addEventListener('click', async () => {
       const seriesName = (document.getElementById('inp-vt-series-name')?.value || '').trim();
       if (!seriesName) return alert('先に鉄道車両の形式を入力してください。');
+      const pakSize = this._getPakSize();
       const prompt = buildVehicleSeriesPrompt({
-        seriesName,
-        otrpDefault: document.getElementById('chk-vt-series-otrp')?.checked !== false,
+        seriesName, otrpDefault: document.getElementById('chk-vt-series-otrp')?.checked !== false,
         bothEndsDefault: Boolean(document.getElementById('chk-vt-series-both-ends')?.checked),
-        catalogTemplates: this.ctrl.templates
+        pakSize, catalogTemplates: this._getScopedTemplates(pakSize)
       });
       await navigator.clipboard.writeText(prompt);
-      this._setStatus('形式候補取得用プロンプトをコピーしました');
+      this._setStatus(`形式候補取得用プロンプト (${pakSize}) をコピーしました`);
     });
 
     const jsonWrap = document.getElementById('vt-series-json-wrap');

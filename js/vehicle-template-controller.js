@@ -7,6 +7,7 @@ import { VehicleTemplateSeriesManager } from './vehicle-template-series.js';
 import { bindVehicleTemplateModalEvents } from './vehicle-template-events.js';
 import { normalizeVehicleSeriesState, reindexEnabledForms, syncVehicleSeriesName } from './vehicle-series-state.js';
 import { getTemplateQuantizePalettes } from './palette-manager.js';
+import { applyDefaultPakSizeToApp } from './makeobj-pak-size.js';
 import {
   ensureTemplateLoaded,
   preloadBuiltinThumbnails,
@@ -281,9 +282,23 @@ export class VehicleTemplateController {
     addCurrentBaseAsTemplate(this);
   }
 
+  // プロジェクト初期化時に形式候補状態・編成モード・UIをリセットする
+  resetSeriesState() {
+    this.assignMode = 'uniform';
+    this.activeSlotIndex = 0;
+    const radio = document.querySelector?.('input[name="vt-assign-mode"][value="uniform"]');
+    if (radio) radio.checked = true;
+    this.seriesMgr?.resetUI?.();
+    if (this.initialized) {
+      this._syncSlotsWithCarCount();
+      this.renderLibraryList();
+    }
+  }
+
   async applyToApp() {
     const layoutMode = document.getElementById('sel-vt-layout')?.value || 'compressed';
     const sepColor = document.getElementById('sel-vt-sep-color')?.value || '#000000';
+    const pakSize = this._getSelectedPakSize();
 
     for (const s of this.slots) {
       if (s.template && !s.template.img) await ensureTemplateLoaded(s.template);
@@ -304,6 +319,10 @@ export class VehicleTemplateController {
     let nextSeriesState = this.seriesMgr ? normalizeVehicleSeriesState(this.seriesMgr.seriesState) : null;
     if (nextSeriesState) {
       if (seriesInputName) nextSeriesState.seriesName = seriesInputName;
+      nextSeriesState.pakSize = pakSize;
+      if (pakSize === 'pak128' && (!nextSeriesState.pakset || nextSeriesState.pakset === 'pak64')) {
+        nextSeriesState.pakset = 'pak128';
+      }
       nextSeriesState.forms = reindexEnabledForms(nextSeriesState.forms);
     }
 
@@ -317,6 +336,9 @@ export class VehicleTemplateController {
       this.app.vehicleSeriesState = nextSeriesState;
       syncVehicleSeriesName(this.app, nextSeriesState.seriesName, nextSeriesState);
       this.app.datGenerator?.applyVehicleSeriesContext?.(nextSeriesState);
+    }
+    if (pakSize === 'pak128') {
+      applyDefaultPakSizeToApp(this.app, 'pak128');
     }
 
     this.app.isDirty = true;

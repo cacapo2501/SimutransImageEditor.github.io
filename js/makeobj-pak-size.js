@@ -1,5 +1,6 @@
 // makeobj (.pak コンパイル) の pak サイズ選択・自動推定・UI同期・カスタム数値対応ヘルパー
 import { detectVehiclePakSize } from './pak128-vehicle-layout.js';
+import { syncRoofModalPakUI } from './roof-equipment-pak128.js';
 
 export const PAK_ARG_PRESETS = [
   { value: 'pak',    label: 'pak (64px標準)', size: 64 },
@@ -147,4 +148,41 @@ export function bindDatImagePakSizeEvents(gen) {
   };
   document.getElementById('sel-dat-img-pak')?.addEventListener('change', (e) => onChange(e.target.value));
   document.getElementById('inp-dat-img-pak-custom')?.addEventListener('input', () => onChange('custom'));
+}
+
+// 車両生成・読込時に確定した pak 規格（pak128 / pak64）を各機能のデフォルトへ一括反映する
+export function applyDefaultPakSizeToApp(app, pakSize = 'pak64', { force = false } = {}) {
+  const norm = /^pak128/i.test(String(pakSize || '')) ? 'pak128' : 'pak64';
+  if (norm === 'pak64' && !force) return 'pak64';
+  const is128 = norm === 'pak128';
+  const doc = typeof document !== 'undefined' ? document : null;
+
+  if (doc) {
+    const selVt = doc.getElementById('sel-vt-pak');
+    if (selVt) selVt.value = norm;
+    const selVeh = doc.getElementById('sel-vehicle-pak');
+    if (selVeh) selVeh.value = norm;
+    const selAiPak = doc.getElementById('sel-dat-ai-pakset');
+    if (selAiPak && (force || !/^pak128/i.test(selAiPak.value || ''))) {
+      selAiPak.value = is128 ? 'pak128' : 'pak64';
+    }
+  }
+  if (app?.roofEquipCtrl) {
+    app.roofEquipCtrl.pakSize = norm;
+    syncRoofModalPakUI(norm, true);
+  }
+  if (app?.tileCutter && !app.tileCutter.enabled) {
+    app.tileCutter.tileSize = is128 ? 128 : 64;
+  }
+  if (app?.vehicleSeriesState) {
+    app.vehicleSeriesState.pakSize = norm;
+    if (is128 && (!app.vehicleSeriesState.pakset || app.vehicleSeriesState.pakset === 'pak64')) {
+      app.vehicleSeriesState.pakset = 'pak128';
+    } else if (!is128 && force) {
+      app.vehicleSeriesState.pakset = 'pak64';
+    }
+  }
+  applyPakArgToUi(is128 ? 'pak128' : 'pak', { markEdited: true, app });
+  app?.datGenerator?._renderSeasonMaskPanel?.();
+  return norm;
 }

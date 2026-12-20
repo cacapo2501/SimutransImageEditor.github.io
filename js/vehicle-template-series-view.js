@@ -79,3 +79,28 @@ export function renderSeriesCandidateRows({
     listEl.appendChild(rowEl);
   });
 }
+
+// プロジェクト初期化時に形式候補UIを初期状態へ戻す
+export function resetSeriesCandidatesUI(setStatusFn) {
+  const listEl = document.getElementById('vt-series-candidates-list');
+  if (listEl) listEl.innerHTML = '';
+  const boxEl = document.getElementById('vt-series-candidates-box');
+  if (boxEl) boxEl.style.display = 'none';
+  const cntEl = document.getElementById('lbl-vt-series-row-count');
+  if (cntEl) cntEl.textContent = 'テンプレート行数: 0行';
+  setStatusFn?.('※ ここで入力した形式・採色・反転設定はペイント採色・dat・ja.tab生成へ引き継がれます');
+  const outNameInp = document.getElementById('inp-vt-out-name');
+  if (outNameInp) delete outNameInp.dataset.userEdited;
+  const selPak = document.getElementById('sel-vt-pak');
+  if (selPak) selPak.value = 'pak64';
+}
+
+// 形式候補の解析完了ステータスメッセージを組み立てる
+export function formatSeriesAnalysisStatus(parsed, searchMeta) {
+  const tags = [
+    `[${parsed.pakSize}]`,
+    parsed.generationMode === 'full_consist' ? '[フル編成モード]' : '',
+    searchMeta?.usedSearch ? `[Web検索裏付け済${searchMeta.searchQueries?.length ? `: ${searchMeta.searchQueries.slice(0, 2).join(', ')}` : ''}]` : ''
+  ].filter(Boolean).join(' ');
+  return `✓ ${tags} ${parsed.forms.length}形式の候補を作成しました: ${parsed.summary}`;
+}
