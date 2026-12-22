@@ -191,13 +191,16 @@ export function getExpandedRowEntries(forms) {
         rowIndex: row,
         form: f,
         isReverseRow: baseReverse,
+        isOtrpReverseRow: false,
         labelSuffix: baseReverse ? '(逆向き/順)' : '(順方向)'
       });
       row++;
       out.push({
         rowIndex: row,
         form: f,
-        isReverseRow: !baseReverse,
+        // 鉄道車両テンプレ作成時のOTRP反転行は反転コピー不要（元行と同じ向きでコピー）
+        isReverseRow: baseReverse,
+        isOtrpReverseRow: true,
         labelSuffix: baseReverse ? '(逆向き/OTRP)' : '(逆方向/OTRP)'
       });
       row++;

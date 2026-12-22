@@ -278,7 +278,8 @@ export function buildConsistBaseCanvas(slots, {
 
   const unitCanvases = list.map((slot) => {
     const uc = extractSingleCarCanvas(slot.template, slot.rowIndex || 0, layoutMode, makeCanvas, effPak);
-    return (uc && slot.isReverseRow) ? reverseSingleCarDirections180(uc, layoutMode, makeCanvas) : uc;
+    // OTRP反転行はテンプレート作成時に180度反転コピーせず元行のまま出力する
+    return (uc && slot.isReverseRow && !slot.isOtrpReverseRow) ? reverseSingleCarDirections180(uc, layoutMode, makeCanvas) : uc;
   });
   if (unitCanvases.some(c => !c)) return null;
 

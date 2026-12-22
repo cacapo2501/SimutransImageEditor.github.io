@@ -150,6 +150,7 @@ export async function dispatchMcpBrowserCall(app, method, params = {}) {
           template: tpl,
           rowIndex: Math.max(0, Math.min((tpl.rows || 1) - 1, f.templateRowIndex || 0)),
           isReverseRow: entry.isReverseRow,
+          isOtrpReverseRow: Boolean(entry.isOtrpReverseRow),
           form: f
         });
       }

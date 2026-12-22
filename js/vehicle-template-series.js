@@ -113,7 +113,7 @@ export class VehicleTemplateSeriesManager {
       if (!tpl) tpl = matchTemplateForCandidate(f, templates, { pakSize: pak }) || this.ctrl._getSelectedTemplate();
       if (tpl) f.templateId = tpl.id;
       const baseTplRow = Math.max(0, Math.min((tpl?.rows || 1) - 1, f.templateRowIndex || 0));
-      return { template: tpl, rowIndex: baseTplRow, isReverseRow: entry.isReverseRow, labelSuffix: entry.labelSuffix, form: f };
+      return { template: tpl, rowIndex: baseTplRow, isReverseRow: entry.isReverseRow, isOtrpReverseRow: Boolean(entry.isOtrpReverseRow), labelSuffix: entry.labelSuffix, form: f };
     });
   }
 
