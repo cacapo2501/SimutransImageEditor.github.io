@@ -17,7 +17,7 @@ export const PANTOGRAPH_TYPES = [
   { id: 'z_type',        label: 'Z型 (ジグザグ)',              desc: '路面電車・機関車等の平行リンク付きZ字型' },
   { id: 'bow',           label: 'ビューゲル (弓形)',            desc: '3分割アーチ枠＋補強横棒の弓形集電装置' },
   { id: 'single_arm',    label: 'シングルアーム (く字)',         desc: '並列2本枠＋釣合棒＋ホーン付の標準シングルアーム' },
-  { id: 'single_arm_jp', label: 'シングルアーム日本式 (PS33系)', desc: '3点支持碍子＋中央主下枠・釣合棒＋Y字上枠の日本式' }
+  { id: 'single_arm_jp', label: 'シングルアーム日本式 (PS33系)', desc: '3点支持碍子＋中央1本の下枠・釣合棒＋1本上枠＋舟支えの日本式' }
 ];
 
 export const PANTOGRAPH_BASE_TYPES = [

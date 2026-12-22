@@ -22,7 +22,7 @@ export function addCollectorShoe(segs, ptPx, du, lv, z, cShoe, cFrmHi, wShoe, wR
 export function buildStandardBaseFrame(segs, ptPx, {
   isTriangular, du, baseHalfV, zGroundPx, zRootPx, cBase, cIns, wBase, wIns, hScale = 1.0
 }) {
-  const bw = du * 0.58;
+  const bw = du * 0.40;
   const bl = baseHalfV * 1.05;
   const insPts = isTriangular
     ? [[0.0, bl * 0.85], [-bw, -bl * 0.85], [bw, -bl * 0.85]]
@@ -80,16 +80,16 @@ export function buildShinkansenCoverBase(segs, quads, worldPt, {
   const zRidge = zShroudTop + (is128 ? 0.30 : 0.20) * s;
 
   // 台座全体の接地フットプリント（細い金属台座フレーム＋低騒音碍子台）
-  const fw = du * 0.66;
+  const fw = du * 0.46;
   const fl = baseHalfV * 1.28;
   const insPts = isTriangular
     ? [[0.0, fl * 0.72 * f], [-fw * 0.85, -fl * 0.70 * f], [fw * 0.85, -fl * 0.70 * f]]
     : [[-fw * 0.82, -fl * 0.72], [fw * 0.82, -fl * 0.72], [-fw * 0.82, fl * 0.72], [fw * 0.82, fl * 0.72]];
 
   // 流線型の小型台枠カバー（中央に寄せた低背カウル：前後に大きく傾斜したウェッジ形状）
-  const cwB = du * 0.56;
+  const cwB = du * 0.40;
   const clB = baseHalfV * 1.32;
-  const cwT = du * 0.36;
+  const cwT = du * 0.24;
   const clT = baseHalfV * 0.52;
   const vShift = -baseHalfV * 0.16 * f; // 根元・主ばね側へわずかに寄せた空力カウル
 
@@ -147,10 +147,10 @@ export function buildDiamondPanto(segs, ptPx, ctx) {
   const pivotV = baseHalfV * 0.42;
   const midV = baseHalfV * (raised ? 1.18 : 1.38);
   const topV = baseHalfV * 0.14;
-  const suL = -0.54 * du;
-  const suR = 0.54 * du;
-  const uMid = 0.60 * du;
-  const uTop = 0.48 * du;
+  const suL = -0.36 * du;
+  const suR = 0.36 * du;
+  const uMid = 0.40 * du;
+  const uTop = 0.30 * du;
 
   for (const [su, sm, st] of [[suL, -uMid, -uTop], [suR, uMid, uTop]]) {
     // 下枠（前後2本）
@@ -175,9 +175,9 @@ export function buildCrossPanto(segs, ptPx, ctx) {
   const { du, baseHalfV, zRootPx, zMid, zh, cFrm, cFrmHi, cShoe, wFrm, wRod, wShoe, hScale, raised } = ctx;
   const pivotV = baseHalfV * 0.62;
   const crossV = baseHalfV * (raised ? 0.95 : 1.15);
-  const uBase = 0.50 * du;
-  const uMid = 0.54 * du;
-  const uTop = 0.44 * du;
+  const uBase = 0.32 * du;
+  const uMid = 0.36 * du;
+  const uTop = 0.28 * du;
 
   for (const [sb, sm, st] of [[-uBase, -uMid, -uTop], [uBase, uMid, uTop]]) {
     // X字交差する下枠（前支点→後中関節、後支点→前中関節）
@@ -201,7 +201,7 @@ export function buildZTypePanto(segs, ptPx, ctx) {
   const vBase = -baseHalfV * 0.88;
   const vKnee = baseHalfV * 0.98;
   const vTop = -baseHalfV * 0.42;
-  const uArm = 0.44 * du;
+  const uArm = 0.28 * du;
   const dzRod = 0.24 * hScale;
 
   for (const su of [-uArm, uArm]) {
@@ -225,9 +225,9 @@ export function buildBowPanto(segs, ptPx, ctx) {
   const vMid2 = vHinge + (vTop - vHinge) * 0.78;
   const z1 = zRootPx + (zh - zRootPx) * 0.56;
   const z2 = zRootPx + (zh - zRootPx) * 0.90;
-  const u0 = 0.42 * du;
-  const u1 = 0.52 * du;
-  const u2 = 0.58 * du;
+  const u0 = 0.28 * du;
+  const u1 = 0.34 * du;
+  const u2 = 0.38 * du;
 
   for (const s of [-1, 1]) {
     segs.push(
@@ -248,9 +248,9 @@ export function buildSingleArmPanto(segs, ptPx, ctx) {
   const vBase = -baseHalfV * 0.95;
   const vElbow = baseHalfV * 1.02;
   const vTop = raised ? -baseHalfV * 0.16 : baseHalfV * 0.35;
-  const uBase = 0.34 * du;
-  const uElbow = 0.28 * du;
-  const uTop = 0.42 * du;
+  const uBase = 0.22 * du;
+  const uElbow = 0.18 * du;
+  const uTop = 0.26 * du;
   const dzRod = 0.22 * hScale;
 
   for (const s of [-1, 1]) {
@@ -263,30 +263,21 @@ export function buildSingleArmPanto(segs, ptPx, ctx) {
   addCollectorShoe(segs, ptPx, du, vTop, zh, cShoe, cFrmHi, wShoe, wRod, hScale, true);
 }
 
-// 6. 日本式シングルアーム (PS33/PT7113/PS207系): 中央1本主下枠＋平行釣合棒＋Y字分岐2本上枠＋スタビライザ
+// 6. 日本式シングルアーム (PS33/PT7113/PS207系): 中央1本の下枠＋平行釣合棒＋分岐しない1本の上枠＋短い舟支え
 export function buildSingleArmJpPanto(segs, ptPx, ctx) {
   const { du, baseHalfV, zRootPx, zh, cFrm, cFrmHi, cShoe, wFrm, wRod, wShoe, hScale, raised } = ctx;
   const vBase = -baseHalfV * 0.92;
   const vElbow = baseHalfV * 1.05;
   const vTop = raised ? -baseHalfV * 0.14 : baseHalfV * 0.20;
   const zJpMid = zRootPx + (zh - zRootPx) * (raised ? 0.54 : 0.48);
-  const uForkRoot = 0.26 * du;
-  const uTop = 0.50 * du;
-  const dzRod = 0.24 * hScale;
+  const dzRod = 0.22 * hScale;
 
-  // 後部主軸の左右根元ヨー（V字で中央主アームへ集合）
-  segs.push(
-    { p0: ptPx(-uForkRoot, vBase, zRootPx), p1: ptPx(0.0, vBase + baseHalfV * 0.26, zRootPx + 0.12 * hScale), rgb: cFrm, width: wRod },
-    { p0: ptPx(uForkRoot, vBase, zRootPx), p1: ptPx(0.0, vBase + baseHalfV * 0.26, zRootPx + 0.12 * hScale), rgb: cFrm, width: wRod }
-  );
-  // 中央1本の主下枠＋平行配置の釣合棒（バランスロッド）
-  segs.push({ p0: ptPx(0.0, vBase, zRootPx), p1: ptPx(0.0, vElbow, zJpMid), rgb: cFrm, width: wFrm * 1.16 });
-  segs.push({ p0: ptPx(0.14 * du, vBase, zRootPx + dzRod), p1: ptPx(0.14 * du, vElbow, zJpMid + dzRod * 0.45), rgb: cFrm, width: wRod * 0.80 });
-  // 肘関節から左右の舟支えへY字分岐する上枠＋中間クロスバー
-  segs.push(
-    { p0: ptPx(0.0, vElbow, zJpMid), p1: ptPx(-uTop, vTop, zh), rgb: cFrmHi, width: wFrm * 0.88 },
-    { p0: ptPx(0.0, vElbow, zJpMid), p1: ptPx(uTop, vTop, zh), rgb: cFrmHi, width: wFrm * 0.88 },
-    { p0: ptPx(-uTop * 0.52, (vElbow + vTop) * 0.5, (zJpMid + zh) * 0.5), p1: ptPx(uTop * 0.52, (vElbow + vTop) * 0.5, (zJpMid + zh) * 0.5), rgb: cFrmHi, width: wRod * 0.80 }
-  );
+  // 下枠：中央1本の主アーム＋平行配置の釣合棒（バランスロッド）
+  segs.push({ p0: ptPx(0.0, vBase, zRootPx), p1: ptPx(0.0, vElbow, zJpMid), rgb: cFrm, width: wFrm * 1.15 });
+  segs.push({ p0: ptPx(0.09 * du, vBase, zRootPx + dzRod), p1: ptPx(0.09 * du, vElbow, zJpMid + dzRod * 0.45), rgb: cFrm, width: wRod * 0.80 });
+  // 上枠：PS33実車通りY字に枝分かれせず、肘関節から中央1本のアームで集電舟を支える
+  segs.push({ p0: ptPx(0.0, vElbow, zJpMid), p1: ptPx(0.0, vTop, zh), rgb: cFrmHi, width: wFrm * 1.02 });
+  // 集電舟直下の短い舟支え（すり板と直角方向の支持座）
+  segs.push({ p0: ptPx(-0.12 * du, vTop, zh - 0.08 * hScale), p1: ptPx(0.12 * du, vTop, zh - 0.08 * hScale), rgb: cFrmHi, width: wRod * 0.85 });
   addCollectorShoe(segs, ptPx, du, vTop, zh, cShoe, cFrmHi, wShoe, wRod, hScale, true);
 }
