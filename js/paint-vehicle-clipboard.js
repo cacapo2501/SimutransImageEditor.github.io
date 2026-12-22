@@ -1,5 +1,6 @@
 // ペイントエディタ用の鉄道車両「行単位コピー＆ペースト」「N⇔S・E⇔W・NE⇔SW・NW⇔SE 方向反転コピー＆ペースト」UI・制御モジュール
 import { getExpandedRowEntries } from './vehicle-series-state.js';
+import { getRowSpecAtY, getRowSpecByIndex } from './vehicle-row-layout.js';
 import {
   DIR_180_SWAP,
   makeScratchCanvas,
@@ -25,6 +26,27 @@ export function getSelectedVehicleRowIndex(editor, layout = null) {
   return Number.isFinite(val) ? Math.max(0, Math.min(maxRow, val)) : 0;
 }
 
+// クリップボードと貼付先行の車両長・pak規格一致をチェックし、不一致なら禁止メッセージを出して false を返す
+export function checkVehicleLengthCompatible(editor, clipboard, targetRowIdx = null) {
+  if (!clipboard || !clipboard.vehicleLength) return true;
+  const layout = getVehicleClipboardLayout(editor);
+  if (!layout) return true;
+  const rIdx = Number.isInteger(targetRowIdx) ? targetRowIdx : getSelectedVehicleRowIndex(editor, layout);
+  const dstRow = getRowSpecByIndex(layout, rIdx);
+  if (!dstRow) return true;
+  if (clipboard.vehiclePakSize && layout.pakSize && clipboard.vehiclePakSize !== layout.pakSize) {
+    editor?._showHint?.(`⚠️ pak規格が異なるため貼付できません (コピー元: ${clipboard.vehiclePakSize} / 貼付先: ${layout.pakSize})`);
+    return false;
+  }
+  if (dstRow.len !== clipboard.vehicleLength) {
+    const msg = `⚠️ 異なる車両長同士のコピー＆ペーストはできません (コピー元: len${clipboard.vehicleLength} / 貼付先: ${rIdx}行目 len${dstRow.len})`;
+    editor?._showHint?.(msg);
+    if (typeof alert === 'function') alert(msg);
+    return false;
+  }
+  return true;
+}
+
 // キャンバス上の非描画クリック等から現在の行番号UIを同期する
 export function syncVehicleRowFromPointer(editor, px, py) {
   const layout = getVehicleClipboardLayout(editor);
@@ -33,7 +55,8 @@ export function syncVehicleRowFromPointer(editor, px, py) {
   if (editor.currentTool !== 'hand' && !editor.currentTool?.endsWith('Select') && editor.currentTool !== 'wand' && editor.currentTool !== 'colorSelect') {
     return;
   }
-  const rowIdx = Math.max(0, Math.min(layout.rows - 1, Math.floor(py / layout.rowStep)));
+  const rs = getRowSpecAtY(layout, py);
+  const rowIdx = rs ? rs.rowIndex : Math.max(0, Math.min(layout.rows - 1, Math.floor(py / layout.rowStep)));
   editor._selectedVehicleRow = rowIdx;
   const sel = document.getElementById('sel-paint-vehicle-row');
   if (sel && String(sel.value) !== String(rowIdx)) {
@@ -59,7 +82,9 @@ export function syncVehicleRowUi(editor) {
     const opt = document.createElement('option');
     opt.value = String(r);
     const f = forms[r];
-    opt.textContent = f ? `${r}行: ${f.form.formName}${f.labelSuffix}` : `${r}行目`;
+    const rs = getRowSpecByIndex(layout, r);
+    const lenTag = rs?.len ? ` [len${rs.len}]` : '';
+    opt.textContent = (f ? `${r}行: ${f.form.formName}${f.labelSuffix}` : `${r}行目`) + lenTag;
     sel.appendChild(opt);
   }
   const clamped = Math.max(0, Math.min(layout.rows - 1, prev));
@@ -75,15 +100,16 @@ export function copyVehicleRow(editor, rowIdx = null, { reverse180 = false } = {
     return false;
   }
   const targetRow = Number.isInteger(rowIdx) ? Math.max(0, Math.min(layout.rows - 1, rowIdx)) : getSelectedVehicleRowIndex(editor, layout);
-  const rowTop = targetRow * layout.rowStep;
-  const rowW = editor.width;
-  const rowH = Math.min(layout.rowHeight, Math.max(1, editor.height - rowTop));
+  const rs = getRowSpecByIndex(layout, targetRow);
+  const rowTop = rs.y;
+  const rowW = layout.layout === 'compressed' && rs.effW ? Math.min(editor.width, rs.effW) : editor.width;
+  const rowH = Math.min(rs.rowHeight, Math.max(1, editor.height - rowTop));
 
   const srcImg = editor.ctx.getImageData(0, rowTop, rowW, rowH);
   const rawCanvas = makeScratchCanvas(rowW, rowH);
   rawCanvas.getContext('2d').putImageData(srcImg, 0, 0);
 
-  const finalCanvas = reverse180 ? swapRowCanvasDirections180(rawCanvas, layout, makeScratchCanvas) : rawCanvas;
+  const finalCanvas = reverse180 ? swapRowCanvasDirections180(rawCanvas, { ...layout, rects: rs.rects || layout.rects }, makeScratchCanvas) : rawCanvas;
   editor.clipMgr.clipboard = {
     canvas: finalCanvas,
     width: rowW,
@@ -93,10 +119,12 @@ export function copyVehicleRow(editor, rowIdx = null, { reverse180 = false } = {
     mask: null,
     vehicleRowCopy: true,
     vehicleDirectionSwapped: reverse180,
-    vehicleRowIndex: targetRow
+    vehicleRowIndex: targetRow,
+    vehicleLength: rs.len,
+    vehiclePakSize: layout.pakSize
   };
   const modeMsg = reverse180 ? ' (N⇔S・E⇔W・NE⇔SW・NW⇔SE反転)' : '';
-  editor._showHint(`📋 ${targetRow}行目をコピーしました${modeMsg} (${rowW}×${rowH}px)`);
+  editor._showHint(`📋 ${targetRow}行目 [len${rs.len}] をコピーしました${modeMsg} (${rowW}×${rowH}px)`);
   return true;
 }
 
@@ -124,6 +152,7 @@ export function copyVehicleDirectionsSwapped(editor, rowIdx = null) {
     return false;
   }
 
+  const srcRs = Number.isInteger(res.rowIndex) ? getRowSpecByIndex(layout, res.rowIndex) : null;
   editor.clipMgr.clipboard = {
     canvas: res.canvas,
     width: res.width,
@@ -133,7 +162,9 @@ export function copyVehicleDirectionsSwapped(editor, rowIdx = null) {
     mask: res.mask,
     vehicleRowCopy: false,
     vehicleDirectionSwapped: true,
-    vehicleRowIndex: res.rowIndex
+    vehicleRowIndex: res.rowIndex,
+    vehicleLength: srcRs ? srcRs.len : null,
+    vehiclePakSize: layout.pakSize
   };
   editor._showHint(`🔄 選択範囲を N⇔S・E⇔W・NE⇔SW・NW⇔SE 反転コピーしました (${res.width}×${res.height}px)`);
   return true;
@@ -145,8 +176,9 @@ export function swapFloatingVehicleDirections(editor) {
   const fl = editor?.clipMgr?.floatingLayer;
   if (!layout || !fl) return false;
 
-  if (fl.x === 0 && fl.width === editor.width && fl.height <= layout.rowHeight && !fl.copyMask) {
-    fl.canvas = swapRowCanvasDirections180(fl.canvas, layout, makeScratchCanvas);
+  const flRs = getRowSpecAtY(layout, fl.y) || getRowSpecByIndex(layout, getSelectedVehicleRowIndex(editor, layout));
+  if (fl.vehicleRowCopy && fl.x === 0 && fl.height <= flRs.rowHeight && !fl.copyMask) {
+    fl.canvas = swapRowCanvasDirections180(fl.canvas, { ...layout, rects: flRs.rects || layout.rects }, makeScratchCanvas);
     fl.vehicleDirectionSwapped = !fl.vehicleDirectionSwapped;
     editor._drawOverlay();
     editor._showHint('🔄 貼付中の行画像を N⇔S・E⇔W・NE⇔SW・NW⇔SE 反転しました');
@@ -188,8 +220,10 @@ export function pasteVehicleClipboardToRow(editor, targetRowIdx = null) {
 
   const cb = clipMgr.clipboard;
   const rowIdx = Number.isInteger(targetRowIdx) ? Math.max(0, Math.min(layout.rows - 1, targetRowIdx)) : getSelectedVehicleRowIndex(editor, layout);
-  const targetRowTop = rowIdx * layout.rowStep;
-  const maxRowH = Math.min(layout.rowHeight, Math.max(1, editor.height - targetRowTop));
+  if (!checkVehicleLengthCompatible(editor, cb, rowIdx)) return false;
+  const dstRs = getRowSpecByIndex(layout, rowIdx);
+  const targetRowTop = dstRs.y;
+  const maxRowH = Math.min(dstRs.rowHeight, Math.max(1, editor.height - targetRowTop));
 
   editor._pushHistory();
   const dstImg = editor.ctx.getImageData(0, 0, editor.width, editor.height);
@@ -215,8 +249,9 @@ export function pasteVehicleClipboardToRow(editor, targetRowIdx = null) {
   } else {
     const srcRow = Number.isInteger(cb.vehicleRowIndex)
       ? cb.vehicleRowIndex
-      : Math.max(0, Math.min(layout.rows - 1, Math.floor(cb.srcY / layout.rowStep)));
-    const dstY = cb.srcY + (rowIdx - srcRow) * layout.rowStep;
+      : (getRowSpecAtY(layout, cb.srcY)?.rowIndex ?? 0);
+    const srcRs = getRowSpecByIndex(layout, srcRow);
+    const dstY = targetRowTop + (cb.srcY - srcRs.y);
     const dstX = cb.srcX;
     for (let sy = 0; sy < cb.height; sy++) {
       const gy = dstY + sy;
@@ -248,7 +283,7 @@ export function resolveVehiclePasteInitY(editor, clipboard) {
   if (!clipboard) return 0;
   const layout = getVehicleClipboardLayout(editor);
   if (layout && clipboard.vehicleRowCopy) {
-    return getSelectedVehicleRowIndex(editor, layout) * layout.rowStep;
+    return getRowSpecByIndex(layout, getSelectedVehicleRowIndex(editor, layout)).y;
   }
   return clipboard.srcY || 0;
 }

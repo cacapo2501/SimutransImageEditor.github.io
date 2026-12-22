@@ -9,8 +9,11 @@ import {
 } from './paint-clipboard-helpers.js';
 import {
   isVehicleClipboardTarget,
-  resolveVehiclePasteInitY
+  resolveVehiclePasteInitY,
+  checkVehicleLengthCompatible,
+  getVehicleClipboardLayout
 } from './paint-vehicle-clipboard.js';
+import { getRowSpecAtY } from './vehicle-row-layout.js';
 
 export class PaintClipboardManager {
   constructor(editor) {
@@ -103,13 +106,19 @@ export class PaintClipboardManager {
     const extracted = extractSelectionCanvas(ed);
     if (!extracted) return;
 
+    const vLayout = getVehicleClipboardLayout(ed);
+    const vRsTop = (!extracted.isFull && vLayout) ? getRowSpecAtY(vLayout, extracted.srcY) : null;
+    const vRsBot = (!extracted.isFull && vLayout) ? getRowSpecAtY(vLayout, extracted.srcY + extracted.height - 1) : null;
+    const vRs = (vRsTop && vRsBot && vRsTop.rowIndex === vRsBot.rowIndex) ? vRsTop : null;
     this.clipboard = {
       canvas: extracted.canvas,
       width: extracted.width,
       height: extracted.height,
       srcX: extracted.srcX,
       srcY: extracted.srcY,
-      mask: extracted.mask || null
+      mask: extracted.mask || null,
+      vehicleLength: vRs ? vRs.len : null,
+      vehiclePakSize: vRs ? vLayout.pakSize : null
     };
     const label = extracted.isFull ? '全体画像をコピーしました' : '選択範囲をコピーしました';
     ed._showHint(`${label} (${extracted.width}×${extracted.height}px)`);
@@ -120,6 +129,7 @@ export class PaintClipboardManager {
     if (!this.clipboard) {
       return alert('コピーされた画像がありません。先に範囲を選択してコピーしてください。');
     }
+    if (!checkVehicleLengthCompatible(ed, this.clipboard)) return false;
     if (this.floatingLayer) this.commitFloatingLayer({ restoreSelectTool: false });
 
     this._switchToPasteMoveTool();

@@ -1,4 +1,5 @@
-// 鉄道車両シート(標準/圧縮)の8方向スロット判定および 180°反転 (N⇔S・E⇔W・NE⇔SW・NW⇔SE) 画素写像モジュール
+// 鉄道車両シート(標準/圧縮・異長混在対応)の8方向スロット判定および 180°反転 (N⇔S・E⇔W・NE⇔SW・NW⇔SE) 画素写像モジュール
+import { getRowSpecAtY } from './vehicle-row-layout.js';
 
 export const DIR_180_SWAP = {
   N: 'S',
@@ -98,11 +99,13 @@ export function mapPixelsDirectionSwap(srcImgData, srcW, srcH, offsetX, offsetY,
   for (let sy = 0; sy < srcH; sy++) {
     const gy = offsetY + sy;
     if (gy < 0 || gy >= canvasH) continue;
-    const row = Math.floor(gy / layout.rowStep);
-    if (row < 0 || row >= layout.rows) continue;
-    const rowTop = row * layout.rowStep;
+    const rs = getRowSpecAtY(layout, gy);
+    if (!rs) continue;
+    const row = rs.rowIndex;
+    const rowTop = rs.y;
     const inRowY = gy - rowTop;
-    if (layout.layout === 'compressed' && inRowY >= layout.rowHeight) continue;
+    const rowLayout = { ...layout, rowHeight: rs.rowHeight, rowStep: rs.rowStep, rects: rs.rects || layout.rects };
+    if (layout.layout === 'compressed' && inRowY >= rowLayout.rowHeight) continue;
 
     for (let sx = 0; sx < srcW; sx++) {
       const lPos = sy * srcW + sx;
@@ -110,10 +113,10 @@ export function mapPixelsDirectionSwap(srcImgData, srcW, srcH, offsetX, offsetY,
       const gx = offsetX + sx;
       if (gx < 0 || gx >= canvasW) continue;
 
-      const srcSlot = findSlotAtInRow(layout, gx, inRowY);
+      const srcSlot = findSlotAtInRow(rowLayout, gx, inRowY);
       if (!srcSlot) continue;
       const revDir = DIR_180_SWAP[srcSlot.dir];
-      const dstSlot = layout.rects.find(r => r.dir === revDir);
+      const dstSlot = rowLayout.rects.find(r => r.dir === revDir);
       if (!dstSlot) continue;
 
       const lx = gx - srcSlot.x;
@@ -122,7 +125,7 @@ export function mapPixelsDirectionSwap(srcImgData, srcW, srcH, offsetX, offsetY,
       const dstY = rowTop + dstSlot.y + ly;
       const dstInRowY = dstSlot.y + ly;
       if (dstX < dstSlot.x || dstX >= dstSlot.x + dstSlot.w) continue;
-      if (dstY < 0 || dstY >= canvasH || dstInRowY < 0 || dstInRowY >= layout.rowHeight) continue;
+      if (dstY < 0 || dstY >= canvasH || dstInRowY < 0 || dstInRowY >= rowLayout.rowHeight) continue;
 
       const sIdx = lPos * 4;
       mapped.push({

@@ -42,7 +42,7 @@ export function buildVehicleSeriesPrompt({
     ? 'pak128_zairai_len80_0nowin_jre_curved_c8def.png'
     : 'zairai_len80_4door_curved.png';
   const pakSpecificNote = targetPak === 'pak128'
-    ? `\n   - 【pak128 固有ルール】必ず "pak128_" 接頭辞かつ圧縮配置("_c{T}def.png")のテンプレート名を選んでください（新幹線=pak128_bullet_*, 2階建新幹線=pak128_bullet_lenA0_2door_dd_cAdef.png, 機関車=pak128_loco_*, 路面電車=pak128_tram_*, 在来線JR東日本裾絞り=pak128_zairai_*_jre_curved_*, 国鉄/JR西等標準裾絞り=pak128_zairai_*_jnr_curved_*, 直線車体=pak128_zairai_*_0nowin_*）。出力配置の圧縮/標準はエディタ側で切替可能です。`
+    ? `\n   - 【pak128 固有ルール】必ず "pak128_" 接頭辞かつ圧縮配置("_c{T}def.png")のテンプレート名を選んでください（新幹線=pak128_bullet_len{T}0_0nowin_c{T}def.png, 2階建新幹線=pak128_bullet_len{T}0_0nowin_dd_c{T}def.png, 機関車=pak128_loco_*, 路面電車=pak128_tram_*, 在来線JR東日本裾絞り=pak128_zairai_*_jre_curved_*, 国鉄/JR西等標準裾絞り=pak128_zairai_*_jnr_curved_*, 直線車体=pak128_zairai_*_0nowin_*）。出力配置の圧縮/標準はエディタ側で切替可能です。`
     : '';
 
   return `あなたは Simutrans アドオン開発（特に日本・海外の鉄道車両の形式構成・車両ボディテンプレート設計）の専門家です。
@@ -165,10 +165,12 @@ export function matchTemplateForCandidate(candidate, catalogTemplates = [], { pa
   }
   if (/新幹線|bullet|shinkansen/.test(hint)) {
     if (/(?:2階|dd|ダブルデッカー|double.?deck)/i.test(hint)) {
-      const dd = preferCmp(list.filter(t => t.category === 'bullet' && /_dd_/i.test(t.name)));
+      const dd = preferCmp(pool.filter(t => t.category === 'bullet' && /_dd_/i.test(t.name)))
+        || preferCmp(list.filter(t => t.category === 'bullet' && /_dd_/i.test(t.name)));
       if (dd) return dd;
     }
-    const bullet = preferCmp(pool.filter(t => t.category === 'bullet')) || preferCmp(list.filter(t => t.category === 'bullet'));
+    const bullet = preferCmp(pool.filter(t => t.category === 'bullet' && !/_dd_/i.test(t.name)))
+      || preferCmp(list.filter(t => t.category === 'bullet' && !/_dd_/i.test(t.name)));
     if (bullet) return bullet;
   }
   if (/路面|市電|都電|\btram\b|\blrt\b/.test(hint)) {

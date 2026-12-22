@@ -30,7 +30,7 @@ function tryAutoExpandVehicle(app) {
   const outW = app.baseImage ? app.baseW : app.maskW;
   const outH = app.baseImage ? app.baseH : app.maskH;
   return {
-    converted: outW === 512,
+    converted: outW === 512 || outW === 1024,
     objType: 'vehicle',
     len: detected.len,
     width: outW,

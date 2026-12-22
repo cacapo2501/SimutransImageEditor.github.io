@@ -1,6 +1,7 @@
 // Simutrans 鉄道車両（pak64基準）の8方向スロット検出・正面/側面/屋根判定・対称反転＆影差分計算モジュール
 import { detectPak128SheetLayout } from './pak128-vehicle-layout.js';
 import { getStandardDirectionRects, getCompressedDirectionRects } from './vehicle-layout.js';
+import { getRowSpecAtY, detectCompressedRowSpecs, detectStandardRowSpecs } from './vehicle-row-layout.js';
 import { findCompressedSpecByWidth, inferVehicleLengthFromName } from './vehicle-template-builder.js';
 import { hexToInt, hexToRgb, rgbToHex } from './color-utils.js';
 import { drawVehicleRegionGuideOverlay as renderVehicleGuideOverlay } from './paint-vehicle-guide-overlay.js';
@@ -36,27 +37,40 @@ export const VEHICLE_MIRROR_GROUPS = {
   ALL: ['S', 'E', 'SE', 'SW', 'N', 'W', 'NW', 'NE']
 };
 
-// キャンバス寸法とベース名から車両シートのレイアウト（圧縮/標準・車体長・各方向矩形）を判定する
-export function detectVehicleSheetLayout(width, height, baseName = '', overrideLen = 'auto') {
+// キャンバス寸法・ベース名（＋任意の画素データ）から車両シートのレイアウト・行別仕様を判定する
+export function detectVehicleSheetLayout(width, height, baseName = '', overrideLen = 'auto', imgData = null) {
   const w = Math.max(1, parseInt(width, 10) || 1);
   const h = Math.max(1, parseInt(height, 10) || 1);
   const forcedLen = overrideLen !== 'auto' && overrideLen ? parseInt(overrideLen, 10) : null;
+  const attachRowSpecs = (base) => {
+    if (!base || !imgData || forcedLen) return base;
+    const specs = base.layout === 'compressed'
+      ? detectCompressedRowSpecs(imgData, base.pakSize, base.len)
+      : detectStandardRowSpecs(imgData, base.pakSize, base.len);
+    if (Array.isArray(specs) && specs.length > 0) {
+      base.rowSpecs = specs;
+      base.rows = specs.length;
+      base.len = specs[0].len;
+      base.rowHeight = specs[0].rowHeight;
+      base.rowStep = specs[0].rowStep;
+      base.rects = specs[0].rects;
+      base.isMixedLengths = new Set(specs.map(s => s.len)).size > 1;
+    }
+    return base;
+  };
 
   const p128 = detectPak128SheetLayout(w, h, baseName, forcedLen, inferVehicleLengthFromName);
-  if (p128) return p128;
-
+  if (p128) return attachRowSpecs(p128);
   if (w === 512 && h >= 64 && h % 64 === 0) {
     const len = forcedLen || inferVehicleLengthFromName(baseName) || 8;
-    return { layout: 'standard', pakSize: 'pak64', len, rows: Math.max(1, Math.floor(h / 64)), rowHeight: 64, rowStep: 64, rects: getStandardDirectionRects(len) };
+    return attachRowSpecs({ layout: 'standard', pakSize: 'pak64', len, rows: Math.max(1, Math.floor(h / 64)), rowHeight: 64, rowStep: 64, rects: getStandardDirectionRects(len) });
   }
-
   const spec = findCompressedSpecByWidth(w);
   if (spec) {
     const len = forcedLen || spec.length;
     const unitH = spec.unitH;
-    return { layout: 'compressed', pakSize: 'pak64', len, rows: Math.max(1, Math.floor((h + 1) / (unitH + 1))), rowHeight: unitH, rowStep: unitH + 1, rects: getCompressedDirectionRects(len) };
+    return attachRowSpecs({ layout: 'compressed', pakSize: 'pak64', len, rows: Math.max(1, Math.floor((h + 1) / (unitH + 1))), rowHeight: unitH, rowStep: unitH + 1, rects: getCompressedDirectionRects(len) });
   }
-
   return null;
 }
 
@@ -156,106 +170,51 @@ export function computeMirrorTargets(layoutInfo, px, py, mode, { width, height, 
   const group = VEHICLE_MIRROR_GROUPS[mode];
   if (!group || group.length < 2) return null;
 
-  const row = Math.floor(py / layoutInfo.rowStep);
-  if (row < 0 || row >= layoutInfo.rows) return null;
-  const rowTop = row * layoutInfo.rowStep;
+  const rs = getRowSpecAtY(layoutInfo, py);
+  if (!rs) return null;
+  const row = rs.rowIndex;
+  const rowTop = rs.y;
   const localRowY = py - rowTop;
-  if (layoutInfo.layout === 'compressed' && localRowY >= layoutInfo.rowHeight) return null;
+  const rowRects = rs.rects || layoutInfo.rects;
+  const rowH = rs.rowHeight || layoutInfo.rowHeight;
+  const rowLen = rs.len || layoutInfo.len;
+  let srcSlot = null, lx = 0, ly = 0;
 
-  let srcSlot = null;
-  let lx = 0;
-  let ly = 0;
-
-  for (const r of layoutInfo.rects) {
-    if (!group.includes(r.dir)) continue;
-    if (px < r.x || px >= r.x + r.w) continue;
+  for (const r of rowRects) {
+    if (!group.includes(r.dir) || px < r.x || px >= r.x + r.w) continue;
     if (layoutInfo.layout === 'compressed') {
-      if (localRowY >= 0 && localRowY < r.h) {
-        srcSlot = r;
-        lx = px - r.x;
-        ly = localRowY;
-        break;
-      }
+      if (localRowY >= 0 && localRowY < r.h) { srcSlot = r; lx = px - r.x; ly = localRowY; break; }
     } else {
-      // 標準配置では変形・屋根嵩上げに対応するため上下方向のマージンを許容する
-      const minY = Math.max(0, r.y - 10);
-      const maxY = Math.min(layoutInfo.rowHeight - 1, r.y + r.h + 6);
-      if (localRowY >= minY && localRowY <= maxY) {
-        srcSlot = r;
-        lx = px - r.x;
-        ly = localRowY - r.y;
-        break;
-      }
+      const minY = Math.max(0, r.y - 10), maxY = Math.min(rowH - 1, r.y + r.h + 6);
+      if (localRowY >= minY && localRowY <= maxY) { srcSlot = r; lx = px - r.x; ly = localRowY - r.y; break; }
     }
   }
   if (!srcSlot) return null;
 
   const rowMap = rowMaps?.get(row) || null;
   const gridReg = rowMap?.get(srcSlot.dir)?.regionGrid?.[ly]?.[lx];
-  const effSrcRegion = (gridReg && gridReg !== 'none')
-    ? gridReg
-    : classifyVehicleRegion(srcSlot.dir, lx, ly, srcSlot, layoutInfo.len);
+  const effSrcRegion = (gridReg && gridReg !== 'none') ? gridReg : classifyVehicleRegion(srcSlot.dir, lx, ly, srcSlot, rowLen);
   const useSideReverse = mode === 'S-E-N-W' && effSrcRegion === 'side';
-
-  const targetDirs = mode === '2way'
-    ? (TWO_WAY_MIRROR_PARTNERS[srcSlot.dir] ? [TWO_WAY_MIRROR_PARTNERS[srcSlot.dir]] : [])
-    : group;
+  const targetDirs = mode === '2way' ? (TWO_WAY_MIRROR_PARTNERS[srcSlot.dir] ? [TWO_WAY_MIRROR_PARTNERS[srcSlot.dir]] : []) : group;
 
   const targets = [];
   for (const dstDir of targetDirs) {
     if (dstDir === srcSlot.dir) continue;
-    const dstSlot = layoutInfo.rects.find(r => r.dir === dstDir);
+    const dstSlot = rowRects.find(r => r.dir === dstDir);
     if (!dstSlot) continue;
-
-    let txLx;
-    let targetLy;
-    const flipH = (dstDir === 'SE' || dstDir === 'NW')
-      ? Boolean(seNwFlip)
-      : isHorizontalMirrorPair(srcSlot.dir, dstDir);
-
-    if (useSideReverse) {
-      ({ txLx, targetLy } = computeFourWaySideReversedCoord(
-        srcSlot.dir, dstDir, lx, ly, srcSlot, dstSlot, rowMap
-      ));
-    } else {
-      txLx = flipH ? (dstSlot.w - 1 - lx) : lx;
-      targetLy = ly;
-    }
-
+    let txLx, targetLy;
+    const flipH = (dstDir === 'SE' || dstDir === 'NW') ? Boolean(seNwFlip) : isHorizontalMirrorPair(srcSlot.dir, dstDir);
+    if (useSideReverse) ({ txLx, targetLy } = computeFourWaySideReversedCoord(srcSlot.dir, dstDir, lx, ly, srcSlot, dstSlot, rowMap));
+    else { txLx = flipH ? (dstSlot.w - 1 - lx) : lx; targetLy = ly; }
     const tx = dstSlot.x + txLx;
-    const ty = layoutInfo.layout === 'compressed'
-      ? (rowTop + targetLy)
-      : (rowTop + dstSlot.y + targetLy);
-
+    const ty = layoutInfo.layout === 'compressed' ? (rowTop + targetLy) : (rowTop + dstSlot.y + targetLy);
     if (tx < 0 || tx >= width || ty < 0 || ty >= height) continue;
     if (layoutInfo.layout === 'compressed' && (targetLy < 0 || targetLy >= dstSlot.h)) continue;
-    if (layoutInfo.layout === 'standard') {
-      const dstLocalY = ty - rowTop;
-      if (dstLocalY < 0 || dstLocalY >= layoutInfo.rowHeight) continue;
-    }
-
+    if (layoutInfo.layout === 'standard' && (ty - rowTop < 0 || ty - rowTop >= rowH)) continue;
     const swapWindowColors = isHorizontalMirrorPair(srcSlot.dir, dstDir) && srcSlot.dir !== 'SW' && srcSlot.dir !== 'NE';
-    targets.push({
-      dir: dstDir,
-      x: tx,
-      y: ty,
-      lx: txLx,
-      ly: targetLy,
-      flipH,
-      swapWindowColors,
-      srcSlot,
-      dstSlot
-    });
+    targets.push({ dir: dstDir, x: tx, y: ty, lx: txLx, ly: targetLy, flipH, swapWindowColors, srcSlot, dstSlot });
   }
-
-  return {
-    row,
-    srcDir: srcSlot.dir,
-    srcSlot,
-    lx,
-    ly,
-    targets
-  };
+  return { row, srcDir: srcSlot.dir, srcSlot, lx, ly, targets };
 }
 
 function isSameRgb(a, b) {

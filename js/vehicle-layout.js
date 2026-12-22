@@ -7,6 +7,13 @@ import {
   compressPak128Canvas,
   expandPak128Canvas
 } from './pak128-vehicle-layout.js';
+import {
+  extractImageDataSafe,
+  detectCompressedRowSpecs,
+  detectStandardRowSpecs,
+  compressMixedRowsCanvas,
+  expandMixedRowsCanvas
+} from './vehicle-row-layout.js';
 
 function bodyWidthDiagonal(len) {
   return 2 * len + 5;
@@ -234,17 +241,42 @@ export class VehicleLayoutController {
     const refW = refImg?.naturalWidth || refImg?.width || 0;
     const refH = refImg?.naturalHeight || refImg?.height || 0;
     const domPak = document.getElementById('sel-vehicle-pak')?.value || 'auto';
-    const pakSize = detectVehiclePakSize(refW, refH, domPak, app.baseName || '') || 'pak64';
+    const refImgData = extractImageDataSafe(refImg);
+    let pakSize = detectVehiclePakSize(refW, refH, domPak, app.baseName || '');
+    // 異長混在圧縮シートでは単一行高さ倍数と一致しないため、行別区切り検出で pak128/pak64 をフォールバック判定する
+    let rowSpecs = null;
+    if (!pakSize && mode === 'expand' && refImgData) {
+      const s128 = detectCompressedRowSpecs(refImgData, 'pak128', len);
+      const s64 = detectCompressedRowSpecs(refImgData, 'pak64', len);
+      const valid128 = s128 && s128.length > 0 && s128.some(r => r.effW === refW);
+      const valid64 = s64 && s64.length > 0 && s64.some(r => r.effW === refW);
+      if (valid128 && !valid64) { pakSize = 'pak128'; rowSpecs = s128; }
+      else if (valid64) { pakSize = 'pak64'; rowSpecs = s64; }
+    }
+    pakSize = pakSize || 'pak64';
     const useBgColorOnCompress = Boolean(document.getElementById('chk-vehicle-compress-bg')?.checked);
     const tagChar = mode === 'compress' ? 'c' : 's';
 
+    // 行ごとに車両長が異なる混在シートを自動検出（単一長なら従来処理をそのまま利用）
+    if (!rowSpecs && refImgData) {
+      rowSpecs = mode === 'expand'
+        ? detectCompressedRowSpecs(refImgData, pakSize, len)
+        : detectStandardRowSpecs(refImgData, pakSize, len);
+    }
+    const isMixedRows = Array.isArray(rowSpecs) && rowSpecs.length > 1 && new Set(rowSpecs.map(r => r.len)).size > 1;
+    const useRowSpecs = Array.isArray(rowSpecs) && rowSpecs.length > 0 && isMixedRows;
+
+    const compressAny = (img, bgHex, useAlphaBg) => useRowSpecs
+      ? compressMixedRowsCanvas(img, rowSpecs, pakSize, (ctx, w, h) => fillCanvasBg(ctx, w, h, bgHex, useAlphaBg))
+      : compressVehicleCanvas(img, len, bgHex, { useAlphaBg, pakSize });
+    const expandAny = (img, isBase, useAlphaBg) => useRowSpecs
+      ? expandMixedRowsCanvas(img, rowSpecs, pakSize, (ctx, w, h) => fillCanvasBg(ctx, w, h, isBase ? '#E7FFFF' : '#FFFFFF', isBase && useAlphaBg))
+      : expandVehicleCanvas(img, len, isBase, { useAlphaBg, pakSize });
+
     const convertMaskImage = (img) => {
       if (!img) return null;
-      if (mode === 'compress') {
-        const bgMask = useBgColorOnCompress ? '#FFFFFF' : '#000000';
-        return compressVehicleCanvas(img, len, bgMask, { pakSize });
-      }
-      return expandVehicleCanvas(img, len, false, { pakSize });
+      if (mode === 'compress') return compressAny(img, useBgColorOnCompress ? '#FFFFFF' : '#000000', false);
+      return expandAny(img, false, false);
     };
 
     const hasRoofAlphaLayer = Array.isArray(app.layers) && app.layers.some(
@@ -257,9 +289,9 @@ export class VehicleLayoutController {
     if (app.baseImage) {
       if (mode === 'compress') {
         const bgBase = useBgColorOnCompress ? '#E7FFFF' : '#000000';
-        newBaseCanvas = compressVehicleCanvas(app.baseImage, len, bgBase, { useAlphaBg: useAlphaBase && !useBgColorOnCompress, pakSize });
+        newBaseCanvas = compressAny(app.baseImage, bgBase, useAlphaBase && !useBgColorOnCompress);
       } else {
-        newBaseCanvas = expandVehicleCanvas(app.baseImage, len, true, { useAlphaBg: useAlphaBase, pakSize });
+        newBaseCanvas = expandAny(app.baseImage, true, useAlphaBase);
         if (useAlphaBase && !app.baseHasAlpha) {
           // 屋上32bitレイヤー併用時は展開後ベース内の #E7FFFF 背景も #AAAAAA00 へ変換して32bit統一する
           const bCtx = newBaseCanvas.getContext('2d');
@@ -286,14 +318,14 @@ export class VehicleLayoutController {
         const lh = layer.imageElement.naturalHeight || layer.imageElement.height || 0;
         const isStdLayer = lw === stdW && lh >= stdH;
         const isCmpLayer = Math.abs(lw - cmpW) <= 1;
-        if (mode === 'expand' && isCmpLayer) {
-          const next = expandVehicleCanvas(layer.imageElement, len, true, { useAlphaBg: !layer.transparentE7ffff, pakSize });
+        if (mode === 'expand' && (isCmpLayer || useRowSpecs)) {
+          const next = expandAny(layer.imageElement, true, !layer.transparentE7ffff);
           layer.imageElement = next;
           layer._srcData = null;
           layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
         } else if (mode === 'compress' && isStdLayer) {
           const bg = layer.transparentE7ffff ? '#E7FFFF' : '#000000';
-          const next = compressVehicleCanvas(layer.imageElement, len, bg, { useAlphaBg: !layer.transparentE7ffff, pakSize });
+          const next = compressAny(layer.imageElement, bg, !layer.transparentE7ffff);
           layer.imageElement = next;
           layer._srcData = null;
           layer.corners = [[0, 0], [next.width, 0], [next.width, next.height], [0, next.height]];
@@ -337,7 +369,8 @@ export class VehicleLayoutController {
     const info = document.getElementById('lbl-vehicle-status');
     if (info && newBaseCanvas) {
       const modeName = mode === 'compress' ? '圧縮配置' : '標準配置';
-      info.textContent = `変換完了 (${pakSize} / ${modeName} / 長さ=${len}): ${newBaseCanvas.width}×${newBaseCanvas.height}px`;
+      const lenLabel = useRowSpecs ? `[${rowSpecs.map(r => r.len).join(',')}]` : `${len}`;
+      info.textContent = `変換完了 (${pakSize} / ${modeName} / 長さ=${lenLabel}): ${newBaseCanvas.width}×${newBaseCanvas.height}px`;
     }
   }
 }

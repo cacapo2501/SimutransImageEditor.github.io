@@ -9,6 +9,7 @@ import {
   drawVehicleRegionGuideOverlay
 } from './paint-vehicle-mirror-math.js';
 import { TemplateRegionMapCache } from './paint-vehicle-template-map.js';
+import { extractImageDataSafe, getRowSpecAtY, getRowSpecByIndex } from './vehicle-row-layout.js';
 import { parseHexColor, rgbaToHex } from './color-utils.js';
 import { syncPaintToolbarToggleUI } from './paint-toolbar-layout.js';
 import { syncVehicleRowUi } from './paint-vehicle-clipboard.js';
@@ -65,7 +66,8 @@ export class PaintVehicleMirrorManager {
 
   getLayoutInfo() {
     const ed = this.editor;
-    return detectVehicleSheetLayout(ed.width, ed.height, ed.app?.baseName || '', this.overrideLen);
+    const imgData = this.overrideLen === 'auto' ? extractImageDataSafe(ed.canvas) : null;
+    return detectVehicleSheetLayout(ed.width, ed.height, ed.app?.baseName || '', this.overrideLen, imgData);
   }
 
   isActive() {
@@ -286,11 +288,12 @@ export class PaintVehicleMirrorManager {
     oCtx.strokeStyle = 'rgba(255, 220, 40, 0.78)';
     oCtx.lineWidth = 0.5;
     for (let row = 0; row < layout.rows; row++) {
-      const rowTop = row * layout.rowStep;
-      for (const slot of layout.rects) {
+      const rs = getRowSpecByIndex(layout, row);
+      const rowTop = rs.y;
+      for (const slot of (rs.rects || layout.rects)) {
         if (!activeGroup.includes(slot.dir)) continue;
         const baseY = layout.layout === 'compressed' ? rowTop : (rowTop + slot.y);
-        const h = layout.layout === 'compressed' ? layout.rowHeight : slot.h;
+        const h = layout.layout === 'compressed' ? rs.rowHeight : slot.h;
         oCtx.strokeRect(slot.x + 0.25, baseY + 0.25, slot.w - 0.5, h - 0.5);
       }
     }

@@ -100,9 +100,10 @@ const BUILTIN_TEMPLATE_FILES = [
 const PAK128_LEN_RANGE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const pak128LenTag = (len) => (len === 10 ? 'A' : (len === 11 ? 'B' : (len === 12 ? 'C' : String(len))));
 
-// pak128 の長さ別(len30〜lenC0)シリーズ定義（圧縮・標準の双方を自動展開）
+// pak128 の長さ別(len30〜lenC0)シリーズ定義（圧縮配置のみ）
 const PAK128_SERIES_DEFS = [
   { category: 'bullet', stem: 'pak128_bullet_len{T}0_0nowin' },
+  { category: 'bullet', stem: 'pak128_bullet_len{T}0_0nowin_dd' },
   { category: 'loco',   stem: 'pak128_loco_len{T}0_0nowin' },
   { category: 'tram',   stem: 'pak128_tram_len{T}0_0nowin' },
   { category: 'zairai', stem: 'pak128_zairai_len{T}0_0nowin' },
@@ -110,22 +111,14 @@ const PAK128_SERIES_DEFS = [
   { category: 'zairai', stem: 'pak128_zairai_len{T}0_0nowin_jre_curved' }
 ];
 
-const BUILTIN_PAK128_TEMPLATE_FILES = [
-  ...PAK128_SERIES_DEFS.flatMap(({ category, stem }) =>
-    PAK128_LEN_RANGE.flatMap((length) => {
-      const T = pak128LenTag(length);
-      const base = stem.replace('{T}', T);
-      const sz = getPak128CompressedUnitSize(length);
-      return [
-        { file: `${base}_c${T}def.png`, category, pakSize: 'pak128', layout: 'compressed', length, width: sz.w, height: sz.h, unitH: sz.h, rows: 1 },
-        { file: `${base}_s${T}def.png`, category, pakSize: 'pak128', layout: 'standard', length, width: PAK128_STD_WIDTH, height: PAK128_TILE_SIZE, unitH: PAK128_TILE_SIZE, rows: 1 }
-      ];
-    })
-  ),
-  // 固定2ドア2階建て新幹線(lenA)
-  { file: 'pak128_bullet_lenA0_2door_dd_cAdef.png', category: 'bullet', pakSize: 'pak128', layout: 'compressed', length: 10, width: 331, height: 49, unitH: 49, rows: 1 },
-  { file: 'pak128_bullet_lenA0_2door_dd_sAdef.png', category: 'bullet', pakSize: 'pak128', layout: 'standard', length: 10, width: PAK128_STD_WIDTH, height: PAK128_TILE_SIZE, unitH: PAK128_TILE_SIZE, rows: 1 }
-];
+const BUILTIN_PAK128_TEMPLATE_FILES = PAK128_SERIES_DEFS.flatMap(({ category, stem }) =>
+  PAK128_LEN_RANGE.map((length) => {
+    const T = pak128LenTag(length);
+    const base = stem.replace('{T}', T);
+    const sz = getPak128CompressedUnitSize(length);
+    return { file: `${base}_c${T}def.png`, category, pakSize: 'pak128', layout: 'compressed', length, width: sz.w, height: sz.h, unitH: sz.h, rows: 1 };
+  })
+);
 
 // ファイル名から日本語の補足ラベルを生成する
 export function describeVehicleTemplate(filename) {
@@ -162,7 +155,7 @@ export function describeVehicleTemplate(filename) {
   return tags.length > 0 ? tags.join(' / ') : raw;
 }
 
-// 組み込みテンプレートカタログ一覧を返す (pak64: 82件 / pak128: 122件)
+// 組み込みテンプレートカタログ一覧を返す (pak64: 82件 / pak128: 70件・圧縮配置のみ)
 export function getBuiltinVehicleTemplates() {
   const mapEntry = (item, pakSize, dir) => ({
     id: `builtin:${item.file}`,
