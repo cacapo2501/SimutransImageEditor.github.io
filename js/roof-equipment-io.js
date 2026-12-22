@@ -218,7 +218,11 @@ export function drawRoofPreviewCanvas({
       layoutMode: renderOpts.layoutMode,
       pakSize
     });
-    if (merged) ctx.drawImage(merged, 0, 0);
+    if (merged) {
+      // 二重アルファ合成を防ぐためクリアしてから合成結果を転写する
+      ctx.clearRect(0, 0, outW, outH);
+      ctx.drawImage(merged, 0, 0);
+    }
 
     // 順序3: SpecialColor・背景色を保護したぼかしを最後に適用
     if (baseImg && app?.enableBlur && app.blurRadius > 0.001) {

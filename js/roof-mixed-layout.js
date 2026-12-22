@@ -1,7 +1,6 @@
 // 3D屋上機器ツールの異長混在シート対応（行別車両長検出・行別寸法レイアウト・下敷き描画）ヘルパー
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
-import { getRoofLayoutMetrics } from './roof-equipment-pak128.js';
-import { PAK128_TILE_SIZE, PAK128_STD_WIDTH } from './pak128-vehicle-layout.js';
+import { PAK128_TILE_SIZE, PAK128_STD_WIDTH, PAK128_CMP_TOP_PAD } from './pak128-vehicle-layout.js';
 import {
   extractImageDataSafe,
   detectCompressedRowSpecs,
@@ -148,7 +147,8 @@ export function drawMixedUnderlayForPreview(ctx, srcImg, {
   const isSrcStd = srcSpec?.recognized ? srcSpec.layoutMode === 'standard' : (uw === (srcPak === 'pak128' ? PAK128_STD_WIDTH : 512));
   const stdH = pakSize === 'pak128' ? PAK128_TILE_SIZE : 64;
   const srcStdH = srcPak === 'pak128' ? PAK128_TILE_SIZE : 64;
-  const { topPad } = getRoofLayoutMetrics(fallbackLen, layoutMode, pakSize);
+  // pak128 は標準プレビュー時も圧縮元の上部7pxパンタ余白を保持する
+  const topPad = (pakSize === 'pak128' || srcPak === 'pak128') ? PAK128_CMP_TOP_PAD : 0;
 
   const srcRowSpecs = Array.isArray(srcSpec?.rowSpecs) && srcSpec.rowSpecs.length > 0 ? srcSpec.rowSpecs : null;
   const dstLayout = computeMultiRowRoofLayout(
