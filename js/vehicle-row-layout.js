@@ -55,14 +55,18 @@ function isSepPixel(d, idx, sepRgb) {
   return d[idx + 3] > 0 && d[idx] === sepRgb[0] && d[idx + 1] === sepRgb[1] && d[idx + 2] === sepRgb[2];
 }
 
-// 指定行 (y) がすべて単一の区切り色（黒 / #E7FFFF / 完全透明）か判定する
+// 区切り色判定（完全透明 / #E7FFFF / 純黒 #000000 / Simutrans既定黒 #000018）
+function isSeparatorRgba(r, g, b, a) {
+  return a === 0
+    || (r === 231 && g === 255 && b === 255)
+    || (r === 0 && g === 0 && (b === 0 || b === 24));
+}
+
+// 指定行 (y) がすべて単一の区切り色（黒 / #000018 / #E7FFFF / 完全透明）か判定する
 function isFullSeparatorRow(d, w, y) {
   const rowOff = y * w * 4;
   const r0 = d[rowOff], g0 = d[rowOff + 1], b0 = d[rowOff + 2], a0 = d[rowOff + 3];
-  const isSepColor = a0 === 0
-    || (r0 === 0 && g0 === 0 && b0 === 0)
-    || (r0 === 231 && g0 === 255 && b0 === 255);
-  if (!isSepColor) return false;
+  if (!isSeparatorRgba(r0, g0, b0, a0)) return false;
   for (let x = 1; x < w; x++) {
     const i = rowOff + x * 4;
     if (a0 === 0) {
@@ -81,7 +85,7 @@ function detectCompressedRowLength(d, w, y0, bandH, pakSize, fallbackLen = 8) {
   const sepCandidates = [];
   if (d[sampleIdx + 3] === 0) sepCandidates.push(null);
   else sepCandidates.push([d[sampleIdx], d[sampleIdx + 1], d[sampleIdx + 2]]);
-  sepCandidates.push([0, 0, 0], [231, 255, 255]);
+  sepCandidates.push([0, 0, 0], [0, 0, 24], [231, 255, 255]);
 
   let bestLen = null;
   let bestScore = -1;
@@ -99,8 +103,7 @@ function detectCompressedRowLength(d, w, y0, bandH, pakSize, fallbackLen = 8) {
       const topIdx = (y0 * w + dx) * 4;
       const a0 = d[topIdx + 3];
       const r0 = d[topIdx], g0 = d[topIdx + 1], b0 = d[topIdx + 2];
-      const okSep = a0 === 0 || (r0 === 0 && g0 === 0 && b0 === 0) || (r0 === 231 && g0 === 255 && b0 === 255);
-      if (!okSep) continue;
+      if (!isSeparatorRgba(r0, g0, b0, a0)) continue;
       for (let y = y0; y < y0 + bandH; y++) {
         const i = (y * w + dx) * 4;
         if (a0 === 0) { if (d[i + 3] !== 0) { isDivCol = false; break; } }

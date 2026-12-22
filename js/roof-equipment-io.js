@@ -209,6 +209,7 @@ export function drawRoofPreviewCanvas({
       pakSize,
       activeRowIdx,
       previewAllRows: isMulti,
+      specImg: baseImg || underlayImg,
       detectBaseFn: detectBaseImageRowSpec
     });
     // 順序2: 屋上機器の合成

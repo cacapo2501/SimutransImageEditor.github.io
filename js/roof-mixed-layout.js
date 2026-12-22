@@ -135,14 +135,15 @@ export function syncRoofRowsWithSpec(ctrl, spec, createEmptyFn, resizeFn) {
 
 // 異長混在対応のプレビュー下敷き描画（各行ごとに元画像の rowSpec と出力先の rowConfig.length を対応付け）
 export function drawMixedUnderlayForPreview(ctx, srcImg, {
-  rows, layoutMode, pakSize = 'pak64', activeRowIdx = 0, previewAllRows = false, detectBaseFn
+  rows, layoutMode, pakSize = 'pak64', activeRowIdx = 0, previewAllRows = false, specImg = null, detectBaseFn
 }) {
   const uw = srcImg?.naturalWidth || srcImg?.width || 0;
   const uh = srcImg?.naturalHeight || srcImg?.height || 0;
   if (!uw || !uh) return;
 
   const fallbackLen = rows?.[activeRowIdx]?.length || rows?.[0]?.length || 8;
-  const srcSpec = detectBaseFn(srcImg, fallbackLen);
+  // トーン変換後の srcImg では黒区切りが #000018 等へ変化するため、行構成検出は元画像 (specImg) を優先する
+  const srcSpec = detectBaseFn(specImg || srcImg, fallbackLen);
   const srcPak = srcSpec?.recognized ? (srcSpec.pakSize || pakSize) : pakSize;
   const isSrcStd = srcSpec?.recognized ? srcSpec.layoutMode === 'standard' : (uw === (srcPak === 'pak128' ? PAK128_STD_WIDTH : 512));
   const stdH = pakSize === 'pak128' ? PAK128_TILE_SIZE : 64;
