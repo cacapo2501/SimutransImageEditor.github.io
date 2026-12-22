@@ -16,6 +16,7 @@ import {
   createEmptyRowConfig, cloneRowConfig, resizeRowConfigLength, detectBaseImageRowSpec,
   computeFitPreviewZoom, resolveTargetLayoutForBase, renderRoofRowBarDOM, renderPantoListDOM, syncPantoControlsDOM
 } from './roof-row-manager.js';
+import { syncRoofRowsWithSpec } from './roof-mixed-layout.js';
 import { syncSelectionUIDOM } from './roof-selection-manager.js';
 import { RoofPaletteController } from './roof-palette-controller.js';
 
@@ -135,17 +136,14 @@ export class RoofEquipmentController {
       syncRoofModalPakUI(this.pakSize, pakChanged);
       nextLayout = spec.layoutMode;
       if (selLayout) selLayout.value = spec.layoutMode;
-      if (spec.length !== this.length) this._resizeLength(spec.length, true);
       if (isNewBase) {
-        this._commitActiveRowMeta();
-        while (this.rowConfigs.length < spec.rows) this.rowConfigs.push(createEmptyRowConfig(this.length, []));
-        if (this.rowConfigs.length > spec.rows) this.rowConfigs.length = spec.rows;
-        this.activeRowIdx = Math.min(this.activeRowIdx, this.rowConfigs.length - 1);
-        this._bindActiveRowRefs();
+        syncRoofRowsWithSpec(this, spec, createEmptyRowConfig, resizeRowConfigLength);
         this._lastBaseKey = baseKey;
         shouldFitZoom = true;
       } else if (spec.rows > this.rowConfigs.length) {
-        while (this.rowConfigs.length < spec.rows) this.rowConfigs.push(createEmptyRowConfig(this.length, []));
+        while (this.rowConfigs.length < spec.rows) {
+          this.rowConfigs.push(createEmptyRowConfig(spec.rowLengths?.[this.rowConfigs.length] || this.length, []));
+        }
       }
     } else {
       const domPak = document.getElementById('sel-vehicle-pak')?.value;
@@ -174,8 +172,11 @@ export class RoofEquipmentController {
     this.floatingDrag = null;
     this.activeRowIdx = nextIdx;
     this._bindActiveRowRefs();
+    const selLen = document.getElementById('sel-re-length');
+    if (selLen) selLen.value = String(this.length);
     this._syncPantoControls();
     this._redrawAll();
+    this._ensureUnderlayLoaded().then(() => this._redrawPreview());
   }
 
   addRow(copyFromActive = false) {
@@ -250,12 +251,14 @@ export class RoofEquipmentController {
     this._redrawAll();
   }
 
+  // 現在のアクティブ行のみ車体長(length)を変更し、他行の車体長を保持する
   _resizeLength(nextLen, silent = false) {
     const len = Math.max(3, Math.min(12, parseInt(nextLen, 10) || 8));
     this._commitActiveRowMeta();
-    if (len === this.length && this.rowConfigs.every(c => c.length === len)) return;
+    const cur = this.rowConfigs[this.activeRowIdx];
+    if (!cur || cur.length === len) return;
     if (!silent) this._pushUndo();
-    for (const cfg of this.rowConfigs) resizeRowConfigLength(cfg, len);
+    resizeRowConfigLength(cur, len);
     this._bindActiveRowRefs();
     if (silent) return;
     this._redrawAll();

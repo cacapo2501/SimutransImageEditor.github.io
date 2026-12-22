@@ -2,8 +2,8 @@
 import { loadImageAsync } from './project-io.js';
 import { Layer } from './layer.js';
 import { getVehicleDirectionRects } from './roof-equipment-projection.js';
-import { getRoofLayoutMetrics } from './roof-equipment-pak128.js';
 import { detectBaseImageRowSpec, resolveTargetLayoutForBase } from './roof-row-manager.js';
+import { drawMixedUnderlayForPreview } from './roof-mixed-layout.js';
 import {
   buildBaseMaskUnderlayCanvas,
   applyProtectedBlurToCanvas
@@ -146,60 +146,6 @@ export function drawRoofGridCanvas(canvas, state, cellSize = 14) {
   });
 }
 
-// テンプレートまたはベース画像から1行分（または全行分）を下敷きとしてプレビューへ描画する (pak64 / pak128)
-function drawUnderlayForPreview(ctx, srcImg, { length, layoutMode, pakSize = 'pak64', rects, outW, outH, activeRowIdx, previewAllRows, rowCount }) {
-  const uw = srcImg.naturalWidth || srcImg.width;
-  const uh = srcImg.naturalHeight || srcImg.height;
-  if (!uw || !uh) return;
-
-  const srcSpec = detectBaseImageRowSpec(srcImg, length);
-  const srcPak = srcSpec.recognized ? (srcSpec.pakSize || pakSize) : pakSize;
-  const isSrcStd = srcSpec.recognized ? srcSpec.layoutMode === 'standard' : (uw === (srcPak === 'pak128' ? 1024 : 512));
-  const srcLen = srcSpec.layoutMode === 'compressed' ? srcSpec.length : length;
-  const srcCmpInfo = getVehicleDirectionRects(srcLen, 'compressed', srcPak);
-  const dstCmpInfo = getVehicleDirectionRects(length, 'compressed', pakSize);
-  const { stdW, stdH, topPad } = getRoofLayoutMetrics(length, layoutMode, pakSize);
-  const srcStepY = isSrcStd ? (srcPak === 'pak128' ? 128 : 64) : (srcCmpInfo.outH + 1);
-  const srcRows = Math.max(1, Math.floor((uh + (isSrcStd ? 0 : 1)) / srcStepY));
-  const dstStepY = layoutMode === 'compressed' ? (dstCmpInfo.outH + 1) : stdH;
-
-  const drawOneRow = (srcRow, dstRow) => {
-    const syOff = Math.min(srcRow, srcRows - 1) * srcStepY;
-    const dyOff = dstRow * dstStepY;
-    if (layoutMode === 'compressed') {
-      if (!isSrcStd && uw === dstCmpInfo.outW && syOff + dstCmpInfo.outH <= uh) {
-        ctx.drawImage(srcImg, 0, syOff, dstCmpInfo.outW, dstCmpInfo.outH, 0, dyOff, dstCmpInfo.outW, dstCmpInfo.outH);
-      } else if (isSrcStd && syOff + stdH <= uh) {
-        const stdRects = getVehicleDirectionRects(length, 'standard', pakSize).rects;
-        Object.values(rects).forEach((dr) => {
-          const sr = stdRects[dr.dir];
-          const cpTop = Math.min(topPad, sr.y, dr.y);
-          ctx.drawImage(srcImg, sr.x, syOff + sr.y - cpTop, sr.w, sr.h + cpTop, dr.x, dyOff + dr.y - cpTop, dr.w, dr.h + cpTop);
-        });
-      } else if (!isSrcStd && syOff + srcCmpInfo.outH <= uh) {
-        Object.values(srcCmpInfo.rects).forEach((sr) => {
-          const dr = rects[sr.dir];
-          const cw = Math.min(sr.w, dr.w), cpTop = Math.min(topPad, sr.y, dr.y), ch = Math.min(sr.h, dr.h) + cpTop;
-          if (sr.x + cw <= uw) ctx.drawImage(srcImg, sr.x, syOff + sr.y - cpTop, cw, ch, dr.x + Math.round((dr.w - cw) / 2), dyOff + dr.y - cpTop, cw, ch);
-        });
-      }
-    } else if (isSrcStd && syOff + stdH <= uh && uw === stdW) {
-      ctx.drawImage(srcImg, 0, syOff, stdW, stdH, 0, dyOff, stdW, stdH);
-    } else {
-      Object.values(srcCmpInfo.rects).forEach((cr) => {
-        const dr = rects[cr.dir];
-        const cpTop = Math.min(topPad, cr.y, dr.y);
-        const cw = Math.min(cr.w, dr.w), ch = Math.min(cr.h, dr.h) + cpTop;
-        const dx = dr.x + Math.round((dr.w - cw) / 2);
-        const dy = dyOff + dr.y - cpTop + (cr.dir === 'S' || cr.dir === 'E' || cr.dir === 'SE' ? (dr.h - Math.min(cr.h, dr.h)) : 0);
-        if (cr.x + cw <= uw && syOff + cr.y - cpTop + ch <= uh) ctx.drawImage(srcImg, cr.x, syOff + cr.y - cpTop, cw, ch, dx, dy, cw, ch);
-      });
-    }
-  };
-  if (previewAllRows && rowCount > 1) { for (let r = 0; r < rowCount; r++) drawOneRow(r, r); }
-  else drawOneRow(activeRowIdx, 0);
-}
-
 // 8方向 3D プレビューキャンバスを更新する（参考屋根下敷きON時は下にベース/テンプレート屋根を表示）
 export function drawRoofPreviewCanvas({
   state,
@@ -220,16 +166,18 @@ export function drawRoofPreviewCanvas({
   const pakSize = renderOpts.pakSize === 'pak128' ? 'pak128' : 'pak64';
   const rows = Array.isArray(rowConfigs) && rowConfigs.length > 0 ? rowConfigs : [state];
   const isMulti = previewAllRows && rows.length > 1;
+  const effRowOpts = isMulti ? renderOpts : { ...renderOpts, length: state?.length || renderOpts.length };
   const generated = isMulti
-    ? renderMultiRowRoofEquipment8Dirs(rows, renderOpts)
-    : renderRoofEquipment8Dirs(state, renderOpts);
-  const { length, rects } = getVehicleDirectionRects(renderOpts.length, renderOpts.layoutMode, pakSize);
+    ? renderMultiRowRoofEquipment8Dirs(rows, effRowOpts)
+    : renderRoofEquipment8Dirs(state, effRowOpts);
+  const { length } = getVehicleDirectionRects(effRowOpts.length, renderOpts.layoutMode, pakSize);
   const outW = generated.width;
   const outH = generated.height;
 
   if (outInfo) {
     const modeName = renderOpts.layoutMode === 'compressed' ? '圧縮配置' : '標準配置';
-    const rowLabel = rows.length > 1 ? ` / 全${rows.length}行` : '';
+    const isMixed = rows.length > 1 && new Set(rows.map(r => r.length || renderOpts.length)).size > 1;
+    const rowLabel = rows.length > 1 ? ` / 全${rows.length}行${isMixed ? `[len:${rows.map(r => r.length || renderOpts.length).join(',')}]` : ''}` : '';
     const resolved = baseImg ? resolveTargetLayoutForBase(baseImg, renderOpts.layoutMode, renderOpts.length, state?.app?.baseName || '', pakSize) : null;
     const convNote = resolved?.converted
       ? ` ※ベース適用時は${resolved.layoutMode === 'compressed' ? '圧縮配置' : '標準配置'}へ自動変換`
@@ -255,21 +203,18 @@ export function drawRoofPreviewCanvas({
   }
 
   if (showUnderlay && srcUnderlay) {
-    drawUnderlayForPreview(ctx, srcUnderlay, {
-      length,
+    drawMixedUnderlayForPreview(ctx, srcUnderlay, {
+      rows,
       layoutMode: renderOpts.layoutMode,
       pakSize,
-      rects,
-      outW,
-      outH,
       activeRowIdx,
       previewAllRows: isMulti,
-      rowCount: rows.length
+      detectBaseFn: detectBaseImageRowSpec
     });
     // 順序2: 屋上機器の合成
     const merged = compositeRoofOnBaseCanvas(prevCanvas, generated, {
       targetRow: isMulti ? -1 : 0,
-      length,
+      length: isMulti ? (rows[0]?.length || length) : (state?.length || length),
       layoutMode: renderOpts.layoutMode,
       pakSize
     });

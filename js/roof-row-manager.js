@@ -14,6 +14,7 @@ import {
   detectVehiclePakSize,
   PAK128_CMP_TOP_PAD
 } from './pak128-vehicle-layout.js';
+import { enhanceBaseRowSpecWithMixed } from './roof-mixed-layout.js';
 
 export const ROOF_GRID_WIDTH = 12;
 export const ROOF_GRID_ROWS_PER_LEN = 4;
@@ -87,8 +88,12 @@ export function resizeRowConfigLength(cfg, nextLen) {
   cfg.colorMap = nc;
 }
 
-// ベース画像サイズ・ファイル名から pak規格・レイアウト方式・車体長・行数を自動推定する
+// ベース画像サイズ・ファイル名・実画素から pak規格・レイアウト方式・行別車体長・行数を自動推定する
 export function detectBaseImageRowSpec(baseImg, fallbackLength = 8, baseName = '') {
+  return enhanceBaseRowSpecWithMixed(baseImg, detectBaseImageRowSpecCore(baseImg, fallbackLength, baseName), fallbackLength);
+}
+
+function detectBaseImageRowSpecCore(baseImg, fallbackLength = 8, baseName = '') {
   const bw = baseImg?.naturalWidth || baseImg?.width || 0;
   const bh = baseImg?.naturalHeight || baseImg?.height || 0;
   const defLen = Math.max(3, Math.min(12, parseInt(fallbackLength, 10) || 8));
@@ -264,7 +269,7 @@ export function renderRoofRowBarDOM(ctrl) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `re-row-tab${idx === ctrl.activeRowIdx ? ' active' : ''}`;
-      btn.textContent = `行${idx + 1} (${summarizeRowBadge(cfg)})`;
+      btn.textContent = `行${idx + 1} (len${cfg.length || 8}:${summarizeRowBadge(cfg)})`;
       btn.onclick = () => ctrl.switchRow(idx);
       tabsEl.appendChild(btn);
     });
@@ -277,7 +282,7 @@ export function renderRoofRowBarDOM(ctrl) {
       if (idx === ctrl.activeRowIdx) return;
       const opt = document.createElement('option');
       opt.value = String(idx);
-      opt.textContent = `行${idx + 1} (${summarizeRowBadge(ctrl.rowConfigs[idx])})`;
+      opt.textContent = `行${idx + 1} (len${ctrl.rowConfigs[idx]?.length || 8}:${summarizeRowBadge(ctrl.rowConfigs[idx])})`;
       copySel.appendChild(opt);
     });
     if (copySel.options.length === 0) {

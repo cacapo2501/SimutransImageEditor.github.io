@@ -12,6 +12,7 @@ import {
   resolveRoofOffsetY
 } from './roof-equipment-projection.js';
 import { getRoofLayoutMetrics } from './roof-equipment-pak128.js';
+import { computeMultiRowRoofLayout } from './roof-mixed-layout.js';
 import {
   SS_SCALE,
   fillQuad3DSS,
@@ -255,18 +256,17 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
   const layoutMode = rawOpts.layoutMode === 'compressed' ? 'compressed' : 'standard';
   const bgMode = rawOpts.bgMode || 'transparent';
   const baseLength = rawOpts.length || rows[0]?.length || 8;
-  const { outW, outH } = getVehicleDirectionRects(baseLength, layoutMode, pakSize);
-  const { stepY, stdH } = getRoofLayoutMetrics(baseLength, layoutMode, pakSize);
-  const totalH = layoutMode === 'compressed' ? (stepY * rows.length - 1) : (stdH * rows.length);
+  const multiLayout = computeMultiRowRoofLayout(rows, layoutMode, pakSize, baseLength);
+  const { outW, totalH, sepRows, placements } = multiLayout;
 
   const outCanvas = makeCanvas(outW, totalH);
   const ctx = outCanvas.getContext('2d');
   const outImg = ctx.createImageData(outW, totalH);
   const opx = outImg.data;
 
-  // 背景色で初期埋め（圧縮配置のセパレータ行は #E7FFFF 時のみ黒、透過時は α=0）
+  // 背景色で初期埋め（異長混在圧縮のセパレータ行は #E7FFFF 時のみ黒、透過時は α=0）
   for (let y = 0; y < totalH; y++) {
-    const isSep = layoutMode === 'compressed' && ((y % stepY) === outH);
+    const isSep = layoutMode === 'compressed' && sepRows.has(y);
     for (let x = 0; x < outW; x++) {
       const off = (y * outW + x) * 4;
       if (bgMode === 'e7ffff') {
@@ -282,25 +282,17 @@ export function renderMultiRowRoofEquipment8Dirs(rowConfigs, rawOpts = {}, creat
 
   for (let rIdx = 0; rIdx < rows.length; rIdx++) {
     const cfg = rows[rIdx];
+    const p = placements[rIdx];
     const rowOy = resolveRoofOffsetY(cfg?.roofOffsetY !== undefined ? cfg.roofOffsetY : rawOpts.roofOffsetY);
-    const rowOpts = { ...rawOpts, length: cfg?.length || baseLength, roofOffsetY: rowOy };
+    const rowOpts = { ...rawOpts, length: p.length, roofOffsetY: rowOy };
     const rowCanvas = renderRoofEquipment8Dirs(cfg, rowOpts, makeCanvas);
-    const rCtx = rowCanvas.getContext('2d');
-    const rData = rCtx.getImageData(0, 0, rowCanvas.width, rowCanvas.height).data;
-    const dy = rIdx * stepY;
-    const copyW = Math.min(outW, rowCanvas.width);
-    const copyH = Math.min(totalH - dy, rowCanvas.height);
-
+    const rData = rowCanvas.getContext('2d').getImageData(0, 0, rowCanvas.width, rowCanvas.height).data;
+    const dy = p.y, copyW = Math.min(outW, rowCanvas.width), copyH = Math.min(totalH - dy, rowCanvas.height);
     for (let y = 0; y < copyH; y++) {
-      const srcRowOff = y * rowCanvas.width;
-      const dstRowOff = (dy + y) * outW;
+      const srcRowOff = y * rowCanvas.width, dstRowOff = (dy + y) * outW;
       for (let x = 0; x < copyW; x++) {
-        const s = (srcRowOff + x) * 4;
-        const d = (dstRowOff + x) * 4;
-        opx[d] = rData[s];
-        opx[d + 1] = rData[s + 1];
-        opx[d + 2] = rData[s + 2];
-        opx[d + 3] = rData[s + 3];
+        const s = (srcRowOff + x) * 4, d = (dstRowOff + x) * 4;
+        opx[d] = rData[s]; opx[d + 1] = rData[s + 1]; opx[d + 2] = rData[s + 2]; opx[d + 3] = rData[s + 3];
       }
     }
   }
@@ -350,7 +342,7 @@ export function compositeRoofOnBaseCanvas(baseImg, roofCanvas, { targetRow = -1,
   const effOutH = layoutMode === 'compressed' ? getVehicleDirectionRects(length, 'compressed', pakSize).outH : stdH;
   const effStepY = layoutMode === 'compressed' ? (effOutH + 1) : stepY;
   const rows = Math.max(1, Math.floor((bh + (layoutMode === 'compressed' ? 1 : 0)) / effStepY));
-  const isMultiRowSheet = roofCanvas.height > effStepY && targetRow < 0;
+  const isMultiRowSheet = targetRow < 0 && (roofCanvas.height === bh || roofCanvas.height > effStepY);
   const copyRowH = isMultiRowSheet ? roofCanvas.height : Math.min(roofCanvas.height, effOutH);
   const rowList = isMultiRowSheet
     ? [0]
