@@ -327,6 +327,18 @@ export function addRoofAsStructureLayer(app, roofCanvas, length, transparentE7ff
   const activeMaskId = app.maskMgr?.getActive()?.id ?? null;
   const rw = roofCanvas.width;
   const rh = roofCanvas.height;
+  // 現在のマスク上で有効な既存ストラクチャーレイヤーを削除してから新しいレイヤーを追加する
+  if (Array.isArray(app.layers)) {
+    app.layers = app.layers.filter((l) => {
+      if (!l || l.layerType !== 'structure') return true;
+      const isCurrent = typeof l.isActiveForMask === 'function'
+        ? l.isActiveForMask(activeMaskId)
+        : (l.targetMaskId === null || l.targetMaskId === undefined || l.targetMaskId === activeMaskId);
+      return !isCurrent;
+    });
+  } else {
+    app.layers = [];
+  }
   const layer = new Layer({
     name: `roof_equip_${pakSize === 'pak128' ? 'pak128_' : ''}len${length}.png`,
     imageElement: roofCanvas,
