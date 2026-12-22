@@ -43,8 +43,8 @@ export function bindPantoControlsEvents(ctrl) {
     updPanto(p => {
       const next = e.target.value;
       p.baseType = next;
-      // 新幹線台座に切り替えた際、未指定なら屋根面 0.0px を既定値として表示する
-      if (next === 'shinkansen' && (p.groundZ === undefined || p.groundZ === null)) {
+      // 在来線・新幹線台座に切り替えた際、未指定なら屋根面 0.0px を既定値として表示する
+      if ((next === 'shinkansen' || next === 'standard') && (p.groundZ === undefined || p.groundZ === null)) {
         p.groundZ = 0.0;
       }
       ctrl._syncPantoControls();

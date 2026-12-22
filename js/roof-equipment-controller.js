@@ -63,7 +63,8 @@ export class RoofEquipmentController {
   }
 
   _createDefaultPanto(type = 'diamond', raised = true, vNorm = 0.25) {
-    return { id: this._allocPantoId(), type, raised, uNorm: 0, vNorm, facing: 1, scale: 1.0, baseType: 'shinkansen', groundZ: 0.0, presetId: 'dark_steel', colors: { ...PANTOGRAPH_COLOR_PRESETS[0].colors } };
+    const baseType = this.pakSize === 'pak128' ? 'standard' : 'none';
+    return { id: this._allocPantoId(), type, raised, uNorm: 0, vNorm, facing: 1, scale: 1.0, baseType, groundZ: null, presetId: 'dark_steel', colors: { ...PANTOGRAPH_COLOR_PRESETS[0].colors } };
   }
 
   // アクティブ行の参照をコントローラ直下プロパティへ同期

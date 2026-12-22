@@ -312,7 +312,8 @@ export function renderPantoListDOM(ctrl) {
     const typeLabel = PANTOGRAPH_TYPES.find(t => t.id === p.type)?.label || p.type;
     const pct = Math.round((Number(p.vNorm) || 0) * 100);
     const posText = pct > 0 ? `前${pct}%` : (pct < 0 ? `後${Math.abs(pct)}%` : '中央(0%)');
-    const baseLabel = p.baseType === 'shinkansen' ? '新幹線台座' : (p.baseType === 'none' ? '台座なし' : '標準台座');
+    const effBase = p.baseType || (ctrl.pakSize === 'pak128' ? 'standard' : 'none');
+    const baseLabel = effBase === 'shinkansen' ? '新幹線台座' : (effBase === 'none' ? '台座なし' : '在来線台座');
     const gz = resolvePantoGroundZ(p, ctrl.pakSize).toFixed(1);
     row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / ${baseLabel}(Z:${gz}) / 位置:${posText}</span>`;
     row.onclick = () => {
@@ -339,7 +340,7 @@ export function syncPantoControlsDOM(ctrl) {
   // スライダーは左が前(+vNorm)・右が後(-vNorm)のため反転値を設定
   setV('rng-re-panto-v', -Math.round((Number(p.vNorm) || 0) * 100));
   setV('sel-re-panto-facing', p.facing);
-  setV('sel-re-panto-base', p.baseType || 'standard');
+  setV('sel-re-panto-base', p.baseType || (ctrl.pakSize === 'pak128' ? 'standard' : 'none'));
   const maxH = ctrl.pakSize === 'pak128' ? 6.0 : 4.0;
   const gzEl = document.getElementById('inp-re-panto-gz');
   if (gzEl) {
