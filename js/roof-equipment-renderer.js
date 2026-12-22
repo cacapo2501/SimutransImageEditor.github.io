@@ -17,7 +17,8 @@ import {
   SS_SCALE,
   fillQuad3DSS,
   drawSegment3DSS,
-  drawDisc3DSS
+  drawDisc3DSS,
+  drawQuadList3DSS
 } from './roof-equipment-rasterizer.js';
 import { buildPantographGeometry } from './roof-pantograph-templates.js';
 
@@ -153,11 +154,13 @@ export function renderRoofEquipment8Dirs({
     }
 
     for (const geom of pantoGeoms) {
+      drawQuadList3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, geom.quads, sideFaces, (u, v, z) => projectRoofPoint(dirName, u, v, z, length, rect, roofOffsetY, pakSize), shadeRgbColor, { shading, shadeStrength, sideShadeFn: computeSideShadeFactor });
       for (const seg of geom.segs) {
         const a = projectRoofPoint(dirName, seg.p0[0], seg.p0[1], seg.p0[2], length, rect, roofOffsetY, pakSize);
         const b = projectRoofPoint(dirName, seg.p1[0], seg.p1[1], seg.p1[2], length, rect, roofOffsetY, pakSize);
         const avgZ = (seg.p0[2] + seg.p1[2]) * 0.5;
-        const pFactor = shading
+        // 集電シュー等 noShade 指定の線分には立体陰影を適用しない
+        const pFactor = (shading && !seg.noShade)
           ? (avgZ >= maxAllowedH * 0.55 ? (1.0 + (shadeStrength - 1.0) * 0.12) : (1.0 - Math.max(0, shadeStrength - 1.0) * 0.18))
           : 1.0;
         drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, pFactor === 1.0 ? seg : { ...seg, rgb: shadeRgbColor(seg.rgb, pFactor) });

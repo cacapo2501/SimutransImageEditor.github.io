@@ -34,7 +34,7 @@ import { createDefaultVehicleSeriesState } from './vehicle-series-state.js';
 import { resetFullProjectState, updateProjectStatusUI, createDefaultGlobalTone, createDefaultWindowDarken } from './project-reset.js';
 
 // アプリケーションバージョン
-export const APP_VERSION = '5.56.3';
+export const APP_VERSION = '5.57.1';
 
 class AdvancedMultiplyApp {
   constructor() {

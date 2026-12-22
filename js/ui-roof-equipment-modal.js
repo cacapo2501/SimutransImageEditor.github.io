@@ -1,6 +1,7 @@
 // 3D鉄道車両 屋上機器作成ツール用モーダルUI定義
 import {
   PANTOGRAPH_TYPES,
+  PANTOGRAPH_BASE_TYPES,
   PANTOGRAPH_COLOR_PRESETS,
   ROOF_PALETTE_SWATCHES,
   ROOF_EQUIPMENT_STAMPS
@@ -11,6 +12,7 @@ export function renderRoofEquipmentModalUI() {
   const container = document.getElementById('modal-container') || document.body;
 
   const pantoTypeOpts = PANTOGRAPH_TYPES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+  const pantoBaseOpts = PANTOGRAPH_BASE_TYPES.map(b => `<option value="${b.id}">${b.label}</option>`).join('');
   const pantoPresetOpts = PANTOGRAPH_COLOR_PRESETS.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
   const stampOpts = ROOF_EQUIPMENT_STAMPS.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
   const swatchesHtml = ROOF_PALETTE_SWATCHES.map(s =>
@@ -156,7 +158,7 @@ export function renderRoofEquipmentModalUI() {
           <!-- 右ペイン：パンタグラフテンプレート設定＆8方向3Dプレビュー -->
           <section class="re-right-pane">
             <fieldset class="sub-panel">
-              <legend>3. パンタグラフ テンプレート配置 (5種 × 上げ/下げ)</legend>
+              <legend>3. パンタグラフ テンプレート配置 (6種 × 上げ/下げ × 台座3種)</legend>
               <div class="btn-group">
                 <button type="button" id="btn-re-panto-add" class="btn-primary">＋ パンタグラフ追加</button>
                 <button type="button" id="btn-re-panto-del" style="color:#ff8888;">🗑️ 選択削除</button>
@@ -190,11 +192,20 @@ export function renderRoofEquipmentModalUI() {
                 </div>
 
                 <div class="row mt-05" style="gap:6px; flex-wrap:wrap;">
+                  <label style="min-width:48px;">台座:</label>
+                  <select id="sel-re-panto-base" style="flex:1; min-width:130px;">${pantoBaseOpts}</select>
+                  <label style="font-size:11px;" title="屋根面(0.0px)からのパンタグラフ接地面高さです。台座なしや屋上機器上への配置時に調整できます">接地面高(px):</label>
+                  <input type="number" id="inp-re-panto-gz" value="1.0" min="-2.0" max="6.0" step="0.1" style="width:52px;">
+                  <button type="button" id="btn-re-panto-gz-zero" style="padding:2px 6px; font-size:10px;" title="接地面高さを屋根面 0.0px にします">0.0px</button>
+                </div>
+
+                <div class="row mt-05" style="gap:6px; flex-wrap:wrap;">
                   <label style="min-width:48px;">色セット:</label>
                   <select id="sel-re-panto-preset" style="flex:1;">${pantoPresetOpts}</select>
                   <span style="font-size:10px;">枠</span><input type="color" id="inp-re-pc-frame" value="#7A8490" class="color-input-mini">
                   <span style="font-size:10px;">舟</span><input type="color" id="inp-re-pc-shoe" value="#D8B25C" class="color-input-mini">
                   <span style="font-size:10px;">碍子</span><input type="color" id="inp-re-pc-ins" value="#F0F4F8" class="color-input-mini">
+                  <span style="font-size:10px;">台座</span><input type="color" id="inp-re-pc-base" value="#464C54" class="color-input-mini">
                   <span style="font-size:10px;">倍率</span><input type="number" id="inp-re-panto-scale" value="1.0" min="0.6" max="1.5" step="0.05" style="width:50px;">
                 </div>
               </div>

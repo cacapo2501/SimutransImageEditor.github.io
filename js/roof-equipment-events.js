@@ -1,6 +1,6 @@
 // 屋上機器モーダルのイベントバインド（グリッドマウス描画・パンタ設定・出力操作）
 import { hexToRgb, rgbToHex } from './color-utils.js';
-import { PANTOGRAPH_COLOR_PRESETS } from './roof-pantograph-templates.js';
+import { bindPantoControlsEvents } from './roof-pantograph-events.js';
 import { renderMultiRowRoofEquipment8Dirs, convert24BitTo32BitAlphaCanvas } from './roof-equipment-renderer.js';
 import { importMapPngToState, exportMapsToPng, addRoofAsStructureLayer } from './roof-equipment-io.js';
 import { resolveTargetLayoutForBase } from './roof-row-manager.js';
@@ -268,55 +268,7 @@ export function bindRoofModalEvents(ctrl) {
   };
   document.getElementById('btn-re-save-maps').onclick = () => exportMapsToPng(ctrl);
 
-  document.getElementById('btn-re-panto-add').onclick = () => {
-    const np = ctrl._createDefaultPanto('single_arm', true, ctrl.pantographs.length === 0 ? 0.25 : -0.25);
-    ctrl.pantographs.push(np);
-    ctrl.selectedPantoId = np.id;
-    ctrl._syncPantoControls();
-    ctrl._redrawAll();
-  };
-  document.getElementById('btn-re-panto-del').onclick = () => {
-    const idx = ctrl.pantographs.findIndex(p => p.id === ctrl.selectedPantoId);
-    if (idx < 0) return;
-    ctrl.pantographs.splice(idx, 1);
-    ctrl.selectedPantoId = ctrl.pantographs[0]?.id || null;
-    ctrl._syncPantoControls();
-    ctrl._redrawAll();
-  };
-
-  const updPanto = (fn) => {
-    const p = ctrl._getSelectedPanto();
-    if (!p) return;
-    fn(p);
-    ctrl._redrawAll();
-  };
-  document.getElementById('sel-re-panto-type').onchange = (e) => updPanto(p => { p.type = e.target.value; });
-  document.querySelectorAll('input[name="re-panto-state"]').forEach(r => {
-    r.onchange = (e) => updPanto(p => { p.raised = e.target.value === 'up'; });
-  });
-  // スライダーは左が前(+vNorm)・右が後(-vNorm)になるよう符号を反転して対応付ける
-  document.getElementById('rng-re-panto-v').oninput = (e) => updPanto(p => { p.vNorm = -(parseInt(e.target.value, 10) || 0) / 100; });
-  document.querySelectorAll('.btn-re-pv').forEach(b => {
-    b.onclick = () => {
-      const vPct = parseInt(b.dataset.v, 10) || 0;
-      document.getElementById('rng-re-panto-v').value = String(-vPct);
-      updPanto(p => { p.vNorm = vPct / 100; });
-    };
-  });
-  document.getElementById('sel-re-panto-facing').onchange = (e) => updPanto(p => { p.facing = parseInt(e.target.value, 10) || 1; });
-  document.getElementById('inp-re-panto-scale').oninput = (e) => updPanto(p => { p.scale = parseFloat(e.target.value) || 1.0; });
-  document.getElementById('sel-re-panto-preset').onchange = (e) => {
-    const pre = PANTOGRAPH_COLOR_PRESETS.find(x => x.id === e.target.value);
-    if (!pre) return;
-    updPanto(p => {
-      p.presetId = pre.id;
-      p.colors = { ...pre.colors };
-      ctrl._syncPantoControls();
-    });
-  };
-  document.getElementById('inp-re-pc-frame').oninput = (e) => updPanto(p => { p.colors.frame = e.target.value; p.colors.frameHi = e.target.value; });
-  document.getElementById('inp-re-pc-shoe').oninput = (e) => updPanto(p => { p.colors.shoe = e.target.value; });
-  document.getElementById('inp-re-pc-ins').oninput = (e) => updPanto(p => { p.colors.insulator = e.target.value; });
+  bindPantoControlsEvents(ctrl);
 
   document.getElementById('inp-re-max-h')?.addEventListener('input', () => syncBrushHeightPx(ctrl, ctrl.brushHeightPx));
   document.getElementById('rng-re-shade-str')?.addEventListener('input', (e) => {

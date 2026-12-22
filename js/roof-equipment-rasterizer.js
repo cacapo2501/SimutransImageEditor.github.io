@@ -64,7 +64,7 @@ export function fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, q0, q1, q2, q3, rg
 export function drawSegment3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, a, b, seg) {
   const ax = a.x * SS_SCALE, ay = a.y * SS_SCALE;
   const bx = b.x * SS_SCALE, by = b.y * SS_SCALE;
-  const widthPx = Math.max(0.55, Number(seg.width) || 1.0);
+  const widthPx = Math.max(0.35, Number(seg.width) || 1.0);
   const r = widthPx * 0.5 * SS_SCALE;
   const r2 = r * r;
 
@@ -115,5 +115,22 @@ export function drawDisc3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, pr, pt) {
         writeSubPixelZ(rgbBuf, hitMask, zbuf, ssW, ssH, sx, sy, pr.depth, pt.rgb);
       }
     }
+  }
+}
+
+// パンタグラフの立体台座(新幹線カバー等)四辺形群を陰影付きで SSAA Zバッファへ描画する
+export function drawQuadList3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, quads, sideFaces, projectFn, shadeFn, { shading, shadeStrength, sideShadeFn }) {
+  if (!quads || quads.length === 0) return;
+  for (const q of quads) {
+    let factor = 1.0;
+    if (q.face === 'top') {
+      factor = shading ? Math.min(1.25, 1.08 + (shadeStrength - 1.0) * 0.12) : 1.0;
+    } else {
+      const sf = sideFaces.find(f => f.face === q.face);
+      if (!sf) continue;
+      factor = shading ? sideShadeFn(sf.factor, shadeStrength) : 1.0;
+    }
+    const p = q.pts.map(pt => projectFn(pt[0], pt[1], pt[2]));
+    fillQuad3DSS(rgbBuf, hitMask, zbuf, ssW, ssH, p[0], p[1], p[2], p[3], shadeFn(q.rgb, factor));
   }
 }

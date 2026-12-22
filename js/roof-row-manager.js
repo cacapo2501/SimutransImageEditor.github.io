@@ -4,7 +4,7 @@ import {
   DEFAULT_ROOF_OFFSET_Y,
   resolveRoofOffsetY
 } from './roof-equipment-projection.js';
-import { PANTOGRAPH_TYPES } from './roof-pantograph-templates.js';
+import { PANTOGRAPH_TYPES, resolvePantoGroundZ } from './roof-pantograph-templates.js';
 import { inferVehicleLengthFromName } from './vehicle-template-builder.js';
 import {
   PAK128_STD_WIDTH,
@@ -312,7 +312,9 @@ export function renderPantoListDOM(ctrl) {
     const typeLabel = PANTOGRAPH_TYPES.find(t => t.id === p.type)?.label || p.type;
     const pct = Math.round((Number(p.vNorm) || 0) * 100);
     const posText = pct > 0 ? `前${pct}%` : (pct < 0 ? `後${Math.abs(pct)}%` : '中央(0%)');
-    row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / 位置:${posText}</span>`;
+    const baseLabel = p.baseType === 'shinkansen' ? '新幹線台座' : (p.baseType === 'none' ? '台座なし' : '標準台座');
+    const gz = resolvePantoGroundZ(p, ctrl.pakSize).toFixed(1);
+    row.innerHTML = `<span><b>P${idx + 1}</b> ${typeLabel} / ${p.raised ? '上げ▲' : '下げ▼'} / ${baseLabel}(Z:${gz}) / 位置:${posText}</span>`;
     row.onclick = () => {
       ctrl.selectedPantoId = p.id;
       ctrl._commitActiveRowMeta();
@@ -337,10 +339,18 @@ export function syncPantoControlsDOM(ctrl) {
   // スライダーは左が前(+vNorm)・右が後(-vNorm)のため反転値を設定
   setV('rng-re-panto-v', -Math.round((Number(p.vNorm) || 0) * 100));
   setV('sel-re-panto-facing', p.facing);
+  setV('sel-re-panto-base', p.baseType || 'standard');
+  const maxH = ctrl.pakSize === 'pak128' ? 6.0 : 4.0;
+  const gzEl = document.getElementById('inp-re-panto-gz');
+  if (gzEl) {
+    gzEl.max = maxH.toFixed(1);
+    gzEl.value = resolvePantoGroundZ(p, ctrl.pakSize, maxH).toFixed(1);
+  }
   setV('sel-re-panto-preset', p.presetId || 'dark_steel');
   setV('inp-re-pc-frame', p.colors.frame);
   setV('inp-re-pc-shoe', p.colors.shoe);
   setV('inp-re-pc-ins', p.colors.insulator);
+  setV('inp-re-pc-base', p.colors.base || '#464C54');
   setV('inp-re-panto-scale', p.scale);
   document.querySelectorAll('input[name="re-panto-state"]').forEach(r => {
     r.checked = (r.value === 'up') === Boolean(p.raised);
